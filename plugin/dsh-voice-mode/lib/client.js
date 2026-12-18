@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "3d2da96";
+globalThis.__DSHVM_BUILD_TAG__ = "0945050";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -2836,7 +2836,7 @@ var zh = {
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: "\u8FDC\u7A0B\u8BED\u97F3\u8BC6\u522B\uFF08Maya\uFF09",
   remoteAsrBaseUrlLabel: "\u8FDC\u7A0B\u8BC6\u522B\u5730\u5740\uFF08Base URL\uFF09",
-  descRemoteAsrBaseUrl: "OpenAI \u517C\u5BB9\u7684\u8BED\u97F3\u8BC6\u522B\u7AEF\u70B9\uFF0C\u901A\u5E38\u4EE5 /v1 \u7ED3\u5C3E\uFF08\u63D2\u4EF6\u81EA\u52A8\u62FC /audio/transcriptions\uFF09\uFF0C\u5982 http://192.168.0.10:8201/v1\u3002\u4EC5 http(s)\uFF0C\u5730\u5740\u91CC\u4E0D\u80FD\u5E26\u7528\u6237\u540D\u5BC6\u7801\uFF0C\u4E0D\u8DDF\u968F\u91CD\u5B9A\u5411\u3002\u7531\u5BBF\u4E3B\u8FDB\u7A0B\u53D1\u8D77\u8BF7\u6C42\uFF0C\u5C40\u57DF\u7F51\u5730\u5740\u65E0\u9700\u6253\u5F00 allowLan\u3002\u7559\u7A7A = \u5173\u95ED\u8FDC\u7A0B\u8BC6\u522B\uFF0C\u4F7F\u7528\u5185\u7F6E\u8BC6\u522B",
+  descRemoteAsrBaseUrl: "OpenAI \u517C\u5BB9\u7684\u8BED\u97F3\u8BC6\u522B\u7AEF\u70B9\uFF0C\u901A\u5E38\u4EE5 /v1 \u7ED3\u5C3E\uFF08\u63D2\u4EF6\u81EA\u52A8\u62FC /audio/transcriptions\uFF09\uFF0C\u5982 http://192.168.0.10:8201/v1\u3002\u4EC5 http(s)\uFF0C\u5730\u5740\u91CC\u4E0D\u80FD\u5E26\u7528\u6237\u540D\u5BC6\u7801\uFF0C\u4E0D\u8DDF\u968F\u91CD\u5B9A\u5411\u3002\u7531\u5BBF\u4E3B\u8FDB\u7A0B\u53D1\u8D77\u8BF7\u6C42\uFF0C\u5C40\u57DF\u7F51\u5730\u5740\u65E0\u9700\u6253\u5F00 allowLan\uFF0C\u4F46\u4E3B\u673A\u5FC5\u987B\u5728\u5BBF\u4E3B\u914D\u7F6E allowedHosts \u4E2D\uFF08\u7A7A = \u4EC5\u672C\u673A\uFF09\u3002\u7559\u7A7A = \u5173\u95ED\u8FDC\u7A0B\u8BC6\u522B\uFF0C\u4F7F\u7528\u5185\u7F6E\u8BC6\u522B",
   remoteAsrModelLabel: "\u8FDC\u7A0B\u8BC6\u522B\u6A21\u578B",
   descRemoteAsrModel: "\u53D1\u7ED9\u8BC6\u522B\u670D\u52A1\u7684\u6A21\u578B\u540D\uFF08\u9ED8\u8BA4 maya-transcribe\uFF09",
   remoteAsrLanguageLabel: "\u8FDC\u7A0B\u8BC6\u522B\u8BED\u8A00",
@@ -2866,7 +2866,9 @@ var zh = {
   remoteAsrTestRedirect: "\u670D\u52A1\u8981\u6C42\u91CD\u5B9A\u5411\uFF08\u51FA\u4E8E\u5B89\u5168\u5DF2\u62D2\u7EDD\uFF09",
   remoteAsrTestNetwork: "\u7F51\u7EDC\u9519\u8BEF",
   remoteAsrTestBadResponse: "\u54CD\u5E94\u4E0D\u662F\u6709\u6548\u7684 JSON",
-  remoteAsrTestRateLimited: "\u6D4B\u8BD5\u592A\u9891\u7E41\uFF0C\u8BF7\u4E00\u5206\u949F\u540E\u518D\u8BD5"
+  remoteAsrTestRateLimited: "\u6D4B\u8BD5\u592A\u9891\u7E41\uFF0C\u8BF7\u4E00\u5206\u949F\u540E\u518D\u8BD5",
+  remoteAsrTestHostNotAllowed: "\u4E3B\u673A\u4E0D\u5728 allowedHosts \u5141\u8BB8\u5217\u8868\u4E2D\uFF08host_not_allowed\uFF09\uFF0C\u672A\u53D1\u51FA\u8BF7\u6C42",
+  remoteAsrHostNotAllowed: "host_not_allowed\uFF1A\u8BE5\u5730\u5740\u7684\u4E3B\u673A\u4E0D\u5728\u63D2\u4EF6\u914D\u7F6E allowedHosts \u4E2D\uFF0C\u8FDC\u7A0B\u8BC6\u522B\u4F1A\u88AB\u62D2\u7EDD\u3002\u8BF7\u7BA1\u7406\u5458\u5728\u5BBF\u4E3B\u914D\u7F6E\u6587\u4EF6\u4E2D\u52A0\u5165\u8BE5\u4E3B\u673A\uFF08\u6D4F\u89C8\u5668\u91CC\u4E0D\u80FD\u4FEE\u6539\uFF09\u3002"
 };
 var en = {
   stateVoiceMode: "Voice Mode",
@@ -3306,7 +3308,7 @@ var en = {
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: "Remote speech recognition (Maya)",
   remoteAsrBaseUrlLabel: "Remote ASR endpoint (base URL)",
-  descRemoteAsrBaseUrl: "OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.0.10:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan. Empty = remote ASR off, built-in recognition is used",
+  descRemoteAsrBaseUrl: "OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.0.10:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan, but its host must be in the host config allowedHosts (empty = this machine only). Empty = remote ASR off, built-in recognition is used",
   remoteAsrModelLabel: "Remote ASR model",
   descRemoteAsrModel: "Model name sent to the ASR server (default maya-transcribe)",
   remoteAsrLanguageLabel: "Remote ASR language",
@@ -3336,7 +3338,9 @@ var en = {
   remoteAsrTestRedirect: "the server asked for a redirect (refused for safety)",
   remoteAsrTestNetwork: "network error",
   remoteAsrTestBadResponse: "the response is not valid JSON",
-  remoteAsrTestRateLimited: "too many tests, retry in a minute"
+  remoteAsrTestRateLimited: "too many tests, retry in a minute",
+  remoteAsrTestHostNotAllowed: "host is not in allowedHosts (host_not_allowed); no request was sent",
+  remoteAsrHostNotAllowed: "host_not_allowed: this host is not in the plugin config allowedHosts, so remote ASR requests are refused. Ask the admin to add it in the host config file (it cannot be changed from the browser)."
 };
 var htmlLangIsZh = () => /^zh\b/i.test(
   typeof document !== "undefined" && document.documentElement.lang || (typeof navigator !== "undefined" ? navigator.language : "") || ""
@@ -4823,7 +4827,8 @@ var REASON = {
   refused: () => t("remoteAsrTestRefused"),
   redirect: () => t("remoteAsrTestRedirect"),
   bad_response: () => t("remoteAsrTestBadResponse"),
-  rate_limited: () => t("remoteAsrTestRateLimited")
+  rate_limited: () => t("remoteAsrTestRateLimited"),
+  host_not_allowed: () => t("remoteAsrTestHostNotAllowed")
 };
 function remoteAsrProbeText(r) {
   if (r.ok) return t("remoteAsrTestOk").replace("{ms}", String(Math.round(r.ms ?? 0)));
@@ -4889,6 +4894,26 @@ function RemoteAsrTestButton({ disabled = false }) {
     ),
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { role: "status", "aria-live": "polite", style: { fontSize: 11.5, color: result ? result.ok ? okColor : errorColor : termColor }, children: result ? remoteAsrProbeText(result) : "" })
   ] });
+}
+function RemoteAsrHostNotice({ url }) {
+  const [notAllowed, setNotAllowed] = (0, import_react2.useState)(false);
+  const target = url.trim();
+  (0, import_react2.useEffect)(() => {
+    setNotAllowed(false);
+    if (!target) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      void fetch(location.origin + BASE_PATH + "/remote-asr/host-check", { signal: AbortSignal.timeout(1e4) }).then((res) => res.ok ? res.json() : null).then((j) => {
+        if (live) setNotAllowed(j?.error === "host_not_allowed");
+      }).catch(() => void 0);
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [target]);
+  if (!target || !notAllowed) return null;
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { role: "alert", "data-dshvm-remote-asr-host": "host_not_allowed", style: { color: errorColor, fontSize: 11.5, lineHeight: "15px", maxWidth: 420 }, children: t("remoteAsrHostNotAllowed") });
 }
 
 // src/settings-form.tsx
@@ -7472,7 +7497,8 @@ function VoiceSettingsCard({
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(GroupTitle, { children: t("secRemoteAsr") }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(Row, { name: "remoteAsrBaseUrl", desc: t("descRemoteAsrBaseUrl"), children: [
             /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(RemoteAsrUrlField, { score: scope, field: "remoteAsrBaseUrl", value: value.remoteAsrBaseUrl ?? "", inputStyle, placeholder: "http://192.168.0.10:8201/v1" }),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(RemoteAsrTestButton, { disabled: !String(value.remoteAsrBaseUrl ?? "").trim() })
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(RemoteAsrTestButton, { disabled: !String(value.remoteAsrBaseUrl ?? "").trim() }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(RemoteAsrHostNotice, { url: String(value.remoteAsrBaseUrl ?? "") })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Row, { name: "remoteAsrModel", desc: t("descRemoteAsrModel"), children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(TextField, { score: scope, field: "remoteAsrModel", value: value.remoteAsrModel ?? "", placeholder: "maya-transcribe" }) }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Row, { name: "remoteAsrLanguage", desc: t("descRemoteAsrLanguage"), children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(TextField, { score: scope, field: "remoteAsrLanguage", value: value.remoteAsrLanguage ?? "", placeholder: "hi" }) }),

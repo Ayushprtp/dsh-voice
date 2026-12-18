@@ -38,7 +38,8 @@ export interface MayaSocket {
   close(code?: number, reason?: string): void
 }
 
-export type MayaSocketFactory = (url: string, headers: Record<string, string>) => MayaSocket
+/** `dispatcher` (A1): undici dispatcher pinned to the allowlist-checked address; absent = default connection. */
+export type MayaSocketFactory = (url: string, headers: Record<string, string>, dispatcher?: object) => MayaSocket
 
 export interface MayaStreamOptions {
   /** `ws(s)://…/tts/stream`; see mayaStreamUrl. */
@@ -65,6 +66,11 @@ export interface MayaStreamOptions {
   /** Test injection; default = global WebSocket (Node 22+). null = no WebSocket available. */
   createSocket?: MayaSocketFactory | null
   now?: () => number
+  /**
+   * A1 host allowlist: checked before every socket open; rejects (e.g. `OutboundBlockedError`) = no socket is
+   * opened and the sentence falls back to the HTTP engine. Returns the pinned dispatcher. Absent = no check.
+   */
+  guard?: (url: string) => Promise<{ dispatcher?: object }>
 }
 
 export class MayaStreamError extends Error {
@@ -98,8 +104,13 @@ export function mayaStreamUrl(baseUrl: string): string {
 function defaultSocketFactory(): MayaSocketFactory | null {
   const WS = (globalThis as { WebSocket?: new (url: string, init?: unknown) => MayaSocket }).WebSocket
   if (typeof WS !== 'function') return null
-  // undici's WebSocket (Node 22+) accepts `{ headers }`; only send it when there is a key.
-  return (url, headers) => (Object.keys(headers).length > 0 ? new WS(url, { headers }) : new WS(url))
+  // undici's WebSocket (Node 22+) accepts `{ headers, dispatcher }`; only pass an init object when needed.
+  return (url, headers, dispatcher) => {
+    const init: Record<string, unknown> = {}
+    if (Object.keys(headers).length > 0) init.headers = headers
+    if (dispatcher) init.dispatcher = dispatcher
+    return Object.keys(init).length > 0 ? new WS(url, init) : new WS(url)
+  }
 }
 
 interface StreamContext {
@@ -218,11 +229,34 @@ export class MayaStreamTtsEngine implements TtsEngine {
     if (this.sock && this.sock.readyState === WS_OPEN) return Promise.resolve(this.sock)
     if (this.opening) return this.opening
     if (!this.factory) return Promise.reject(new MayaStreamError('maya_no_websocket', 'no WebSocket available'))
+    const guard = this.options.guard
+    if (!guard) return this.openSocket(this.factory)
+    // A1: allowlist check (and DNS pin) before the socket exists.
+    const factory = this.factory
+    const checked = guard(this.options.wsUrl).then(
+      (g) => {
+        if (this.closed) throw new MayaStreamError('maya_closed', 'stream TTS engine closed')
+        return this.openSocket(factory, g.dispatcher)
+      },
+      (e: unknown) => {
+        const code = (e as { code?: unknown })?.code
+        throw new MayaStreamError(code === 'host_not_allowed' ? 'host_not_allowed' : 'maya_ws_failed', String(e))
+      },
+    )
+    this.opening = checked
+    const clear = (): void => {
+      if (this.opening === checked) this.opening = null
+    }
+    checked.then(clear, clear)
+    return checked
+  }
+
+  private openSocket(factory: MayaSocketFactory, dispatcher?: object): Promise<MayaSocket> {
     const headers: Record<string, string> = {}
     if (this.options.apiKey) headers.authorization = `Bearer ${this.options.apiKey}`
     let sock: MayaSocket
     try {
-      sock = this.factory(this.options.wsUrl, headers)
+      sock = dispatcher ? factory(this.options.wsUrl, headers, dispatcher) : factory(this.options.wsUrl, headers)
     } catch (e) {
       return Promise.reject(new MayaStreamError('maya_ws_failed', String(e)))
     }

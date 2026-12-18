@@ -11,6 +11,8 @@
  * "no speech", never an error. Barge-in/reset aborts in-flight requests (no failure counted).
  */
 
+import { guardedFetch, OutboundBlockedError, type LookupAllFn } from './host-allowlist.ts'
+
 export type RemoteAsrFailurePolicy = 'drop' | 'local'
 
 export interface RemoteAsrOptions {
@@ -25,6 +27,10 @@ export interface RemoteAsrOptions {
   onFailure: RemoteAsrFailurePolicy
   /** P1-7: preview caption interval while speaking (ms; 0/absent = off). See remote-asr-preview.ts. */
   partialIntervalMs?: number
+  /** A1: host allowlist (bundle Config `allowedHosts`; absent/empty = loopback only). See host-allowlist.ts. */
+  allowedHosts?: readonly string[]
+  /** A1 test seam: DNS lookup used by the allowlist check. */
+  lookup?: LookupAllFn
 }
 
 /** 16 kHz mono float32 chunks → 16-bit PCM WAV bytes. */
@@ -77,6 +83,8 @@ export function transcriptionsUrl(baseUrl: string): URL {
 /**
  * POST one finalized segment. Returns the trimmed text ('' = no speech). Throws on HTTP/network/timeout errors.
  * Redirects are refused (`redirect: 'error'`) so a LAN endpoint cannot bounce audio elsewhere.
+ * A1: the host must pass `allowedHosts` (host-allowlist.ts); a refused host throws `OutboundBlockedError` before
+ * any request is made, and the connection is pinned to the checked address.
  */
 export async function remoteTranscribe(chunks: Float32Array[], o: RemoteAsrOptions, signal?: AbortSignal): Promise<string> {
   const total = chunks.reduce((acc, c) => acc + c.length, 0)
@@ -90,13 +98,13 @@ export async function remoteTranscribe(chunks: Float32Array[], o: RemoteAsrOptio
   if (o.language) form.append('language', o.language)
   form.append('response_format', 'json')
   const timeout = AbortSignal.timeout(o.timeoutMs)
-  const res = await fetch(transcriptionsUrl(o.baseUrl), {
+  const res = await guardedFetch(transcriptionsUrl(o.baseUrl), {
     method: 'POST',
     body: form,
     redirect: 'error',
     headers: o.apiKey ? { authorization: `Bearer ${o.apiKey}` } : undefined,
     signal: signal ? anySignal([signal, timeout]) : timeout,
-  })
+  }, o.allowedHosts ?? [], { lookup: o.lookup })
   if (!res.ok) throw new Error(`remote ASR HTTP ${res.status}`)
   const j = (await res.json()) as { text?: unknown }
   return typeof j.text === 'string' ? j.text.trim() : ''
@@ -161,7 +169,7 @@ export interface RemoteAsrProbeResult {
   ms: number
   /** HTTP status, 0 when no HTTP response was received. */
   status: number
-  error?: 'not_configured' | 'invalid_url' | 'http_error' | 'timeout' | 'refused' | 'redirect' | 'network' | 'bad_response'
+  error?: 'not_configured' | 'invalid_url' | 'http_error' | 'timeout' | 'refused' | 'redirect' | 'network' | 'bad_response' | 'host_not_allowed'
   detail?: string
 }
 
@@ -172,7 +180,8 @@ export function probeWav(ms = 500): Buffer {
 
 /**
  * P0-3: send ~0.5 s of silence to the configured endpoint once and report `{ ok, ms, status, error? }`.
- * Same request shape and rules as `remoteTranscribe`: http(s) only, no credentials in the URL, no redirects.
+ * Same request shape and rules as `remoteTranscribe`: http(s) only, no credentials in the URL, no redirects,
+ * host must pass `allowedHosts` (error `host_not_allowed`, no request made).
  */
 export async function probeRemoteAsr(o: RemoteAsrOptions | null, now: () => number = Date.now): Promise<RemoteAsrProbeResult> {
   const t0 = now()
@@ -193,13 +202,13 @@ export async function probeRemoteAsr(o: RemoteAsrOptions | null, now: () => numb
   if (o.language) form.append('language', o.language)
   form.append('response_format', 'json')
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       method: 'POST',
       body: form,
       redirect: 'error',
       headers: o.apiKey ? { authorization: `Bearer ${o.apiKey}` } : undefined,
       signal: AbortSignal.timeout(o.timeoutMs),
-    })
+    }, o.allowedHosts ?? [], { lookup: o.lookup })
     if (!res.ok) {
       await res.body?.cancel().catch(() => undefined)
       return done({ ok: false, status: res.status, error: 'http_error' })
@@ -212,6 +221,12 @@ export async function probeRemoteAsr(o: RemoteAsrOptions | null, now: () => numb
     }
     return done({ ok: true, status: res.status })
   } catch (e) {
+    // A1: refused by allowedHosts before any request (detail = not_allowed | blocked_address).
+    if (e instanceof OutboundBlockedError) {
+      if (e.code === 'host_not_allowed') return done({ ok: false, status: 0, error: 'host_not_allowed', detail: e.reason })
+      if (e.code === 'invalid_url') return done({ ok: false, status: 0, error: 'invalid_url' })
+      return done({ ok: false, status: 0, error: 'network', detail: 'ENOTFOUND' })
+    }
     const err = e as { name?: string; cause?: { code?: unknown; message?: unknown } }
     if (err?.name === 'TimeoutError' || err?.name === 'AbortError') return done({ ok: false, status: 0, error: 'timeout' })
     const code = typeof err?.cause?.code === 'string' ? err.cause.code : ''

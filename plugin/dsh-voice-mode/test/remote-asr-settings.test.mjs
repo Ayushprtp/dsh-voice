@@ -228,7 +228,9 @@ for (const d of disposers.reverse()) try { d() } catch {}
 
 await t('wiring (source lock): index uses effective settings, route uses guards + limiter, form + strings present', () => {
   const idx = readFileSync(join(srcDir, 'index.ts'), 'utf8')
-  assert.match(idx, /remoteAsr: \(\) => effectiveRemoteAsr\(vset, config\.remoteAsr\)/)
+  // A1: the getter adds the host-only allowedHosts to the same effective options.
+  assert.match(idx, /remoteAsr: \(\) => remoteAsrWithAllowlist\(\)/)
+  assert.match(idx, /const remoteAsrWithAllowlist = \(\) => \{\n\s+const o = effectiveRemoteAsr\(vset, config\.remoteAsr\)/)
   assert.match(idx, /const remoteAsrOn = \(\): boolean => effectiveRemoteAsr\(vset, config\.remoteAsr\) !== null/)
   assert.match(idx, /\.\.\.remoteAsrSettingsFromConfig\(config\.remoteAsr\)/)
   assert.match(idx, /remoteAsrBaseUrl: z\.string\(\)\.max\(2048\)\.pattern\(REMOTE_ASR_URL_PATTERN\)/)
@@ -243,7 +245,7 @@ await t('wiring (source lock): index uses effective settings, route uses guards 
   assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), `guard order: ${order}`)
   assert.ok(!/req\.on\('data'/.test(route), 'route must not read a URL/key from the request')
   const ra = readFileSync(join(srcDir, 'remote-asr.ts'), 'utf8')
-  assert.match(ra.slice(ra.indexOf('export async function probeRemoteAsr')), /fetch\(url, \{[\s\S]{0,80}redirect: 'error'/)
+  assert.match(ra.slice(ra.indexOf('export async function probeRemoteAsr')), /guardedFetch\(url, \{[\s\S]{0,80}redirect: 'error'/) // A1: through the allowlist
   const sf = readFileSync(join(srcDir, 'settings-form.tsx'), 'utf8')
   for (const f of ['remoteAsrBaseUrl', 'remoteAsrModel', 'remoteAsrLanguage', 'remoteAsrApiKey', 'remoteAsrTimeoutMs', 'remoteAsrOnFailure', 'remoteAsrHidePartials', 'remoteAsrFailureNotice']) {
     assert.ok(sf.includes(`<Row name="${f}"`), f)

@@ -7,6 +7,9 @@
  *     (e.g. Qwen on the LAN, with `reasoning_effort: "off"` for a fast short reply).
  * Strict `maxTokens` and `timeoutMs`; any failure, timeout or empty reply returns null and the caller
  * speaks its template instead. Text sent to the model passes `redactSecrets` first; the key stays on the host.
+ * A1: the host passes an allowlisted `fetchImpl` (host-allowlist.ts `createAllowlistedFetch`), so a talker
+ * `baseUrl` whose host is not in `allowedHosts` is refused before any request (→ null → template). Redirects are
+ * refused.
  */
 import { redactSecrets } from '@voice-mode/core'
 
@@ -85,7 +88,7 @@ export function createTalker(config: () => Partial<TalkerConfig> | undefined, ct
         }
         if (c.model) body.model = c.model
         if (c.reasoningOff) body.reasoning_effort = 'off'
-        const r = await fetchImpl(`${base}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: ac.signal })
+        const r = await fetchImpl(`${base}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: ac.signal, redirect: 'error' })
         if (!r.ok) return null
         const j = (await r.json()) as { choices?: { message?: { content?: unknown } }[] }
         const content = j?.choices?.[0]?.message?.content

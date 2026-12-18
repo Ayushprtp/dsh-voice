@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "3d2da96";
+globalThis.__DSHVM_BUILD_TAG__ = "0945050";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -1437,6 +1437,208 @@ if (parentPort) {
   startSenseWorker(workerData);
 }
 
+// src/host-allowlist.ts
+import { BlockList, isIP } from "node:net";
+import { lookup as dnsLookup } from "node:dns/promises";
+var ALLOWED_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "ws:", "wss:"]);
+var defaultLookup = async (hostname) => {
+  const r = await dnsLookup(hostname, { all: true, verbatim: true });
+  return r.map((a) => ({ address: a.address, family: a.family }));
+};
+function family(ip) {
+  return isIP(ip) === 6 ? "ipv6" : "ipv4";
+}
+var LOOPBACK = new BlockList();
+LOOPBACK.addSubnet("127.0.0.0", 8, "ipv4");
+LOOPBACK.addAddress("::1", "ipv6");
+var ALWAYS_BLOCKED = new BlockList();
+ALWAYS_BLOCKED.addSubnet("169.254.0.0", 16, "ipv4");
+ALWAYS_BLOCKED.addSubnet("0.0.0.0", 8, "ipv4");
+ALWAYS_BLOCKED.addAddress("100.100.100.200", "ipv4");
+ALWAYS_BLOCKED.addSubnet("fe80::", 10, "ipv6");
+ALWAYS_BLOCKED.addAddress("::", "ipv6");
+ALWAYS_BLOCKED.addAddress("fd00:ec2::254", "ipv6");
+function normalizeHost(raw) {
+  let h = raw.trim().toLowerCase();
+  if (h.startsWith("[") && h.endsWith("]")) h = h.slice(1, -1);
+  if (h.endsWith(".") && isIP(h) === 0) h = h.slice(0, -1);
+  return unmapIpv4(h);
+}
+function unmapIpv4(ip) {
+  if (isIP(ip) !== 6) return ip;
+  const m = /^(?:::|(?:0{1,4}:){5})ffff:(.+)$/i.exec(ip);
+  if (!m) return ip;
+  const tail = m[1];
+  if (isIP(tail) === 4) return tail;
+  const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(tail);
+  if (!hex) return ip;
+  const hi = parseInt(hex[1], 16);
+  const lo = parseInt(hex[2], 16);
+  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+}
+function isAlwaysBlocked(ip) {
+  const a = unmapIpv4(normalizeHost(ip));
+  return ALWAYS_BLOCKED.check(a, family(a));
+}
+var HOSTNAME_RE = /^(?=.{1,253}$)[a-z0-9_](?:[a-z0-9_-]{0,62})(?:\.[a-z0-9_](?:[a-z0-9_-]{0,62}))*$/;
+function parseAllowedHosts(entries) {
+  const out = { hosts: /* @__PURE__ */ new Set(), wildcards: [], ips: new BlockList(), invalid: [] };
+  for (const raw of entries ?? []) {
+    if (typeof raw !== "string") continue;
+    const e = raw.trim().toLowerCase();
+    if (!e) continue;
+    const slash = e.indexOf("/");
+    if (slash > 0) {
+      const ip = normalizeHost(e.slice(0, slash));
+      const bits = Number(e.slice(slash + 1));
+      const fam = isIP(ip);
+      if (fam !== 0 && Number.isInteger(bits) && bits >= 0 && bits <= (fam === 4 ? 32 : 128) && /^\d+$/.test(e.slice(slash + 1))) {
+        out.ips.addSubnet(ip, bits, fam === 4 ? "ipv4" : "ipv6");
+      } else out.invalid.push(raw);
+      continue;
+    }
+    const h = normalizeHost(e);
+    if (isIP(h) !== 0) {
+      out.ips.addAddress(h, family(h));
+      continue;
+    }
+    if (h.startsWith("*.")) {
+      const suffix = h.slice(2);
+      if (HOSTNAME_RE.test(suffix)) out.wildcards.push(suffix);
+      else out.invalid.push(raw);
+      continue;
+    }
+    if (HOSTNAME_RE.test(h)) out.hosts.add(h);
+    else out.invalid.push(raw);
+  }
+  return out;
+}
+function hostListed(host, list) {
+  if (list.hosts.has(host)) return true;
+  return list.wildcards.some((s) => host.length > s.length + 1 && host.endsWith(`.${s}`));
+}
+function ipAllowed(ip, list) {
+  const a = unmapIpv4(ip);
+  return LOOPBACK.check(a, family(a)) || list.ips.check(a, family(a));
+}
+async function checkOutboundUrl(url, allowedHosts, opts = {}) {
+  let u;
+  try {
+    u = new URL(String(url).trim());
+  } catch {
+    return { ok: false, reason: "invalid_url" };
+  }
+  if (!ALLOWED_PROTOCOLS.has(u.protocol) || u.username || u.password || !u.hostname) return { ok: false, reason: "invalid_url" };
+  const list = parseAllowedHosts(allowedHosts);
+  const host = normalizeHost(u.hostname);
+  if (isIP(host) !== 0) {
+    if (isAlwaysBlocked(host)) return { ok: false, reason: "blocked_address" };
+    return ipAllowed(host, list) ? { ok: true, url: u, address: host } : { ok: false, reason: "not_allowed" };
+  }
+  const listed = hostListed(host, list);
+  let addrs;
+  try {
+    addrs = await (opts.lookup ?? defaultLookup)(host);
+  } catch {
+    return { ok: false, reason: "dns_failed" };
+  }
+  const valid = (addrs ?? []).map((a) => normalizeHost(String(a?.address ?? ""))).filter((a) => isIP(a) !== 0);
+  if (valid.length === 0) return { ok: false, reason: "dns_failed" };
+  for (const a of valid) {
+    if (isAlwaysBlocked(a)) return { ok: false, reason: "blocked_address" };
+    if (!listed && !ipAllowed(a, list)) return { ok: false, reason: "not_allowed" };
+  }
+  return { ok: true, url: u, address: valid[0] };
+}
+var OutboundBlockedError = class extends Error {
+  code;
+  reason;
+  constructor(reason, host) {
+    super(`outbound host refused (${reason}): ${host}`);
+    this.name = "OutboundBlockedError";
+    this.reason = reason;
+    this.code = reason === "not_allowed" || reason === "blocked_address" ? "host_not_allowed" : reason;
+  }
+};
+function hostOf(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return "(invalid url)";
+  }
+}
+var warnedNoPin = false;
+function undiciAgentCtor() {
+  const d = globalThis[/* @__PURE__ */ Symbol.for("undici.globalDispatcher.1")];
+  const C = d?.constructor;
+  return typeof C === "function" && C.name === "Agent" ? C : null;
+}
+var agents = /* @__PURE__ */ new Map();
+var AGENT_CACHE_MAX = 16;
+function pinnedDispatcher(hostname, address) {
+  const key2 = `${normalizeHost(hostname)}
+${address}`;
+  const hit = agents.get(key2);
+  if (hit) return hit;
+  const Agent = undiciAgentCtor();
+  if (!Agent) {
+    if (!warnedNoPin) {
+      warnedNoPin = true;
+      console.warn("[dsh-voice-mode] allowedHosts: no undici Agent available, outbound connections are checked but not pinned to the checked IP");
+    }
+    return void 0;
+  }
+  const fam = isIP(address) === 6 ? 6 : 4;
+  const agent = new Agent({
+    connect: {
+      lookup: (...args) => {
+        const cb = args[args.length - 1];
+        const o = args.length > 2 ? args[1] : void 0;
+        if (o && typeof o === "object" && o.all) cb(null, [{ address, family: fam }]);
+        else cb(null, address, fam);
+      }
+    }
+  });
+  agents.set(key2, agent);
+  if (agents.size > AGENT_CACHE_MAX) {
+    const oldest = agents.keys().next().value;
+    if (oldest !== void 0) {
+      const a = agents.get(oldest);
+      agents.delete(oldest);
+      void a?.close().catch(() => void 0);
+    }
+  }
+  return agent;
+}
+async function closePinnedAgents() {
+  const all = [...agents.values()];
+  agents.clear();
+  await Promise.all(all.map((a) => a.close().catch(() => void 0)));
+}
+async function guardOutbound(url, allowedHosts, deps = {}) {
+  const c = await checkOutboundUrl(url, allowedHosts, { lookup: deps.lookup });
+  if (!c.ok) throw new OutboundBlockedError(c.reason, hostOf(url));
+  return { url: c.url, dispatcher: pinnedDispatcher(c.url.hostname, c.address) };
+}
+async function guardedFetch(url, init, allowedHosts, deps = {}) {
+  const { dispatcher } = await guardOutbound(String(url), allowedHosts, deps);
+  const f = deps.fetchImpl ?? globalThis.fetch;
+  const next = { ...init, redirect: "error", ...dispatcher ? { dispatcher } : {} };
+  return f(url, next);
+}
+function createAllowlistedFetch(allowedHosts, active = () => true, deps = {}) {
+  const f = (input, init) => {
+    const plain = deps.fetchImpl ?? globalThis.fetch;
+    if (!active()) return plain(input, init);
+    const url = typeof input === "string" || input instanceof URL ? String(input) : input.url;
+    return guardedFetch(url, init ?? {}, allowedHosts() ?? [], deps);
+  };
+  return f;
+}
+function openAiTtsGuardActive(remoteAsrActive, allowedHosts) {
+  return remoteAsrActive || Array.isArray(allowedHosts) && allowedHosts.some((h) => typeof h === "string" && h.trim() !== "");
+}
+
 // src/remote-asr.ts
 function encodeWav16k(chunks, sampleRate = 16e3) {
   const total = chunks.reduce((acc, c) => acc + c.length, 0);
@@ -1500,13 +1702,13 @@ async function remoteTranscribe(chunks, o, signal) {
   if (o.language) form.append("language", o.language);
   form.append("response_format", "json");
   const timeout = AbortSignal.timeout(o.timeoutMs);
-  const res = await fetch(transcriptionsUrl(o.baseUrl), {
+  const res = await guardedFetch(transcriptionsUrl(o.baseUrl), {
     method: "POST",
     body: form,
     redirect: "error",
     headers: o.apiKey ? { authorization: `Bearer ${o.apiKey}` } : void 0,
     signal: signal ? anySignal([signal, timeout]) : timeout
-  });
+  }, o.allowedHosts ?? [], { lookup: o.lookup });
   if (!res.ok) throw new Error(`remote ASR HTTP ${res.status}`);
   const j = await res.json();
   return typeof j.text === "string" ? j.text.trim() : "";
@@ -1573,13 +1775,13 @@ async function probeRemoteAsr(o, now = Date.now) {
   if (o.language) form.append("language", o.language);
   form.append("response_format", "json");
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       method: "POST",
       body: form,
       redirect: "error",
       headers: o.apiKey ? { authorization: `Bearer ${o.apiKey}` } : void 0,
       signal: AbortSignal.timeout(o.timeoutMs)
-    });
+    }, o.allowedHosts ?? [], { lookup: o.lookup });
     if (!res.ok) {
       await res.body?.cancel().catch(() => void 0);
       return done({ ok: false, status: res.status, error: "http_error" });
@@ -1592,6 +1794,11 @@ async function probeRemoteAsr(o, now = Date.now) {
     }
     return done({ ok: true, status: res.status });
   } catch (e) {
+    if (e instanceof OutboundBlockedError) {
+      if (e.code === "host_not_allowed") return done({ ok: false, status: 0, error: "host_not_allowed", detail: e.reason });
+      if (e.code === "invalid_url") return done({ ok: false, status: 0, error: "invalid_url" });
+      return done({ ok: false, status: 0, error: "network", detail: "ENOTFOUND" });
+    }
     const err = e;
     if (err?.name === "TimeoutError" || err?.name === "AbortError") return done({ ok: false, status: 0, error: "timeout" });
     const code = typeof err?.cause?.code === "string" ? err.cause.code : "";
@@ -3588,7 +3795,7 @@ function createTalker(config, ctx, fetchImpl = fetch) {
         };
         if (c.model) body.model = c.model;
         if (c.reasoningOff) body.reasoning_effort = "off";
-        const r = await fetchImpl(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify(body), signal: ac.signal });
+        const r = await fetchImpl(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify(body), signal: ac.signal, redirect: "error" });
         if (!r.ok) return null;
         const j = await r.json();
         const content = j?.choices?.[0]?.message?.content;
@@ -5758,7 +5965,7 @@ var en = {
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: "Remote speech recognition (Maya)",
   remoteAsrBaseUrlLabel: "Remote ASR endpoint (base URL)",
-  descRemoteAsrBaseUrl: "OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.0.10:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan. Empty = remote ASR off, built-in recognition is used",
+  descRemoteAsrBaseUrl: "OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.0.10:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan, but its host must be in the host config allowedHosts (empty = this machine only). Empty = remote ASR off, built-in recognition is used",
   remoteAsrModelLabel: "Remote ASR model",
   descRemoteAsrModel: "Model name sent to the ASR server (default maya-transcribe)",
   remoteAsrLanguageLabel: "Remote ASR language",
@@ -5788,7 +5995,9 @@ var en = {
   remoteAsrTestRedirect: "the server asked for a redirect (refused for safety)",
   remoteAsrTestNetwork: "network error",
   remoteAsrTestBadResponse: "the response is not valid JSON",
-  remoteAsrTestRateLimited: "too many tests, retry in a minute"
+  remoteAsrTestRateLimited: "too many tests, retry in a minute",
+  remoteAsrTestHostNotAllowed: "host is not in allowedHosts (host_not_allowed); no request was sent",
+  remoteAsrHostNotAllowed: "host_not_allowed: this host is not in the plugin config allowedHosts, so remote ASR requests are refused. Ask the admin to add it in the host config file (it cannot be changed from the browser)."
 };
 
 // src/llm-correct.ts
@@ -6247,7 +6456,12 @@ function mayaStreamUrl(baseUrl) {
 function defaultSocketFactory() {
   const WS = globalThis.WebSocket;
   if (typeof WS !== "function") return null;
-  return (url, headers) => Object.keys(headers).length > 0 ? new WS(url, { headers }) : new WS(url);
+  return (url, headers, dispatcher) => {
+    const init = {};
+    if (Object.keys(headers).length > 0) init.headers = headers;
+    if (dispatcher) init.dispatcher = dispatcher;
+    return Object.keys(init).length > 0 ? new WS(url, init) : new WS(url);
+  };
 }
 var MayaStreamTtsEngine = class {
   voice;
@@ -6346,11 +6560,32 @@ var MayaStreamTtsEngine = class {
     if (this.sock && this.sock.readyState === WS_OPEN) return Promise.resolve(this.sock);
     if (this.opening) return this.opening;
     if (!this.factory) return Promise.reject(new MayaStreamError("maya_no_websocket", "no WebSocket available"));
+    const guard = this.options.guard;
+    if (!guard) return this.openSocket(this.factory);
+    const factory = this.factory;
+    const checked = guard(this.options.wsUrl).then(
+      (g) => {
+        if (this.closed) throw new MayaStreamError("maya_closed", "stream TTS engine closed");
+        return this.openSocket(factory, g.dispatcher);
+      },
+      (e) => {
+        const code = e?.code;
+        throw new MayaStreamError(code === "host_not_allowed" ? "host_not_allowed" : "maya_ws_failed", String(e));
+      }
+    );
+    this.opening = checked;
+    const clear = () => {
+      if (this.opening === checked) this.opening = null;
+    };
+    checked.then(clear, clear);
+    return checked;
+  }
+  openSocket(factory, dispatcher) {
     const headers = {};
     if (this.options.apiKey) headers.authorization = `Bearer ${this.options.apiKey}`;
     let sock;
     try {
-      sock = this.factory(this.options.wsUrl, headers);
+      sock = dispatcher ? factory(this.options.wsUrl, headers, dispatcher) : factory(this.options.wsUrl, headers);
     } catch (e) {
       return Promise.reject(new MayaStreamError("maya_ws_failed", String(e)));
     }
@@ -7164,6 +7399,41 @@ function remoteAsrTestHandler(d) {
   };
 }
 
+// src/remote-asr-host-check.ts
+var REMOTE_ASR_HOST_CHECK_PATH = "/remote-asr/host-check";
+async function remoteAsrHostCheck(o, lookup) {
+  if (!o || !o.baseUrl.trim()) return { ok: false, error: "not_configured" };
+  let url;
+  try {
+    url = transcriptionsUrl(o.baseUrl);
+  } catch {
+    return { ok: false, error: "invalid_url" };
+  }
+  const c = await checkOutboundUrl(url.toString(), o.allowedHosts ?? [], { lookup: lookup ?? o.lookup });
+  if (c.ok) return { ok: true };
+  if (c.reason === "not_allowed" || c.reason === "blocked_address") return { ok: false, error: "host_not_allowed", reason: c.reason };
+  return { ok: false, error: c.reason };
+}
+function remoteAsrHostCheckHandler(d) {
+  const check = d.check ?? ((o) => remoteAsrHostCheck(o));
+  return (req, res) => {
+    if (d.denyNonLoopback(req, res)) return;
+    if (req.method !== "GET") {
+      res.setHeader("allow", "GET");
+      d.respond(res, 405, { code: "method_not_allowed", error: "GET required" });
+      return;
+    }
+    if (!d.allow(req)) {
+      d.respond(res, 429, { code: "rate_limited", error: "too many host checks, retry in a minute" });
+      return;
+    }
+    void check(d.options()).then(
+      (r) => d.respond(res, 200, r),
+      () => d.respond(res, 500, { ok: false, error: "internal" })
+    );
+  };
+}
+
 // src/index.ts
 var BUILD_TAG = (() => {
   const v = globalThis.__DSHVM_BUILD_TAG__;
@@ -7520,6 +7790,7 @@ var Config = z2.object({
   mayaTts: MayaTtsSchema,
   statusSpeech: StatusSpeechSchema,
   talker: TalkerSchema,
+  allowedHosts: z2.array(z2.string()).default([]).description("Maya patch A1 (host config only): hosts the plugin may call for remote ASR, Maya TTS (HTTP + WebSocket), the talker and \u2014 when remote ASR is on or this list is non-empty \u2014 the OpenAI-compatible TTS. Hostnames, *.suffix wildcards, IPs or CIDRs (e.g. 100.64.0.0/10). Empty = this machine (loopback) only. Link-local/metadata addresses are always blocked."),
   turnSummary: TurnSummarySchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
@@ -7793,13 +8064,24 @@ function apply(ctx, config) {
   rebuildReplacer(vset.asrReplacements ?? []);
   const spokenLangs = new SessionLanguageTracker();
   const latency = new LatencyRecorder();
+  const remoteAsrWithAllowlist = () => {
+    const o = effectiveRemoteAsr(vset, config.remoteAsr);
+    return o ? { ...o, allowedHosts: config.allowedHosts ?? [] } : null;
+  };
+  {
+    const bad = parseAllowedHosts(config.allowedHosts ?? []).invalid;
+    if (bad.length > 0) console.warn(`[dsh-voice-mode] allowedHosts: ignoring invalid entries: ${redactSecrets(bad.slice(0, 5).map((e) => JSON.stringify(e)).join(", "))}`);
+  }
+  ctx.effect(() => () => {
+    void closePinnedAgents();
+  });
   const asr = createAsrRuntime({
     cacheDir: config.cacheDir,
     modelHost: () => vset.modelHost,
     // P4：SenseVoice 定稿重译开关（实时读取，关闭则不下载/不创建模型）。
     senseVoice: () => vset.senseVoice,
     // Maya patch: remote ASR (P0-3: settings > bundle config; empty baseUrl keeps the original behaviour).
-    remoteAsr: () => effectiveRemoteAsr(vset, config.remoteAsr),
+    remoteAsr: () => remoteAsrWithAllowlist(),
     // P0-1: tell the voice user once per failure streak (never auto-send a dropped segment).
     onRemoteAsrFailure: (sid, streakStart) => {
       const notice = effectiveRemoteAsr(vset, config.remoteAsr)?.failureNotice?.trim();
@@ -7863,7 +8145,9 @@ function apply(ctx, config) {
       http,
       firstAudioTimeoutMs: m.firstAudioTimeoutMs,
       idleTimeoutMs: m.idleTimeoutMs,
-      prewarm: true
+      prewarm: true,
+      // Maya patch A1: the WebSocket host must pass allowedHosts (connection pinned to the checked address).
+      guard: (url) => guardOutbound(url, config.allowedHosts ?? [])
     });
   };
   const makeEngine = (kind) => {
@@ -7910,6 +8194,11 @@ function apply(ctx, config) {
         instructions: o.instructions || void 0,
         responseFormat: o.responseFormat,
         timeoutMs: o.timeoutMs,
+        // Maya patch A1: allowlist only when remote ASR is on or allowedHosts is set (cloud presets unchanged otherwise).
+        fetchImpl: createAllowlistedFetch(
+          () => config.allowedHosts,
+          () => openAiTtsGuardActive(effectiveRemoteAsr(vset, config.remoteAsr) !== null, config.allowedHosts)
+        ),
         fallback: fallbackKind === "none" ? void 0 : () => {
           const local = makeEngine(fallbackKind);
           if (o.fallbackVoice) local.updateVoice(o.fallbackVoice, vset.rate);
@@ -7959,7 +8248,7 @@ function apply(ctx, config) {
   const attention = new AttentionAnnouncer(queue, progress, () => config.attentionSpeech, remoteAsrOn, spokenLang);
   const narrator = combineNarrators(attention, progress);
   const tracker = new TurnTracker();
-  const talk = createTalker(() => config.talker, ctx);
+  const talk = createTalker(() => config.talker, ctx, createAllowlistedFetch(() => config.allowedHosts));
   const status = new StatusResponder({
     tracker,
     config: () => config.statusSpeech,
@@ -8210,7 +8499,19 @@ function apply(ctx, config) {
         denyNonLoopback,
         denyCrossOrigin,
         allow: (req) => limiter.hit(`remote-asr-test:${clientKey(req)}`, 10, 6e4),
-        options: () => effectiveRemoteAsr(vset, config.remoteAsr),
+        options: () => remoteAsrWithAllowlist(),
+        respond: respondJson2
+      })
+    })
+  );
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: "exact",
+      path: `${base}${REMOTE_ASR_HOST_CHECK_PATH}`,
+      handler: remoteAsrHostCheckHandler({
+        denyNonLoopback,
+        allow: (req) => limiter.hit(`remote-asr-host-check:${clientKey(req)}`, 30, 6e4),
+        options: () => remoteAsrWithAllowlist(),
         respond: respondJson2
       })
     })

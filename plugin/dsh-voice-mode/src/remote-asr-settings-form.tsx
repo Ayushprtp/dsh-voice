@@ -94,6 +94,7 @@ const REASON: Record<string, (r: ProbeResponse) => string> = {
   redirect: () => tr('remoteAsrTestRedirect'),
   bad_response: () => tr('remoteAsrTestBadResponse'),
   rate_limited: () => tr('remoteAsrTestRateLimited'),
+  host_not_allowed: () => tr('remoteAsrTestHostNotAllowed'),
 }
 
 /** Human text for a probe response (exported for tests). */
@@ -162,6 +163,39 @@ export function RemoteAsrTestButton({ disabled = false }: { disabled?: boolean }
       <span role="status" aria-live="polite" style={{ fontSize: 11.5, color: result ? (result.ok ? okColor : errorColor) : termColor }}>
         {result ? remoteAsrProbeText(result) : ''}
       </span>
+    </span>
+  )
+}
+
+/**
+ * Maya patch A1: shows `host_not_allowed` when the SAVED remote ASR host is not in the host-only `allowedHosts`.
+ * GET /voice-mode/remote-asr/host-check (no input). Renders nothing for an empty URL (upstream UI unchanged),
+ * while checking, or for any other result (Test connection reports those).
+ */
+export function RemoteAsrHostNotice({ url }: { url: string }): React.ReactElement | null {
+  const [notAllowed, setNotAllowed] = useState(false)
+  const target = url.trim()
+  useEffect(() => {
+    setNotAllowed(false)
+    if (!target) return
+    let live = true
+    const timer = setTimeout(() => {
+      void fetch(location.origin + BASE_PATH + '/remote-asr/host-check', { signal: AbortSignal.timeout(10000) })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((j: unknown) => {
+          if (live) setNotAllowed((j as { error?: unknown } | null)?.error === 'host_not_allowed')
+        })
+        .catch(() => undefined)
+    }, 300)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [target])
+  if (!target || !notAllowed) return null
+  return (
+    <span role="alert" data-dshvm-remote-asr-host="host_not_allowed" style={{ color: errorColor, fontSize: 11.5, lineHeight: '15px', maxWidth: 420 }}>
+      {tr('remoteAsrHostNotAllowed')}
     </span>
   )
 }

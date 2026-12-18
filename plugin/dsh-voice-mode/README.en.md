@@ -340,6 +340,28 @@ Maya patch P1-6. With `ttsEngine: openai` pointed at a Maya TTS server, set `may
 
 Behaviour: one socket is opened when the engine starts and reused by all sessions (a new connection per sentence costs ~300 ms more). If the socket cannot open, the server sends an error, or no audio arrives in time, the sentence is synthesized through `/audio/speech` and the stream rests for 30 s. If the stream breaks after audio started, that sentence ends early (it is not read twice). Barge-in cancels the server context at once and drops every remaining frame (queue epoch + client reject line). Each segment is sent to the browser as a 24 kHz mono 16-bit WAV and scheduled back to back; the client also accepts raw `audio/pcm` chunks. The settings-card preview still uses `/audio/speech`. Needs Node 22+ (global `WebSocket`); older runtimes use `/audio/speech`.
 
+### Outbound host allowlist (`allowedHosts`)
+
+Maya patch A1. Every outbound request of the Maya patch is checked against `allowedHosts` before it is sent: remote ASR (final transcripts, live captions, **Test connection**), the Maya streaming TTS WebSocket and the talker. The OpenAI-compatible TTS engine is checked too, but **only** when remote ASR is configured or `allowedHosts` is non-empty, so upstream users of the cloud presets (OpenAI, OpenRouter, SiliconFlow, Groq, MiMo-style endpoints) see no change.
+
+```yaml
+- id: voice-mode
+  name: dsh-voice-mode
+  config:
+    allowedHosts:
+      - <maya-host>              # hostname, exact match (case-insensitive)
+      - '*.office.lan'           # any subdomain of office.lan (not office.lan itself)
+      - 100.64.0.0/10            # IPv4 / IPv6 address or CIDR, e.g. a Tailscale subnet route
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `allowedHosts` (config only) | `[]` | Hosts the plugin may call. Empty = this machine only (127.0.0.0/8, `::1`, names that resolve only to loopback such as `localhost`). Not in the Settings panel and never returned to the browser. |
+
+Rules: http/https/ws/wss only, no `user:password@` in the URL, redirects refused. A hostname is resolved **once**; a listed name may resolve to any address except the always-blocked ranges, and an unlisted name is allowed only if every address it resolves to is loopback or inside a listed IP/CIDR. Link-local and cloud metadata addresses (169.254.0.0/16, fe80::/10, 0.0.0.0/8, `::`, fd00:ec2::254, 100.100.100.200) are always blocked, even when listed. The connection is pinned to the checked IP (DNS-rebinding guard) while the Host header and TLS SNI keep the hostname.
+
+**Upgrade note:** a remote ASR or Maya URL that is not on this machine now needs its host in `allowedHosts`. Until it is added, **Settings → Voice Mode → Remote speech recognition** shows `host_not_allowed` under the URL, **Test connection** reports it, and remote ASR fails closed (with `onFailure: drop` nothing is sent to the agent).
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:

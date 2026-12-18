@@ -32,7 +32,7 @@ import { resolvePresetVoice } from './voice-resolution.ts'
 import { computePendingFields } from './effective-pending.ts'
 import { REPLACEMENTS_MAX_PAYLOAD_BYTES, replacementsPayloadBytes } from './asr-replacements.ts'
 import { formatShortcutForDisplay } from './mic-gesture.ts'
-import { RemoteAsrTestButton, RemoteAsrUrlField } from './remote-asr-settings-form.tsx'
+import { RemoteAsrHostNotice, RemoteAsrTestButton, RemoteAsrUrlField } from './remote-asr-settings-form.tsx'
 
 const IS_MAC_UI = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')
 
@@ -3222,6 +3222,7 @@ export function VoiceSettingsCard({
                 <Row name="remoteAsrBaseUrl" desc={tr('descRemoteAsrBaseUrl')}>
                   <RemoteAsrUrlField score={scope} field="remoteAsrBaseUrl" value={value.remoteAsrBaseUrl ?? ''} inputStyle={inputStyle} placeholder="http://192.168.0.10:8201/v1" />
                   <RemoteAsrTestButton disabled={!String(value.remoteAsrBaseUrl ?? '').trim()} />
+                  <RemoteAsrHostNotice url={String(value.remoteAsrBaseUrl ?? '')} />
                 </Row>
                 <Row name="remoteAsrModel" desc={tr('descRemoteAsrModel')}>
                   <TextField score={scope} field="remoteAsrModel" value={value.remoteAsrModel ?? ''} placeholder="maya-transcribe" />

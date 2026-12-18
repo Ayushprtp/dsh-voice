@@ -57,7 +57,7 @@ await build({
   bundle: true,
   format: 'esm',
   platform: 'neutral',
-  external: ['node:path', 'node:os', 'node:fs/promises'],
+  external: ['node:path', 'node:os', 'node:fs/promises', 'node:net', 'node:dns/promises'],
   plugins: [
     {
       name: 'stub-internal',
