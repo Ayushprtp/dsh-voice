@@ -48,48 +48,67 @@ export function VoiceConfirmCard({
   }
   const warn = 'var(--dsw-alias-state-warn-primary, #9a6700)'
   const btn: React.CSSProperties = {
-    padding: '2px 10px',
-    borderRadius: 6,
+    padding: '4px 12px',
+    borderRadius: 999,
     fontSize: 12,
     cursor: 'pointer',
-    border: '1px solid var(--dsw-alias-border-l2, rgba(0,0,0,0.2))',
-    background: 'var(--dsw-alias-bg-layer-2, transparent)',
+    border: '1px solid var(--dsw-alias-border-l2, rgba(127,127,127,0.3))',
+    background: 'transparent',
     color: 'var(--dsw-alias-label-primary, #1f2328)',
+    flexShrink: 0,
   }
+  // Compact card: one line of context, the prompt (2 lines max, full text on hover) and three buttons.
   return (
     <div
       data-dshvm="voice-confirm"
       role="alertdialog"
       aria-label={s[hold.reason]}
+      title={s.note}
       style={{
         display: 'flex',
-        flexDirection: 'column',
-        gap: 4,
-        padding: '6px 8px',
-        borderRadius: 8,
-        border: `1px solid color-mix(in srgb, ${warn} 45%, transparent)`,
-        background: `color-mix(in srgb, ${warn} 10%, transparent)`,
+        alignItems: 'center',
+        gap: 10,
+        padding: '8px 10px',
+        borderRadius: 14,
+        border: `1px solid color-mix(in srgb, ${warn} 35%, transparent)`,
+        background: `color-mix(in srgb, ${warn} 8%, var(--dsw-alias-bg-layer-2, transparent))`,
+        animation: 'dshvm-fadein 0.15s ease',
+        minWidth: 0,
       }}
     >
-      <div style={{ fontWeight: 600, color: warn }}>{s[hold.reason]}</div>
-      <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 96, overflowY: 'auto' }}>{hold.text}</div>
-      {hold.matched.length > 0 && (
-        <div style={{ fontSize: 11, color: 'var(--dsw-alias-label-tertiary, #57606a)' }}>
-          {s.matched}: {hold.matched.join(', ')}
-        </div>
-      )}
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button type="button" data-dshvm="voice-confirm-send" style={{ ...btn, fontWeight: 600 }} onClick={(e) => decideOnTrustedClick(e, decide, 'send')}>
-          {s.send}
-        </button>
-        <button type="button" data-dshvm="voice-confirm-edit" style={btn} onClick={(e) => decideOnTrustedClick(e, decide, 'edit')}>
-          {s.edit}
-        </button>
-        <button type="button" data-dshvm="voice-confirm-cancel" style={btn} onClick={(e) => decideOnTrustedClick(e, decide, 'cancel')}>
-          {s.cancel}
-        </button>
-        <span style={{ fontSize: 11, color: 'var(--dsw-alias-label-tertiary, #57606a)' }}>{s.note}</span>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
+        <span style={{ fontSize: 11.5, fontWeight: 600, color: warn }}>
+          {s[hold.reason]}
+          {hold.matched.length > 0 ? ` · ${hold.matched.join(', ')}` : ''}
+        </span>
+        <span
+          title={hold.text}
+          style={{
+            fontSize: 12.5,
+            overflow: 'hidden',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+            wordBreak: 'break-word',
+          }}
+        >
+          {hold.text}
+        </span>
       </div>
+      <button
+        type="button"
+        data-dshvm="voice-confirm-send"
+        style={{ ...btn, fontWeight: 600, border: 'none', color: '#fff', background: 'var(--dsw-alias-state-focus-primary, #2f6feb)' }}
+        onClick={(e) => decideOnTrustedClick(e, decide, 'send')}
+      >
+        {s.send}
+      </button>
+      <button type="button" data-dshvm="voice-confirm-edit" style={btn} onClick={(e) => decideOnTrustedClick(e, decide, 'edit')}>
+        {s.edit}
+      </button>
+      <button type="button" data-dshvm="voice-confirm-cancel" style={btn} onClick={(e) => decideOnTrustedClick(e, decide, 'cancel')}>
+        {s.cancel}
+      </button>
     </div>
   )
 }

@@ -28,8 +28,8 @@ export function spokenStyleText(hindiScript: SpokenStyleConfig['hindiScript'] = 
   return (
     '[Spoken style] Reply in the language the user speaks: English for English, Hinglish for Hindi or Hinglish; do not switch language on your own. ' +
     (SCRIPT_LINE[hindiScript] ?? SCRIPT_LINE.roman) +
-    'Say numbers the way people speak them: "two and a half lakh", "twenty-three percent", "ten thirty in the morning"; ' +
-    'do not read digit strings, symbols or abbreviations (say "rupees", not "Rs"; "percent", not "%"). ' +
+    'Keep numbers, percentages, dates, times and amounts as digits in your text (for example "51%", "19 December 2026", "1:22 AM", "₹2,50,000"): ' +
+    'the voice turns them into spoken words, so never spell them out yourself and never mix digits with number words. ' +
     'Never read out code, commands, file paths, URLs, JSON or tables: say in one or two sentences what they mean and that the details are on screen.'
   )
 }

@@ -7,6 +7,15 @@
 
 ## [Unreleased]
 
+### DGX call UI · 通话界面
+
+- **Every utterance reaches the agent / 每句话都发给智能体**: `voiceRouter`, `statusSpeech` and `readBack` now default to off. Spoken small talk and status questions are no longer answered on the side by the talker; every utterance shows in the chat as a normal user message. Risky commands (delete, push, pay…) are still held for an on-screen Send by `voicePolicy`.
+- **New call UI / 新通话界面**: the text status bar is replaced by an audio-reactive orb (listening, hearing, thinking, speaking, loading, muted, error) and a pill of call controls: speaker mute, mic mute, end call and a More menu (full screen, Copy diagnostics). Clicking the orb opens a full-screen conversation view with a large orb, live captions and the same controls (Esc returns). Normal states are shown by the orb; text appears only for captions, notices and errors. The "Loading model… silero_vad.onnx 100%" text is gone (a finished download no longer counts as loading).
+- **Speaker and mic mute / 扬声器与麦克风静音**: speaker mute silences playback after the level analyser (the orb still follows the reply); mic mute disables the microphone track and drops the half-recorded segment. Every call starts unmuted.
+- **Compact confirm card / 紧凑确认卡**: held risky prompts show one card with the reason, the prompt (two lines, full text on hover) and Send / Edit / Cancel; the extra note line moved to the tooltip.
+- **Numbers stay digits in the reply text / 回复保留数字**: the spoken-style prompt now asks the model to keep numbers, percentages, dates and times as digits (the speech normaliser speaks them), which stops replies like "ekkanPercentage paanch".
+- **DGX labels**: user-facing "Maya"/"Office" labels in notices and presets now say "DGX".
+
 ### Maya patch（远程 ASR / 语音进度 · remote ASR / spoken progress）
 
 - **远程 ASR 定稿（`remoteAsr`）/ Remote ASR finalization**：VAD 定稿段以 16 kHz WAV POST 到 OpenAI 兼容 `/audio/transcriptions`（如 Maya Transcribe，支持印地语/Hinglish）；`baseUrl` 为空时行为与上游逐字节一致、无新增网络请求。Finalized VAD segments go to an OpenAI-compatible `/audio/transcriptions` endpoint (e.g. Maya Transcribe for Hindi/Hinglish); with an empty `baseUrl` nothing changes.

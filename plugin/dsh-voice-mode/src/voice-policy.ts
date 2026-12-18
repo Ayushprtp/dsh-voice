@@ -55,7 +55,8 @@ export const VOICE_POLICY_DEFAULTS: VoicePolicyConfig = {
 }
 
 export const READ_BACK_DEFAULTS: ReadBackConfig = {
-  enabled: 'auto',
+  // Off by default: long safe prompts send hands-free; risky ones are still held by the voice policy.
+  enabled: false,
   minWords: 25,
   maxSpokenWords: 12,
 }

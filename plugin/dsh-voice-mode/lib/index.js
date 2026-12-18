@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "b847bb9";
+globalThis.__DSHVM_BUILD_TAG__ = "f362090";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -3717,7 +3717,7 @@ var SCRIPT_LINE = {
   devanagari: 'Write Hindi words in Devanagari script (for example "\u0920\u0940\u0915 \u0939\u0948") and keep English words and names in Latin script. '
 };
 function spokenStyleText(hindiScript = "roman") {
-  return "[Spoken style] Reply in the language the user speaks: English for English, Hinglish for Hindi or Hinglish; do not switch language on your own. " + (SCRIPT_LINE[hindiScript] ?? SCRIPT_LINE.roman) + 'Say numbers the way people speak them: "two and a half lakh", "twenty-three percent", "ten thirty in the morning"; do not read digit strings, symbols or abbreviations (say "rupees", not "Rs"; "percent", not "%"). Never read out code, commands, file paths, URLs, JSON or tables: say in one or two sentences what they mean and that the details are on screen.';
+  return "[Spoken style] Reply in the language the user speaks: English for English, Hinglish for Hindi or Hinglish; do not switch language on your own. " + (SCRIPT_LINE[hindiScript] ?? SCRIPT_LINE.roman) + 'Keep numbers, percentages, dates, times and amounts as digits in your text (for example "51%", "19 December 2026", "1:22 AM", "\u20B92,50,000"): the voice turns them into spoken words, so never spell them out yourself and never mix digits with number words. Never read out code, commands, file paths, URLs, JSON or tables: say in one or two sentences what they mean and that the details are on screen.';
 }
 function spokenStyleActive(cfg, remoteAsrOn) {
   const e = cfg?.enabled ?? SPOKEN_STYLE_DEFAULTS.enabled;
@@ -3894,7 +3894,8 @@ function talkOrFallback(talk, system, user, fallback, timeoutMs) {
 
 // src/status-speech.ts
 var STATUS_DEFAULTS = {
-  enabled: "auto",
+  // Off by default: status questions go to the agent like every other utterance.
+  enabled: false,
   phrases: [
     "status",
     "progress",
@@ -4442,7 +4443,8 @@ ${snap.lastToolResults.join("\n---\n").slice(0, 3e3) || "(none)"}`;
 
 // src/voice-router.ts
 var VOICE_ROUTER_DEFAULTS = {
-  enabled: "auto",
+  // Off by default: every utterance goes to the agent and shows in the chat (no silent side answers).
+  enabled: false,
   llm: true,
   minConfidence: 0.7,
   routeTimeoutMs: 800,
@@ -8106,7 +8108,7 @@ var en = {
   utteranceTooLong: "That utterance was too long (over the per-utterance limit, about a minute): skipped \u2014 please speak it again in shorter parts",
   interruptedNotice: "Playback interrupted \u2014 go ahead",
   senseDegradedNotice: "Final-pass model failed to load; temporarily using the backup recogniser (accuracy may drop slightly)",
-  remoteAsrUnavailableNotice: "Maya ASR unavailable: that sentence was dropped and not sent",
+  remoteAsrUnavailableNotice: "DGX speech recognition unavailable: that sentence was dropped and not sent",
   routerPickTarget: "Pick the session to use",
   routerConfirmSend: "Send this to that session?",
   routerSend: "Send",
@@ -8140,6 +8142,19 @@ var en = {
   detectFail: "Break-in detection temporarily unavailable (detect channel error, retrying)",
   sseReconnect: "State sync disconnected, reconnecting\u2026",
   diagCopy: "Copy diagnostics",
+  // Call controls (call-ui.tsx).
+  callActions: "Call actions",
+  callMuteSpeaker: "Mute speaker",
+  callUnmuteSpeaker: "Unmute speaker",
+  callMuteMic: "Mute mic",
+  callUnmuteMic: "Unmute mic",
+  callEnd: "End call",
+  callMore: "More options",
+  callExpand: "Show conversation full screen",
+  callCollapse: "Back to chat",
+  callMicMuted: "Mic muted",
+  callSpeakerMuted: "Speaker muted (replies stay on screen)",
+  callServerLabel: "DGX",
   diagCopied: "Diagnostics copied",
   diagCopyFailed: "Copy failed (clipboard rejected by browser)",
   sessionExpired: "Voice session expired, reconnecting\u2026",
@@ -8518,7 +8533,7 @@ var en = {
   deviceHintHeadset: "This device: headset. Your barge-in settings are used as they are.",
   voiceHintEnglishVoice: "Note: this is an English voice and reads Chinese replies poorly. For Chinese conversations, pick a Chinese voice (zh-\u2026).",
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
-  secRemoteAsr: "Remote speech recognition (Maya)",
+  secRemoteAsr: "Remote speech recognition (DGX \xB7 Maya)",
   remoteAsrBaseUrlLabel: "Remote ASR endpoint (base URL)",
   descRemoteAsrBaseUrl: "OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.0.10:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan, but its host must be in the host config allowedHosts (empty = this machine only). Empty = remote ASR off, built-in recognition is used",
   remoteAsrModelLabel: "Remote ASR model",
@@ -8607,18 +8622,18 @@ var en = {
   pttAria: "Push to talk: hold to speak, release to send, slide up to cancel",
   pttCancelHint: "Slide up to cancel",
   // Maya patch E5: one-click presets.
-  secPresets: "Presets (Maya)",
-  presetsIntro: "Enter the Maya server once, then pick a preset. The preview lists the settings that will change; nothing is written until you apply, and you can undo once. Host-only keys are shown as a checklist with YAML; the browser never writes them. Keys and secrets are never changed.",
-  presetHostLabel: "Maya server (host name or IP, no port)",
+  secPresets: "Presets (DGX)",
+  presetsIntro: "Enter the DGX server once, then pick a preset. The preview lists the settings that will change; nothing is written until you apply, and you can undo once. Host-only keys are shown as a checklist with YAML; the browser never writes them. Keys and secrets are never changed.",
+  presetHostLabel: "DGX server (host name or IP, no port)",
   presetHostInvalid: "Enter a host name or IP (for example maya.lan), without port, path or user:password",
   presetDefault: "Default (upstream)",
-  presetOffice: "Office",
+  presetOffice: "DGX",
   presetOffline: "Offline",
   presetRemotePhone: "Remote phone",
   presetDefaultDesc: "Restore upstream behaviour: clear every Maya field in this panel, Edge TTS, SenseVoice back on.",
   presetOfficeDesc: "Maya recognition + Maya TTS. Checklist: Qwen talker, strict voice policy, streaming TTS, team vocabulary, outbound allowlist.",
-  presetOfflineDesc: "Office + nothing leaves the LAN: no Edge or cloud TTS, LLM correction off; checks session-log upload and model downloads.",
-  presetRemotePhoneDesc: "Office + phone checklist: HTTPS, push-to-talk, allowLan, speaker verification suggested.",
+  presetOfflineDesc: "DGX + nothing leaves the LAN: no Edge or cloud TTS, LLM correction off; checks session-log upload and model downloads.",
+  presetRemotePhoneDesc: "DGX + phone checklist: HTTPS, push-to-talk, allowLan, speaker verification suggested.",
   presetColSetting: "Setting",
   presetColNow: "Now",
   presetColAfter: "After",
@@ -10201,7 +10216,8 @@ var VOICE_POLICY_DEFAULTS = {
   safeTools: []
 };
 var READ_BACK_DEFAULTS = {
-  enabled: "auto",
+  // Off by default: long safe prompts send hands-free; risky ones are still held by the voice policy.
+  enabled: false,
   minWords: 25,
   maxSpokenWords: 12
 };

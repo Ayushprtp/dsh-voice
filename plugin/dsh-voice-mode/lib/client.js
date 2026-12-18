@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "b847bb9";
+globalThis.__DSHVM_BUILD_TAG__ = "f362090";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -41,7 +41,7 @@ __export(client_exports, {
 });
 module.exports = __toCommonJS(client_exports);
 var React2 = __toESM(require("react"), 1);
-var import_react9 = require("react");
+var import_react10 = require("react");
 
 // src/resample.ts
 function resampleLinear(src, srcRate, dstRate) {
@@ -1054,6 +1054,7 @@ function createAsrEngine(config, sessionId) {
   };
   let audioCtx = null;
   let stream = null;
+  let micMuted = false;
   let processor = null;
   let workletNode = null;
   let active = false;
@@ -1893,6 +1894,7 @@ function createAsrEngine(config, sessionId) {
       return;
     }
     stream = myStream;
+    if (micMuted) for (const t3 of stream.getAudioTracks()) t3.enabled = false;
     const primaryTrack = stream.getAudioTracks()[0];
     if (primaryTrack) {
       primaryTrack.onended = () => {
@@ -2224,6 +2226,15 @@ function createAsrEngine(config, sessionId) {
       speechActive = true;
       lastPollAt = 0;
       setState("speech");
+    },
+    get micMuted() {
+      return micMuted;
+    },
+    setMicMuted(muted) {
+      if (micMuted === muted) return;
+      micMuted = muted;
+      for (const t3 of stream?.getAudioTracks() ?? []) t3.enabled = !muted;
+      if (muted) void this.discardSegment();
     },
     discardSegment() {
       segmentEpoch++;
@@ -2706,6 +2717,19 @@ var zh = {
   detectFail: "\u6253\u65AD\u68C0\u6D4B\u6682\u65F6\u4E0D\u53EF\u7528\uFF08\u68C0\u6D4B\u901A\u9053\u5F02\u5E38\uFF0C\u91CD\u8BD5\u4E2D\uFF09",
   sseReconnect: "\u72B6\u6001\u540C\u6B65\u65AD\u8FDE\uFF0C\u91CD\u8FDE\u4E2D\u2026",
   diagCopy: "\u590D\u5236\u8BCA\u65AD",
+  // Call controls (call-ui.tsx).
+  callActions: "\u901A\u8BDD\u64CD\u4F5C",
+  callMuteSpeaker: "\u9759\u97F3\u626C\u58F0\u5668",
+  callUnmuteSpeaker: "\u53D6\u6D88\u626C\u58F0\u5668\u9759\u97F3",
+  callMuteMic: "\u9759\u97F3\u9EA6\u514B\u98CE",
+  callUnmuteMic: "\u53D6\u6D88\u9EA6\u514B\u98CE\u9759\u97F3",
+  callEnd: "\u7ED3\u675F\u901A\u8BDD",
+  callMore: "\u66F4\u591A\u9009\u9879",
+  callExpand: "\u5168\u5C4F\u663E\u793A\u5BF9\u8BDD",
+  callCollapse: "\u8FD4\u56DE\u804A\u5929",
+  callMicMuted: "\u9EA6\u514B\u98CE\u5DF2\u9759\u97F3",
+  callSpeakerMuted: "\u626C\u58F0\u5668\u5DF2\u9759\u97F3\uFF08\u56DE\u590D\u4ECD\u5728\u5C4F\u5E55\u4E0A\uFF09",
+  callServerLabel: "DGX",
   diagCopied: "\u8BCA\u65AD\u4FE1\u606F\u5DF2\u590D\u5236",
   diagCopyFailed: "\u590D\u5236\u5931\u8D25\uFF08\u6D4F\u89C8\u5668\u62D2\u7EDD\u4E86\u526A\u8D34\u677F\uFF09",
   sessionExpired: "\u8BED\u97F3\u4F1A\u8BDD\u5DF2\u65AD\u5F00\uFF0C\u6B63\u5728\u91CD\u8FDE\u2026",
@@ -3189,7 +3213,7 @@ var zh = {
   presetHostLabel: "Maya \u670D\u52A1\u5668\uFF08\u4E3B\u673A\u540D\u6216 IP\uFF0C\u4E0D\u5E26\u7AEF\u53E3\uFF09",
   presetHostInvalid: "\u8BF7\u586B\u5199\u4E3B\u673A\u540D\u6216 IP\uFF08\u4F8B\u5982 maya.lan\uFF09\uFF0C\u4E0D\u8981\u5E26\u7AEF\u53E3\u3001\u8DEF\u5F84\u6216\u7528\u6237\u540D\u5BC6\u7801",
   presetDefault: "\u9ED8\u8BA4\uFF08\u4E0A\u6E38\uFF09",
-  presetOffice: "\u529E\u516C\u5BA4",
+  presetOffice: "DGX",
   presetOffline: "\u79BB\u7EBF",
   presetRemotePhone: "\u624B\u673A\u8FDC\u7A0B",
   presetDefaultDesc: "\u6062\u590D\u4E0A\u6E38\u884C\u4E3A\uFF1A\u6E05\u7A7A\u672C\u9762\u677F\u91CC\u6240\u6709 Maya \u5B57\u6BB5\uFF0C\u6717\u8BFB\u5F15\u64CE\u56DE\u5230 Edge\uFF0C\u6062\u590D SenseVoice\u3002",
@@ -3285,7 +3309,7 @@ var en = {
   utteranceTooLong: "That utterance was too long (over the per-utterance limit, about a minute): skipped \u2014 please speak it again in shorter parts",
   interruptedNotice: "Playback interrupted \u2014 go ahead",
   senseDegradedNotice: "Final-pass model failed to load; temporarily using the backup recogniser (accuracy may drop slightly)",
-  remoteAsrUnavailableNotice: "Maya ASR unavailable: that sentence was dropped and not sent",
+  remoteAsrUnavailableNotice: "DGX speech recognition unavailable: that sentence was dropped and not sent",
   routerPickTarget: "Pick the session to use",
   routerConfirmSend: "Send this to that session?",
   routerSend: "Send",
@@ -3319,6 +3343,19 @@ var en = {
   detectFail: "Break-in detection temporarily unavailable (detect channel error, retrying)",
   sseReconnect: "State sync disconnected, reconnecting\u2026",
   diagCopy: "Copy diagnostics",
+  // Call controls (call-ui.tsx).
+  callActions: "Call actions",
+  callMuteSpeaker: "Mute speaker",
+  callUnmuteSpeaker: "Unmute speaker",
+  callMuteMic: "Mute mic",
+  callUnmuteMic: "Unmute mic",
+  callEnd: "End call",
+  callMore: "More options",
+  callExpand: "Show conversation full screen",
+  callCollapse: "Back to chat",
+  callMicMuted: "Mic muted",
+  callSpeakerMuted: "Speaker muted (replies stay on screen)",
+  callServerLabel: "DGX",
   diagCopied: "Diagnostics copied",
   diagCopyFailed: "Copy failed (clipboard rejected by browser)",
   sessionExpired: "Voice session expired, reconnecting\u2026",
@@ -3697,7 +3734,7 @@ var en = {
   deviceHintHeadset: "This device: headset. Your barge-in settings are used as they are.",
   voiceHintEnglishVoice: "Note: this is an English voice and reads Chinese replies poorly. For Chinese conversations, pick a Chinese voice (zh-\u2026).",
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
-  secRemoteAsr: "Remote speech recognition (Maya)",
+  secRemoteAsr: "Remote speech recognition (DGX \xB7 Maya)",
   remoteAsrBaseUrlLabel: "Remote ASR endpoint (base URL)",
   descRemoteAsrBaseUrl: "OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.0.10:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan, but its host must be in the host config allowedHosts (empty = this machine only). Empty = remote ASR off, built-in recognition is used",
   remoteAsrModelLabel: "Remote ASR model",
@@ -3786,18 +3823,18 @@ var en = {
   pttAria: "Push to talk: hold to speak, release to send, slide up to cancel",
   pttCancelHint: "Slide up to cancel",
   // Maya patch E5: one-click presets.
-  secPresets: "Presets (Maya)",
-  presetsIntro: "Enter the Maya server once, then pick a preset. The preview lists the settings that will change; nothing is written until you apply, and you can undo once. Host-only keys are shown as a checklist with YAML; the browser never writes them. Keys and secrets are never changed.",
-  presetHostLabel: "Maya server (host name or IP, no port)",
+  secPresets: "Presets (DGX)",
+  presetsIntro: "Enter the DGX server once, then pick a preset. The preview lists the settings that will change; nothing is written until you apply, and you can undo once. Host-only keys are shown as a checklist with YAML; the browser never writes them. Keys and secrets are never changed.",
+  presetHostLabel: "DGX server (host name or IP, no port)",
   presetHostInvalid: "Enter a host name or IP (for example maya.lan), without port, path or user:password",
   presetDefault: "Default (upstream)",
-  presetOffice: "Office",
+  presetOffice: "DGX",
   presetOffline: "Offline",
   presetRemotePhone: "Remote phone",
   presetDefaultDesc: "Restore upstream behaviour: clear every Maya field in this panel, Edge TTS, SenseVoice back on.",
   presetOfficeDesc: "Maya recognition + Maya TTS. Checklist: Qwen talker, strict voice policy, streaming TTS, team vocabulary, outbound allowlist.",
-  presetOfflineDesc: "Office + nothing leaves the LAN: no Edge or cloud TTS, LLM correction off; checks session-log upload and model downloads.",
-  presetRemotePhoneDesc: "Office + phone checklist: HTTPS, push-to-talk, allowLan, speaker verification suggested.",
+  presetOfflineDesc: "DGX + nothing leaves the LAN: no Edge or cloud TTS, LLM correction off; checks session-log upload and model downloads.",
+  presetRemotePhoneDesc: "DGX + phone checklist: HTTPS, push-to-talk, allowLan, speaker verification suggested.",
   presetColSetting: "Setting",
   presetColNow: "Now",
   presetColAfter: "After",
@@ -9837,13 +9874,14 @@ function VoiceConfirmCard({
   };
   const warn = "var(--dsw-alias-state-warn-primary, #9a6700)";
   const btn2 = {
-    padding: "2px 10px",
-    borderRadius: 6,
+    padding: "4px 12px",
+    borderRadius: 999,
     fontSize: 12,
     cursor: "pointer",
-    border: "1px solid var(--dsw-alias-border-l2, rgba(0,0,0,0.2))",
-    background: "var(--dsw-alias-bg-layer-2, transparent)",
-    color: "var(--dsw-alias-label-primary, #1f2328)"
+    border: "1px solid var(--dsw-alias-border-l2, rgba(127,127,127,0.3))",
+    background: "transparent",
+    color: "var(--dsw-alias-label-primary, #1f2328)",
+    flexShrink: 0
   };
   return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
     "div",
@@ -9851,29 +9889,411 @@ function VoiceConfirmCard({
       "data-dshvm": "voice-confirm",
       role: "alertdialog",
       "aria-label": s[hold.reason],
+      title: s.note,
       style: {
         display: "flex",
-        flexDirection: "column",
-        gap: 4,
-        padding: "6px 8px",
-        borderRadius: 8,
-        border: `1px solid color-mix(in srgb, ${warn} 45%, transparent)`,
-        background: `color-mix(in srgb, ${warn} 10%, transparent)`
+        alignItems: "center",
+        gap: 10,
+        padding: "8px 10px",
+        borderRadius: 14,
+        border: `1px solid color-mix(in srgb, ${warn} 35%, transparent)`,
+        background: `color-mix(in srgb, ${warn} 8%, var(--dsw-alias-bg-layer-2, transparent))`,
+        animation: "dshvm-fadein 0.15s ease",
+        minWidth: 0
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { style: { fontWeight: 600, color: warn }, children: s[hold.reason] }),
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { style: { whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 96, overflowY: "auto" }, children: hold.text }),
-        hold.matched.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary, #57606a)" }, children: [
-          s.matched,
-          ": ",
-          hold.matched.join(", ")
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { style: { fontSize: 11.5, fontWeight: 600, color: warn }, children: [
+            s[hold.reason],
+            hold.matched.length > 0 ? ` \xB7 ${hold.matched.join(", ")}` : ""
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+            "span",
+            {
+              title: hold.text,
+              style: {
+                fontSize: 12.5,
+                overflow: "hidden",
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+                wordBreak: "break-word"
+              },
+              children: hold.text
+            }
+          )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("button", { type: "button", "data-dshvm": "voice-confirm-send", style: { ...btn2, fontWeight: 600 }, onClick: (e) => decideOnTrustedClick(e, decide, "send"), children: s.send }),
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("button", { type: "button", "data-dshvm": "voice-confirm-edit", style: btn2, onClick: (e) => decideOnTrustedClick(e, decide, "edit"), children: s.edit }),
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("button", { type: "button", "data-dshvm": "voice-confirm-cancel", style: btn2, onClick: (e) => decideOnTrustedClick(e, decide, "cancel"), children: s.cancel }),
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary, #57606a)" }, children: s.note })
-        ] })
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+          "button",
+          {
+            type: "button",
+            "data-dshvm": "voice-confirm-send",
+            style: { ...btn2, fontWeight: 600, border: "none", color: "#fff", background: "var(--dsw-alias-state-focus-primary, #2f6feb)" },
+            onClick: (e) => decideOnTrustedClick(e, decide, "send"),
+            children: s.send
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("button", { type: "button", "data-dshvm": "voice-confirm-edit", style: btn2, onClick: (e) => decideOnTrustedClick(e, decide, "edit"), children: s.edit }),
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("button", { type: "button", "data-dshvm": "voice-confirm-cancel", style: btn2, onClick: (e) => decideOnTrustedClick(e, decide, "cancel"), children: s.cancel })
+      ]
+    }
+  );
+}
+
+// src/call-ui.tsx
+var import_react8 = require("react");
+var import_jsx_runtime8 = require("react/jsx-runtime");
+var PALETTE = {
+  listening: ["#4f7cff", "#8fb6ff", "#b9a4ff"],
+  hearing: ["#1f8fff", "#5fe0d0", "#8fd3ff"],
+  thinking: ["#7a5cff", "#c27dff", "#5f8cff"],
+  speaking: ["#ff7a2f", "#ffb36b", "#ff5f8f"],
+  loading: ["#8b949e", "#b1bac4", "#6e7681"],
+  muted: ["#6e7681", "#8b949e", "#57606a"],
+  error: ["#f0483e", "#ff9b8f", "#d1242f"]
+};
+var prefersReducedMotion = () => {
+  try {
+    return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+  } catch {
+    return false;
+  }
+};
+var STYLE_ID = "dshvm-call-ui-style";
+var CALL_CSS = `
+@keyframes dshvm-call-in { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
+@keyframes dshvm-call-fade { from { opacity: 0 } to { opacity: 1 } }
+.dshvm-call-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0;
+  border: none; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; padding: 0;
+  transition: background-color .15s ease, transform .15s ease; }
+.dshvm-call-btn:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.dshvm-call-btn:active { transform: scale(.94); }
+.dshvm-call-btn:focus-visible { outline: 2px solid var(--dsw-alias-state-focus-primary, #4f7cff); outline-offset: 1px; }
+.dshvm-call-btn[aria-pressed="true"] { background: color-mix(in srgb, currentColor 20%, transparent); }
+.dshvm-call-btn.dshvm-call-end { color: #ff5a4e; }
+.dshvm-call-btn.dshvm-call-end:hover { background: color-mix(in srgb, #ff5a4e 18%, transparent); }
+.dshvm-call-menu-item { display: block; width: 100%; text-align: left; border: none; background: transparent; color: inherit;
+  padding: 7px 12px; border-radius: 8px; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.dshvm-call-menu-item:hover, .dshvm-call-menu-item:focus-visible { background: color-mix(in srgb, currentColor 12%, transparent); outline: none; }
+@media (prefers-reduced-motion: reduce) { .dshvm-call-btn { transition: none } }
+`;
+function useCallStyles() {
+  (0, import_react8.useEffect)(() => {
+    if (typeof document === "undefined" || document.getElementById(STYLE_ID)) return;
+    const el = document.createElement("style");
+    el.id = STYLE_ID;
+    el.textContent = CALL_CSS;
+    document.head.appendChild(el);
+  }, []);
+}
+function VoiceOrb({ state, mic, bot, size, onClick, label }) {
+  useCallStyles();
+  const canvasRef = (0, import_react8.useRef)(null);
+  const live = (0, import_react8.useRef)({ state, mic, bot });
+  live.current = { state, mic, bot };
+  (0, import_react8.useEffect)(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const reduced = prefersReducedMotion();
+    let level = 0;
+    let raf = 0;
+    const start = performance.now();
+    const draw = (now) => {
+      const { state: st, mic: m, bot: b } = live.current;
+      const target = st === "speaking" ? b : st === "hearing" || st === "listening" ? m : st === "thinking" ? 0.18 : 0.05;
+      level += (Math.min(1, Math.max(0, target)) - level) * 0.18;
+      const time = reduced ? 0 : (now - start) / 1e3;
+      const [c1, c2, c3] = PALETTE[st];
+      const cx = size / 2;
+      const cy = size / 2;
+      const base = size * 0.3;
+      const breath = st === "muted" || st === "loading" ? 0.02 : 0.035;
+      const r = base * (1 + 0.32 * level + breath * Math.sin(time * 1.6));
+      ctx.clearRect(0, 0, size, size);
+      const glow = ctx.createRadialGradient(cx, cy, r * 0.3, cx, cy, r * 1.65);
+      glow.addColorStop(0, `${c1}55`);
+      glow.addColorStop(1, `${c1}00`);
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 1.65, 0, Math.PI * 2);
+      ctx.fill();
+      const spin = st === "thinking" ? 1.4 : 0.45;
+      const amp = r * (0.035 + 0.16 * level);
+      const steps = 72;
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const a = i / steps * Math.PI * 2;
+        const wob = Math.sin(a * 3 + time * 2.1) * 0.55 + Math.sin(a * 5 - time * 1.7) * 0.3 + Math.sin(a * 2 + time * 0.9) * 0.15;
+        const rr = r + amp * wob;
+        const x = cx + Math.cos(a) * rr;
+        const y = cy + Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      const ang = time * spin;
+      const fill = ctx.createLinearGradient(
+        cx + Math.cos(ang) * r,
+        cy + Math.sin(ang) * r,
+        cx - Math.cos(ang) * r,
+        cy - Math.sin(ang) * r
+      );
+      fill.addColorStop(0, c1);
+      fill.addColorStop(0.55, c2);
+      fill.addColorStop(1, c3);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      const hl = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, 0, cx - r * 0.35, cy - r * 0.4, r * 0.9);
+      hl.addColorStop(0, "rgba(255,255,255,0.55)");
+      hl.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = hl;
+      ctx.fill();
+      if (st === "muted") {
+        ctx.strokeStyle = "rgba(255,255,255,0.85)";
+        ctx.lineWidth = Math.max(1.5, size * 0.035);
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 0.45, cy + r * 0.45);
+        ctx.lineTo(cx + r * 0.45, cy - r * 0.45);
+        ctx.stroke();
+      }
+      if (!reduced) raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [size]);
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { style: { position: "relative", display: "inline-flex", width: size, height: size, flexShrink: 0 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("canvas", { "aria-hidden": "true", ref: canvasRef, style: { width: size, height: size, pointerEvents: "none" } }),
+    onClick && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+      "button",
+      {
+        type: "button",
+        "aria-label": label,
+        title: label,
+        onClick,
+        className: "dshvm-call-btn",
+        style: { position: "absolute", inset: 0, width: size, height: size, background: "transparent" }
+      }
+    )
+  ] });
+}
+var ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" };
+function SpeakerIcon({ muted }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("svg", { "aria-hidden": "true", ...ICON, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("path", { d: "M4 9.5h3.2L12 5.5v13l-4.8-4H4z" }),
+    muted ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("path", { d: "M16 9.5l5 5M21 9.5l-5 5" }) : /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("path", { d: "M15.5 9a4.2 4.2 0 0 1 0 6" }),
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("path", { d: "M18.2 6.5a8 8 0 0 1 0 11" })
+    ] })
+  ] });
+}
+function MicIcon({ muted }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("svg", { "aria-hidden": "true", ...ICON, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("rect", { x: "9", y: "3", width: "6", height: "11", rx: "3" }),
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("path", { d: "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6" }),
+    muted && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("path", { d: "M4 4l16 16" })
+  ] });
+}
+function EndIcon() {
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("svg", { "aria-hidden": "true", ...ICON, strokeWidth: 2, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("path", { d: "M3 13.2c5-4.3 13-4.3 18 0l-1.8 2.6-3.4-1.1-.4-2.4a11 11 0 0 0-6.8 0l-.4 2.4-3.4 1.1z", fill: "currentColor", stroke: "none" }) });
+}
+function MoreIcon() {
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("svg", { "aria-hidden": "true", ...ICON, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("circle", { cx: "6", cy: "12", r: "1.2", fill: "currentColor" }),
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("circle", { cx: "12", cy: "12", r: "1.2", fill: "currentColor" }),
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("circle", { cx: "18", cy: "12", r: "1.2", fill: "currentColor" })
+  ] });
+}
+function CollapseIcon() {
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("svg", { "aria-hidden": "true", ...ICON, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("path", { d: "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" }) });
+}
+function CallControls({ speakerMuted, micMuted, onToggleSpeaker, onToggleMic, onEnd, menu, large }) {
+  useCallStyles();
+  const [open, setOpen] = (0, import_react8.useState)(false);
+  const wrapRef = (0, import_react8.useRef)(null);
+  (0, import_react8.useEffect)(() => {
+    if (!open) return;
+    const onDown = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const btnStyle = large ? { width: 44, height: 44 } : void 0;
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+    "div",
+    {
+      ref: wrapRef,
+      role: "group",
+      "aria-label": t("callActions"),
+      style: {
+        position: "relative",
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 2,
+        padding: 4,
+        borderRadius: 999,
+        flexShrink: 0,
+        color: "#e6edf3",
+        background: "rgba(22, 27, 34, 0.92)",
+        boxShadow: "0 6px 20px rgba(0,0,0,0.22), inset 0 0 0 1px rgba(255,255,255,0.08)",
+        backdropFilter: "blur(10px)",
+        WebkitBackdropFilter: "blur(10px)"
+      },
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "dshvm-call-btn",
+            style: btnStyle,
+            "aria-pressed": speakerMuted,
+            "aria-label": speakerMuted ? t("callUnmuteSpeaker") : t("callMuteSpeaker"),
+            title: speakerMuted ? t("callUnmuteSpeaker") : t("callMuteSpeaker"),
+            onClick: onToggleSpeaker,
+            children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(SpeakerIcon, { muted: speakerMuted })
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "dshvm-call-btn",
+            style: btnStyle,
+            "aria-pressed": micMuted,
+            "aria-label": micMuted ? t("callUnmuteMic") : t("callMuteMic"),
+            title: micMuted ? t("callUnmuteMic") : t("callMuteMic"),
+            onClick: onToggleMic,
+            children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(MicIcon, { muted: micMuted })
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "dshvm-call-btn dshvm-call-end",
+            style: btnStyle,
+            "aria-label": t("callEnd"),
+            title: t("callEnd"),
+            onClick: onEnd,
+            children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(EndIcon, {})
+          }
+        ),
+        menu.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "dshvm-call-btn",
+            style: btnStyle,
+            "aria-label": t("callMore"),
+            title: t("callMore"),
+            "aria-haspopup": "menu",
+            "aria-expanded": open,
+            onClick: () => setOpen((v) => !v),
+            children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(MoreIcon, {})
+          }
+        ),
+        open && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+          "div",
+          {
+            role: "menu",
+            style: {
+              position: "absolute",
+              right: 0,
+              bottom: "calc(100% + 8px)",
+              minWidth: 180,
+              padding: 4,
+              borderRadius: 12,
+              color: "#e6edf3",
+              background: "rgba(22, 27, 34, 0.97)",
+              boxShadow: "0 10px 30px rgba(0,0,0,0.3), inset 0 0 0 1px rgba(255,255,255,0.08)",
+              zIndex: 20,
+              animation: "dshvm-call-in .14s ease"
+            },
+            children: menu.map((item) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+              "button",
+              {
+                type: "button",
+                role: "menuitem",
+                className: "dshvm-call-menu-item",
+                onClick: () => {
+                  setOpen(false);
+                  item.onSelect();
+                },
+                children: item.label
+              },
+              item.label
+            ))
+          }
+        )
+      ]
+    }
+  );
+}
+function CallExpanded({ orb, caption, subcaption, elapsed, serverLabel, controls, onCollapse }) {
+  useCallStyles();
+  (0, import_react8.useEffect)(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") onCollapse();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onCollapse]);
+  const size = typeof window !== "undefined" ? Math.round(Math.min(280, window.innerWidth * 0.6, window.innerHeight * 0.38)) : 240;
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+    "div",
+    {
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-label": t("callExpand"),
+      style: {
+        position: "fixed",
+        inset: 0,
+        zIndex: 2147483e3,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "space-between",
+        padding: "max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom))",
+        color: "#e6edf3",
+        background: "radial-gradient(120% 90% at 50% 38%, #1b2233 0%, #0d1117 62%, #070a0f 100%)",
+        animation: "dshvm-call-fade .2s ease",
+        fontFamily: "system-ui, sans-serif"
+      },
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { style: { fontSize: 12.5, opacity: 0.7, fontVariantNumeric: "tabular-nums" }, children: [
+            serverLabel,
+            " \xB7 ",
+            elapsed
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("button", { type: "button", className: "dshvm-call-btn", "aria-label": t("callCollapse"), title: t("callCollapse"), onClick: onCollapse, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(CollapseIcon, {}) })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { display: "flex", flexDirection: "column", alignItems: "center", gap: 22, maxWidth: 720, width: "100%" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(VoiceOrb, { ...orb, size }),
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+            "div",
+            {
+              "aria-live": "polite",
+              style: { minHeight: 56, fontSize: "clamp(17px, 2.4vw, 22px)", lineHeight: 1.45, textAlign: "center", fontWeight: 450 },
+              children: caption
+            }
+          ),
+          subcaption && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { style: { fontSize: 14, lineHeight: 1.4, opacity: 0.62, textAlign: "center", maxWidth: 640 }, children: subcaption })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(CallControls, { ...controls, large: true })
       ]
     }
   );
@@ -10319,21 +10739,21 @@ var WsVoiceStream = class {
 };
 
 // src/mobile-ptt.tsx
-var import_react8 = require("react");
-var import_jsx_runtime8 = require("react/jsx-runtime");
+var import_react9 = require("react");
+var import_jsx_runtime9 = require("react/jsx-runtime");
 var SIZE = 88;
 function PushToTalkPad({ holding, onBegin, onSend, onCancel }) {
-  const stateRef = (0, import_react8.useRef)(pttInitial());
-  const keyRef = (0, import_react8.useRef)(false);
-  const elRef = (0, import_react8.useRef)(null);
-  const cbRef = (0, import_react8.useRef)({ onBegin, onSend, onCancel });
+  const stateRef = (0, import_react9.useRef)(pttInitial());
+  const keyRef = (0, import_react9.useRef)(false);
+  const elRef = (0, import_react9.useRef)(null);
+  const cbRef = (0, import_react9.useRef)({ onBegin, onSend, onCancel });
   cbRef.current = { onBegin, onSend, onCancel };
   const act = (a) => {
     if (a === "begin") cbRef.current.onBegin();
     else if (a === "send") cbRef.current.onSend();
     else if (a === "cancel") cbRef.current.onCancel();
   };
-  (0, import_react8.useEffect)(
+  (0, import_react9.useEffect)(
     () => () => {
       if (stateRef.current.pointerId !== null || keyRef.current) {
         stateRef.current.pointerId = null;
@@ -10343,7 +10763,7 @@ function PushToTalkPad({ holding, onBegin, onSend, onCancel }) {
     },
     []
   );
-  (0, import_react8.useEffect)(() => {
+  (0, import_react9.useEffect)(() => {
     const el = elRef.current;
     if (!el) return;
     const onTouchStart = (ev) => {
@@ -10352,7 +10772,7 @@ function PushToTalkPad({ holding, onBegin, onSend, onCancel }) {
     el.addEventListener("touchstart", onTouchStart, { passive: false });
     return () => el.removeEventListener("touchstart", onTouchStart);
   }, []);
-  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
     "button",
     {
       ref: elRef,
@@ -10423,9 +10843,9 @@ function PushToTalkPad({ holding, onBegin, onSend, onCancel }) {
         cursor: "pointer"
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("svg", { viewBox: "0 0 24 24", width: 30, height: 30, "aria-hidden": "true", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("path", { fill: "currentColor", d: "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" }),
-          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("svg", { viewBox: "0 0 24 24", width: 30, height: 30, "aria-hidden": "true", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("path", { fill: "currentColor", d: "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" }),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
             "path",
             {
               fill: "currentColor",
@@ -10433,15 +10853,15 @@ function PushToTalkPad({ holding, onBegin, onSend, onCancel }) {
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { "aria-hidden": "true", children: holding ? t("releaseToSend") : t("holdToTalk") }),
-        holding && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { "aria-hidden": "true", style: { fontSize: 10, fontWeight: 400, opacity: 0.9 }, children: t("pttCancelHint") })
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { "aria-hidden": "true", children: holding ? t("releaseToSend") : t("holdToTalk") }),
+        holding && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { "aria-hidden": "true", style: { fontSize: 10, fontWeight: 400, opacity: 0.9 }, children: t("pttCancelHint") })
       ]
     }
   );
 }
 
 // src/client.tsx
-var import_jsx_runtime9 = require("react/jsx-runtime");
+var import_jsx_runtime10 = require("react/jsx-runtime");
 var isSpeechTrueCount = 0;
 var interruptFirstAt = 0;
 var isSpeechFalseRun = 0;
@@ -10674,7 +11094,7 @@ function apply(ctx) {
   const activity = { declared: false, mounted: 0, listeners: /* @__PURE__ */ new Set() };
   const activityChanged = () => activity.listeners.forEach((fn) => fn());
   const ActivityMic = (props) => {
-    (0, import_react9.useEffect)(() => {
+    (0, import_react10.useEffect)(() => {
       activity.mounted++;
       activityChanged();
       return () => {
@@ -10685,8 +11105,8 @@ function apply(ctx) {
     return React2.createElement(MicButton, props);
   };
   const RightMic = (props) => {
-    const [show, setShow] = (0, import_react9.useState)(() => !activity.declared);
-    (0, import_react9.useEffect)(() => {
+    const [show, setShow] = (0, import_react10.useState)(() => !activity.declared);
+    (0, import_react10.useEffect)(() => {
       let timer;
       const evaluate = () => {
         clearTimeout(timer);
@@ -10823,6 +11243,8 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
   let ctx = null;
   let duckGain = null;
   let volGain = null;
+  let muteGain = null;
+  let muted = false;
   let volume = 1;
   let analyser = null;
   let levelBuf = null;
@@ -10847,14 +11269,23 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
       } catch {
         volGain = null;
       }
+      let out = ctx.destination;
+      try {
+        muteGain = ctx.createGain();
+        muteGain.gain.value = muted ? 0 : 1;
+        muteGain.connect(ctx.destination);
+        out = muteGain;
+      } catch {
+        muteGain = null;
+      }
       try {
         analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
         duckGain.connect(analyser);
-        analyser.connect(ctx.destination);
+        analyser.connect(out);
       } catch {
         analyser = null;
-        duckGain.connect(ctx.destination);
+        duckGain.connect(out);
       }
       try {
         ctx.addEventListener?.("statechange", () => {
@@ -11069,6 +11500,14 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
     resetFallback() {
       fallback = false;
       decodeFailStreak = 0;
+    },
+    setMuted(m) {
+      muted = m;
+      if (muteGain && ctx) muteGain.gain.setTargetAtTime(m ? 0 : 1, ctx.currentTime, 0.02);
+      try {
+        fallbackAudio.muted = m;
+      } catch {
+      }
     },
     setVolume(v) {
       volume = Math.min(2, Math.max(0.2, Number.isFinite(v) ? v : 1));
@@ -11959,6 +12398,8 @@ function createVoiceBus(basePath = BASE_PATH6, ctx, replayLimits) {
     },
     async enter(sessionId) {
       engine.resetFallback();
+      engine.setMuted?.(false);
+      setUi({ speakerMuted: false, micMuted: false, expanded: false });
       try {
         const res = await fetch(`${location.origin}${basePath}/toggle`, {
           method: "POST",
@@ -12139,6 +12580,13 @@ function createVoiceBus(basePath = BASE_PATH6, ctx, replayLimits) {
     stepVolume(direction) {
       routerVolume = engine.setVolume?.(routerVolume * (direction > 0 ? 1.3 : 1 / 1.3)) ?? routerVolume;
     },
+    setSpeakerMuted(m) {
+      engine.setMuted?.(m);
+      setUi({ speakerMuted: m });
+    },
+    setMicMuted(m) {
+      setUi({ micMuted: m });
+    },
     sessionAction(reply, currentId) {
       return runSessionAction(ctx, reply, currentId, {
         pickTarget: t("routerPickTarget"),
@@ -12242,7 +12690,7 @@ var styleRefCount = 0;
 var styleEl = null;
 var VOICE_CSS_ATTR = "data-dshvm-css";
 function useVoiceCss() {
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     styleRefCount++;
     if (!styleEl) {
       document.head.querySelectorAll?.(`style[${VOICE_CSS_ATTR}]`).forEach?.((n) => n.remove());
@@ -12376,11 +12824,11 @@ function MicMenu({
 }) {
   const modeGroupId = React2.useId();
   const readGroupId = React2.useId();
-  const [snap, setSnap] = (0, import_react9.useState)(() => scope.getSnapshot());
-  (0, import_react9.useEffect)(() => scope.subscribe(() => setSnap({ ...scope.getSnapshot() })), [scope]);
-  const menuRef = (0, import_react9.useRef)(null);
-  const [adj, setAdj] = (0, import_react9.useState)(null);
-  (0, import_react9.useEffect)(() => {
+  const [snap, setSnap] = (0, import_react10.useState)(() => scope.getSnapshot());
+  (0, import_react10.useEffect)(() => scope.subscribe(() => setSnap({ ...scope.getSnapshot() })), [scope]);
+  const menuRef = (0, import_react10.useRef)(null);
+  const [adj, setAdj] = (0, import_react10.useState)(null);
+  (0, import_react10.useEffect)(() => {
     const id = requestAnimationFrame(() => {
       const el = menuRef.current;
       if (!el) return;
@@ -12401,7 +12849,7 @@ function MicMenu({
     });
     return () => cancelAnimationFrame(id);
   }, []);
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     menuRef.current?.querySelector("button")?.focus();
     const onDown = (e) => {
       if (e.target instanceof Node) {
@@ -12457,11 +12905,11 @@ function MicMenu({
     ...below ? { top: r ? Math.round(r.bottom + 8) : 96 } : { bottom: Math.round(vh - r.top + 8) },
     ...adj && (adj.dx !== 0 || adj.dy !== 0) ? { transform: `translate(${adj.dx}px, ${adj.dy}px)` } : null
   };
-  const item = (role2, checked, label, onPick) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("button", { type: "button", role: role2, "aria-checked": checked, className: "dshvm-menu-item", onClick: onPick, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { children: label }),
-    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dshvm-menu-check", "aria-hidden": "true", children: checked ? "\u2713" : "" })
+  const item = (role2, checked, label, onPick) => /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("button", { type: "button", role: role2, "aria-checked": checked, className: "dshvm-menu-item", onClick: onPick, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: label }),
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dshvm-menu-check", "aria-hidden": "true", children: checked ? "\u2713" : "" })
   ] }, label);
-  const action = (key, label, onPick, disabled = false) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", role: "menuitem", className: "dshvm-menu-item", disabled, onClick: onPick, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { children: label }) }, key);
+  const action = (key, label, onPick, disabled = false) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("button", { type: "button", role: "menuitem", className: "dshvm-menu-item", disabled, onClick: onPick, children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: label }) }, key);
   const set2 = (field, value) => {
     void Promise.resolve(scope.set(field, value)).then((ok) => {
       if (ok !== false && (field === "mode" || field === "autoSend")) {
@@ -12474,25 +12922,25 @@ function MicMenu({
   };
   const mode = v.mode === "hold" || v.mode === "once" ? v.mode : "toggle";
   const read = v.readAloud === "always" || v.readAloud === "off" ? v.readAloud : "voice";
-  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { ref: menuRef, className: "dshvm-menu", role: "menu", "aria-label": t("stateVoiceMode"), style: pos, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { role: "group", "aria-labelledby": modeGroupId, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { id: modeGroupId, className: "dshvm-menu-label", children: t("modeLabel") }),
+  return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { ref: menuRef, className: "dshvm-menu", role: "menu", "aria-label": t("stateVoiceMode"), style: pos, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { role: "group", "aria-labelledby": modeGroupId, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { id: modeGroupId, className: "dshvm-menu-label", children: t("modeLabel") }),
       ["toggle", "hold", "once"].map(
         (m) => item("menuitemradio", mode === m, t(m === "toggle" ? "modeToggle" : m === "hold" ? "modeHold" : "modeOnce"), () => set2("mode", m))
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
-    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { role: "group", "aria-labelledby": readGroupId, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { id: readGroupId, className: "dshvm-menu-label", children: t("readAloudLabel") }),
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { role: "group", "aria-labelledby": readGroupId, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { id: readGroupId, className: "dshvm-menu-label", children: t("readAloudLabel") }),
       ["voice", "always", "off"].map(
         (m) => item("menuitemradio", read === m, t(m === "voice" ? "readAloudVoice" : m === "always" ? "readAloudAlways" : "readAloudOff"), () => set2("readAloud", m))
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
     item("menuitemcheckbox", v.showCaptions !== false, t("showCaptionsLabel"), () => set2("showCaptions", v.showCaptions === false)),
     item("menuitemcheckbox", v.showStatusBar !== false, t("showStatusBarLabel"), () => set2("showStatusBar", v.showStatusBar === false)),
     item("menuitemcheckbox", v.autoSend !== false, t("autoSendLabel"), () => set2("autoSend", v.autoSend === false)),
-    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
     action("replay-last", t("replayLastLabel"), onReplayLast, !canReplay || read === "off"),
     action("replay-turn", t("replayTurnLabel"), onReplayTurn, !canReplayTurn || read === "off")
   ] });
@@ -12506,36 +12954,44 @@ function MicButton({
   inputActions
 }) {
   useLang();
-  const [local, setLocal] = (0, import_react9.useState)("off");
-  const localRef = (0, import_react9.useRef)("off");
-  const sidRef = (0, import_react9.useRef)(sessionId);
-  const prevSidRef = (0, import_react9.useRef)(sessionId);
-  const engineRef = (0, import_react9.useRef)(null);
-  const micReadyRef = (0, import_react9.useRef)(false);
-  const hostEnteredRef = (0, import_react9.useRef)(false);
-  const enterEpochRef = (0, import_react9.useRef)(0);
-  const actionsRef = (0, import_react9.useRef)(inputActions);
-  const submitTimerRef = (0, import_react9.useRef)(null);
-  const autoSendTimerRef = (0, import_react9.useRef)(null);
-  const idleTimerRef = (0, import_react9.useRef)(null);
-  const idleWarnTimerRef = (0, import_react9.useRef)(null);
-  const idleWarnActiveRef = (0, import_react9.useRef)(false);
-  const idleClearErrorRef = (0, import_react9.useRef)(null);
-  const idleUserActivityAtRef = (0, import_react9.useRef)(Date.now());
-  const runningRef = (0, import_react9.useRef)(false);
-  const mountedRef = (0, import_react9.useRef)(true);
-  const holdCtrlRef = (0, import_react9.useRef)(false);
-  const manualHoldRef = (0, import_react9.useRef)(false);
-  const breakRef = (0, import_react9.useRef)(null);
-  const pausedForHiddenRef = (0, import_react9.useRef)(false);
-  const hiddenFlushRef = (0, import_react9.useRef)(null);
-  const focusOwnerRef = (0, import_react9.useRef)(null);
+  const [local, setLocal] = (0, import_react10.useState)("off");
+  const localRef = (0, import_react10.useRef)("off");
+  const sidRef = (0, import_react10.useRef)(sessionId);
+  const prevSidRef = (0, import_react10.useRef)(sessionId);
+  const engineRef = (0, import_react10.useRef)(null);
+  (0, import_react10.useEffect)(
+    () => bus.subscribe(({ ui }) => {
+      const e = engineRef.current;
+      const want = ui.micMuted === true;
+      if (e && e.micMuted !== want) e.setMicMuted(want);
+    }),
+    [bus]
+  );
+  const micReadyRef = (0, import_react10.useRef)(false);
+  const hostEnteredRef = (0, import_react10.useRef)(false);
+  const enterEpochRef = (0, import_react10.useRef)(0);
+  const actionsRef = (0, import_react10.useRef)(inputActions);
+  const submitTimerRef = (0, import_react10.useRef)(null);
+  const autoSendTimerRef = (0, import_react10.useRef)(null);
+  const idleTimerRef = (0, import_react10.useRef)(null);
+  const idleWarnTimerRef = (0, import_react10.useRef)(null);
+  const idleWarnActiveRef = (0, import_react10.useRef)(false);
+  const idleClearErrorRef = (0, import_react10.useRef)(null);
+  const idleUserActivityAtRef = (0, import_react10.useRef)(Date.now());
+  const runningRef = (0, import_react10.useRef)(false);
+  const mountedRef = (0, import_react10.useRef)(true);
+  const holdCtrlRef = (0, import_react10.useRef)(false);
+  const manualHoldRef = (0, import_react10.useRef)(false);
+  const breakRef = (0, import_react10.useRef)(null);
+  const pausedForHiddenRef = (0, import_react10.useRef)(false);
+  const hiddenFlushRef = (0, import_react10.useRef)(null);
+  const focusOwnerRef = (0, import_react10.useRef)(null);
   if (focusOwnerRef.current === null) focusOwnerRef.current = `mic-${++focusOwnerSeq}`;
   const focusOwner = focusOwnerRef.current;
-  const onceRef = (0, import_react9.useRef)(null);
-  const [onceWaiting, setOnceWaiting] = (0, import_react9.useState)(false);
-  const [onceEnding, setOnceEnding] = (0, import_react9.useState)(false);
-  const toggleHistRef = (0, import_react9.useRef)([]);
+  const onceRef = (0, import_react10.useRef)(null);
+  const [onceWaiting, setOnceWaiting] = (0, import_react10.useState)(false);
+  const [onceEnding, setOnceEnding] = (0, import_react10.useState)(false);
+  const toggleHistRef = (0, import_react10.useRef)([]);
   const bootNow = () => bus.ui.boot ?? {
     basePath: "/voice-mode",
     silenceMs: 1500,
@@ -12566,9 +13022,9 @@ function MicButton({
     senseVoice: true
   };
   useVoiceCss();
-  const [, bumpUi] = (0, import_react9.useState)(0);
-  const uiKeyRef = (0, import_react9.useRef)("");
-  (0, import_react9.useEffect)(
+  const [, bumpUi] = (0, import_react10.useState)(0);
+  const uiKeyRef = (0, import_react10.useRef)("");
+  (0, import_react10.useEffect)(
     () => bus.subscribe(({ active, ui: u }) => {
       const key = `${active}|${u.state}|${u.error ?? ""}|${u.notice ?? ""}|${u.mode}|${u.wakeWord}|${u.ttsNotice ?? ""}|${u.playing}|${u.turn}|${u.sseDown}|${u.idleWarn}|${u.isSpeech}|${u.boot?.showStatusBar}`;
       if (key === uiKeyRef.current) return;
@@ -12725,7 +13181,7 @@ function MicButton({
       }
     }, idleMs);
   };
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     return bus.subscribe(() => {
       const sid = sidRef.current;
       if (localRef.current !== "on") return;
@@ -13567,11 +14023,11 @@ function MicButton({
     else if (localRef.current === "off") void enterMode();
     else if (localRef.current === "pending") cancelPending();
   };
-  const toggleRef = (0, import_react9.useRef)(toggle);
+  const toggleRef = (0, import_react10.useRef)(toggle);
   toggleRef.current = toggle;
-  const exitModeRef = (0, import_react9.useRef)(exitMode);
+  const exitModeRef = (0, import_react10.useRef)(exitMode);
   exitModeRef.current = exitMode;
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     const fn = () => {
       void exitModeRef.current("manual");
     };
@@ -13580,10 +14036,10 @@ function MicButton({
       if (exitModeExternal === fn) exitModeExternal = null;
     };
   }, []);
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     actionsRef.current = inputActions;
   }, [inputActions]);
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     const prevSid = prevSidRef.current;
     prevSidRef.current = sessionId;
     sidRef.current = sessionId;
@@ -13601,14 +14057,14 @@ function MicButton({
       }
     }
   }, [sessionId]);
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     const onChanged = () => {
       void fetchConfig();
     };
     window.addEventListener("dshvm-settings-changed", onChanged);
     return () => window.removeEventListener("dshvm-settings-changed", onChanged);
   }, []);
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     const onComposerKey = (e) => {
       const el = e.target;
       const editable = el instanceof HTMLElement && (el.tagName === "TEXTAREA" || el.tagName === "INPUT" || el.isContentEditable);
@@ -13627,9 +14083,9 @@ function MicButton({
     window.addEventListener("keydown", onComposerKey, true);
     return () => window.removeEventListener("keydown", onComposerKey, true);
   }, []);
-  const autoResumeTriedForRef = (0, import_react9.useRef)(null);
-  const autoResumeHintTimerRef = (0, import_react9.useRef)(null);
-  (0, import_react9.useEffect)(() => {
+  const autoResumeTriedForRef = (0, import_react10.useRef)(null);
+  const autoResumeHintTimerRef = (0, import_react10.useRef)(null);
+  (0, import_react10.useEffect)(() => {
     const sid = sessionId;
     if (!sid || sid === autoResumeTriedForRef.current) return;
     autoResumeTriedForRef.current = sid;
@@ -13658,15 +14114,15 @@ function MicButton({
   const useSessionHook = useSession ?? noopSelectorHook;
   const useInputHook = useInput ?? noopSelectorHook;
   const runningSel = useSessionHook((s) => s === void 0 ? void 0 : s.running);
-  const prevRunningRef = (0, import_react9.useRef)(false);
-  (0, import_react9.useEffect)(() => {
+  const prevRunningRef = (0, import_react10.useRef)(false);
+  (0, import_react10.useEffect)(() => {
     runningRef.current = runningSel === true;
     if (runningSel === true && !prevRunningRef.current && sessionId) bus.runStarted(sessionId);
     prevRunningRef.current = runningSel === true;
     checkOnce();
   }, [runningSel]);
-  (0, import_react9.useEffect)(() => bus.subscribe(() => checkOnce()), [bus]);
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => bus.subscribe(() => checkOnce()), [bus]);
+  (0, import_react10.useEffect)(() => {
     if (!sessionId) return;
     bus.setFocusedSession(sessionId, focusOwner);
     const onVis = () => {
@@ -13678,7 +14134,7 @@ function MicButton({
       bus.setFocusedSession(null, focusOwner);
     };
   }, [bus, sessionId]);
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -13724,7 +14180,7 @@ function MicButton({
       }
     };
   }, []);
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     let ctrlTimer = null;
     let ctrlHoldStart = 0;
     let otherKeyDuringCtrl = false;
@@ -13815,7 +14271,7 @@ function MicButton({
       cancelCtrl();
     };
   }, []);
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     const onInput = (e) => {
       const target = e.target;
       if (!target) return;
@@ -13827,8 +14283,8 @@ function MicButton({
     window.addEventListener("input", onInput, true);
     return () => window.removeEventListener("input", onInput, true);
   }, []);
-  const escAtRef = (0, import_react9.useRef)(0);
-  (0, import_react9.useEffect)(() => {
+  const escAtRef = (0, import_react10.useRef)(0);
+  (0, import_react10.useEffect)(() => {
     const onKeyDown = (e) => {
       if (e.key !== "Escape") return;
       if (localRef.current !== "on") return;
@@ -13897,7 +14353,7 @@ function MicButton({
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [bus]);
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     return bus.subscribe(() => {
       const sid = sidRef.current;
       if (localRef.current === "pending" || localRef.current === "on") {
@@ -13914,19 +14370,19 @@ function MicButton({
   const busy = bus.ui.state === "transcribing" || bus.ui.state === "loading-model";
   const holdMode = bootNow().mode === "hold";
   const liveDraft = useInputHook((s) => s?.draft ?? "") ?? "";
-  const draftRef = (0, import_react9.useRef)("");
+  const draftRef = (0, import_react10.useRef)("");
   draftRef.current = liveDraft;
   const liveQuoteCount = useInputHook((s) => s?.quotes?.length ?? 0) ?? 0;
   const liveAttachCount = useInputHook((s) => s?.attachmentIds?.length ?? 0) ?? 0;
-  const quoteRef = (0, import_react9.useRef)(0);
+  const quoteRef = (0, import_react10.useRef)(0);
   quoteRef.current = liveQuoteCount;
-  const attachRef = (0, import_react9.useRef)(0);
+  const attachRef = (0, import_react10.useRef)(0);
   attachRef.current = liveAttachCount;
-  const lastPartialRef = (0, import_react9.useRef)("");
-  const submitInFlightRef = (0, import_react9.useRef)(false);
-  const correctCycleRef = (0, import_react9.useRef)(0);
-  const statusPassRef = (0, import_react9.useRef)(null);
-  const policyPassRef = (0, import_react9.useRef)(null);
+  const lastPartialRef = (0, import_react10.useRef)("");
+  const submitInFlightRef = (0, import_react10.useRef)(false);
+  const correctCycleRef = (0, import_react10.useRef)(0);
+  const statusPassRef = (0, import_react10.useRef)(null);
+  const policyPassRef = (0, import_react10.useRef)(null);
   const decideVoiceHold = (d) => {
     const hold = bus.ui.voiceHold;
     const sid = sidRef.current;
@@ -13950,16 +14406,16 @@ function MicButton({
     if (bootNow().statusSpeech === true) statusPassRef.current = text;
     submitDraftNow(text);
   };
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     if (sidRef.current && bus.activeSessionId === sidRef.current) bus.policyDecide = decideVoiceHold;
     else if (!bus.activeSessionId && bus.ui.voiceHold) bus.setUi({ voiceHold: null });
   });
-  const routePassRef = (0, import_react9.useRef)(null);
+  const routePassRef = (0, import_react10.useRef)(null);
   const livePhase = useInputHook((s) => s?.phase ?? "") ?? "";
-  const phaseRef = (0, import_react9.useRef)("");
+  const phaseRef = (0, import_react10.useRef)("");
   phaseRef.current = livePhase;
-  const [holding, setHolding] = (0, import_react9.useState)(false);
-  (0, import_react9.useEffect)(() => {
+  const [holding, setHolding] = (0, import_react10.useState)(false);
+  (0, import_react10.useEffect)(() => {
     bus.setUi({ holding });
     return () => {
       bus.setUi({ holding: false });
@@ -13974,15 +14430,15 @@ function MicButton({
     // UX：纯聆听态「语音中」与状态不符（并未在说话）→「聆听中」。
     t("buttonListening")
   ) : local === "pending" ? t("entering") : t("voiceBtn");
-  const holdPtrRef = (0, import_react9.useRef)(null);
-  const auxClickRef = (0, import_react9.useRef)(false);
-  const toggleHoldRef = (0, import_react9.useRef)(false);
-  const suppressClickUntilRef = (0, import_react9.useRef)(0);
-  const pendingHoldRef = (0, import_react9.useRef)(false);
-  const pendingHoldReleaseRef = (0, import_react9.useRef)(false);
-  const holdReleaseExitRef = (0, import_react9.useRef)(false);
-  const pressFromOffRef = (0, import_react9.useRef)(false);
-  const holdExitFallbackRef = (0, import_react9.useRef)(null);
+  const holdPtrRef = (0, import_react10.useRef)(null);
+  const auxClickRef = (0, import_react10.useRef)(false);
+  const toggleHoldRef = (0, import_react10.useRef)(false);
+  const suppressClickUntilRef = (0, import_react10.useRef)(0);
+  const pendingHoldRef = (0, import_react10.useRef)(false);
+  const pendingHoldReleaseRef = (0, import_react10.useRef)(false);
+  const holdReleaseExitRef = (0, import_react10.useRef)(false);
+  const pressFromOffRef = (0, import_react10.useRef)(false);
+  const holdExitFallbackRef = (0, import_react10.useRef)(null);
   function clearHoldExit() {
     holdReleaseExitRef.current = false;
     if (holdExitFallbackRef.current) clearTimeout(holdExitFallbackRef.current);
@@ -13999,15 +14455,15 @@ function MicButton({
       }
     }, 25e3);
   }
-  const breakTimerRef = (0, import_react9.useRef)(null);
-  const breakDotsTimerRef = (0, import_react9.useRef)(null);
+  const breakTimerRef = (0, import_react10.useRef)(null);
+  const breakDotsTimerRef = (0, import_react10.useRef)(null);
   const clearBreakTimer = () => {
     if (breakTimerRef.current !== null) {
       clearTimeout(breakTimerRef.current);
       breakTimerRef.current = null;
     }
   };
-  const selectGuardRef = (0, import_react9.useRef)(null);
+  const selectGuardRef = (0, import_react10.useRef)(null);
   const unlockSelection = () => {
     const off = selectGuardRef.current;
     if (!off) return;
@@ -14040,20 +14496,20 @@ function MicButton({
       window.removeEventListener("pointercancel", release, true);
     };
   };
-  (0, import_react9.useEffect)(() => unlockSelection, []);
-  const btnRef = (0, import_react9.useRef)(null);
-  const moreBtnRef = (0, import_react9.useRef)(null);
-  const menuTriggerRef = (0, import_react9.useRef)(null);
-  const touchMenuTimerRef = (0, import_react9.useRef)(null);
-  const touchMenuOpenedRef = (0, import_react9.useRef)(false);
+  (0, import_react10.useEffect)(() => unlockSelection, []);
+  const btnRef = (0, import_react10.useRef)(null);
+  const moreBtnRef = (0, import_react10.useRef)(null);
+  const menuTriggerRef = (0, import_react10.useRef)(null);
+  const touchMenuTimerRef = (0, import_react10.useRef)(null);
+  const touchMenuOpenedRef = (0, import_react10.useRef)(false);
   const clearTouchMenuTimer = () => {
     if (touchMenuTimerRef.current !== null) {
       clearTimeout(touchMenuTimerRef.current);
       touchMenuTimerRef.current = null;
     }
   };
-  (0, import_react9.useEffect)(() => clearTouchMenuTimer, []);
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => clearTouchMenuTimer, []);
+  (0, import_react10.useEffect)(() => {
     const el = btnRef.current;
     if (!el) return;
     const onTouchStart = (ev) => {
@@ -14211,13 +14667,13 @@ function MicButton({
   };
   const mobileNow = resolveMobile(bootNow().mobile, touchDeviceOnce());
   const wakeLockOn = on && mobileNow.wakeLock;
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     if (!wakeLockOn) return;
     const keeper = createWakeLockKeeper(readWakeLockEnv(), (e) => debugLog("wake-lock", { error: String(e) }));
     keeper.start();
     return () => keeper.stop();
   }, [wakeLockOn]);
-  const pttBreakRef = (0, import_react9.useRef)(null);
+  const pttBreakRef = (0, import_react10.useRef)(null);
   const pttBegin = () => {
     if (localRef.current !== "on") return;
     setHolding(true);
@@ -14242,7 +14698,7 @@ function MicButton({
   const micHintInfo = !bus.ui.error && micHint !== "";
   const visual = holding ? "holding" : bus.ui.playing ? "reading" : on && onceEnding ? "ending" : on && onceWaiting ? "waiting" : on ? holdMode ? "hold" : "on" : local === "pending" ? "pending" : "off";
   const eqKind = visual === "reading" ? "out" : visual === "on" || visual === "holding" ? "in" : null;
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     const el = btnRef.current;
     if (!el || !eqKind) return;
     const bars = Array.from(el.querySelectorAll(".dshvm-eq i"));
@@ -14286,14 +14742,14 @@ function MicButton({
     };
   }, [eqKind, bus]);
   const showTimer = on && !statusBarShown && !onceWaiting;
-  const [elapsed, setElapsed] = (0, import_react9.useState)(0);
-  (0, import_react9.useEffect)(() => {
+  const [elapsed, setElapsed] = (0, import_react10.useState)(0);
+  (0, import_react10.useEffect)(() => {
     setElapsed(0);
     if (!showTimer) return;
     const id = setInterval(() => setElapsed((n) => n + 1), 1e3);
     return () => clearInterval(id);
   }, [showTimer]);
-  const [menuOpen, setMenuOpen] = (0, import_react9.useState)(false);
+  const [menuOpen, setMenuOpen] = (0, import_react10.useState)(false);
   const closeMenu = React2.useCallback((refocus) => {
     setMenuOpen(false);
     if (refocus) (menuTriggerRef.current ?? btnRef.current)?.focus();
@@ -14302,9 +14758,9 @@ function MicButton({
   const composerDisp = formatShortcutForDisplay(bootNow().composerShortcut, IS_MAC);
   const shortcutSuffix = shortcutDisp && composerDisp ? t("titleShortcutComposerSuffix", { keys: shortcutDisp, composerKeys: composerDisp }) : shortcutDisp ? t("titleShortcutSuffix", { keys: shortcutDisp }) : composerDisp ? t("titleShortcutSuffix", { keys: composerDisp }) : "";
   const title = bus.ui.error ? String(bus.ui.error) : reading ? t("stopReading") : on ? `${holdMode ? IS_MAC ? t("titleHoldMac") : t("titleHold") : bootNow().mode === "once" ? t("titleOnce") : IS_MAC ? t("titleToggleMac") : t("titleToggle")}${shortcutDisp ? t("titleShortcutSuffix", { keys: shortcutDisp }) : ""}` : `${holdMode ? t("titleEnterHold") : t("titleEnter")}${shortcutSuffix}`;
-  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dshvm-mic-group", "data-dshvm": "mic-group", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(import_jsx_runtime10.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { className: "dshvm-mic-group", "data-dshvm": "mic-group", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
         "button",
         {
           type: "button",
@@ -14353,14 +14809,14 @@ function MicButton({
           "aria-expanded": scope ? menuOpen : void 0,
           title,
           children: [
-            visual !== "waiting" && bus.ui.isSpeech === true && on && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dshvm-mic-dot", "data-kind": "vad", title: t("vadDetected") }),
-            bus.ui.error && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dshvm-mic-dot", "data-kind": "error" }),
-            visual === "waiting" ? /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", className: "dshvm-spin", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("circle", { cx: 12, cy: 12, r: 8, fill: "none", stroke: "currentColor", strokeWidth: 2, opacity: 0.25 }),
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("path", { d: "M12 4a8 8 0 0 1 8 8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" })
-            ] }) : visual === "ending" ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("path", { d: "M5.5 12.5l4.2 4.2 8.8-8.8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }) }) : eqKind ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: eqKind === "out" ? "dshvm-eq dshvm-eq-out" : "dshvm-eq", "aria-hidden": "true", children: (eqKind === "out" ? [6, 10, 14, 10, 6] : [6, 12, 8]).map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("i", { style: { height: h } }, i)) }) : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("path", { fill: "currentColor", d: "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" }),
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+            visual !== "waiting" && bus.ui.isSpeech === true && on && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dshvm-mic-dot", "data-kind": "vad", title: t("vadDetected") }),
+            bus.ui.error && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dshvm-mic-dot", "data-kind": "error" }),
+            visual === "waiting" ? /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", className: "dshvm-spin", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("circle", { cx: 12, cy: 12, r: 8, fill: "none", stroke: "currentColor", strokeWidth: 2, opacity: 0.25 }),
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("path", { d: "M12 4a8 8 0 0 1 8 8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" })
+            ] }) : visual === "ending" ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("path", { d: "M5.5 12.5l4.2 4.2 8.8-8.8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }) }) : eqKind ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: eqKind === "out" ? "dshvm-eq dshvm-eq-out" : "dshvm-eq", "aria-hidden": "true", children: (eqKind === "out" ? [6, 10, 14, 10, 6] : [6, 12, 8]).map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("i", { style: { height: h } }, i)) }) : /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("path", { fill: "currentColor", d: "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" }),
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
                 "path",
                 {
                   fill: "currentColor",
@@ -14368,7 +14824,7 @@ function MicButton({
                 }
               )
             ] }),
-            showTimer && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dshvm-mic-timer", "aria-hidden": "true", children: [
+            showTimer && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { className: "dshvm-mic-timer", "aria-hidden": "true", children: [
               String(Math.floor(elapsed / 60)).padStart(2, "0"),
               ":",
               String(elapsed % 60).padStart(2, "0")
@@ -14376,7 +14832,7 @@ function MicButton({
           ]
         }
       ),
-      scope && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+      scope && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
         "button",
         {
           ref: moreBtnRef,
@@ -14392,16 +14848,16 @@ function MicButton({
             menuTriggerRef.current = moreBtnRef.current;
             setMenuOpen((o) => !o);
           },
-          children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("svg", { viewBox: "0 0 16 16", width: 14, height: 14, "aria-hidden": "true", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("circle", { cx: 3.5, cy: 8, r: 1.3, fill: "currentColor" }),
-            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("circle", { cx: 8, cy: 8, r: 1.3, fill: "currentColor" }),
-            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("circle", { cx: 12.5, cy: 8, r: 1.3, fill: "currentColor" })
+          children: /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("svg", { viewBox: "0 0 16 16", width: 14, height: 14, "aria-hidden": "true", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("circle", { cx: 3.5, cy: 8, r: 1.3, fill: "currentColor" }),
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("circle", { cx: 8, cy: 8, r: 1.3, fill: "currentColor" }),
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("circle", { cx: 12.5, cy: 8, r: 1.3, fill: "currentColor" })
           ] })
         }
       )
     ] }),
-    on && mobileNow.pushToTalk && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(PushToTalkPad, { holding, onBegin: pttBegin, onSend: () => pttEnd(false), onCancel: () => pttEnd(true) }),
-    menuOpen && scope && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+    on && mobileNow.pushToTalk && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(PushToTalkPad, { holding, onBegin: pttBegin, onSend: () => pttEnd(false), onCancel: () => pttEnd(true) }),
+    menuOpen && scope && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
       MicMenu,
       {
         scope,
@@ -14420,7 +14876,7 @@ function MicButton({
         canReplayTurn: bus.canReplayTurn()
       }
     ),
-    micHint && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+    micHint && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
       "span",
       {
         "data-dshvm": "mic-hint",
@@ -14446,12 +14902,12 @@ function MicButton({
 }
 function VoiceStatusBar({ bus, sessionId }) {
   useLang();
-  const [b, setB] = (0, import_react9.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
-  const [elapsedSec, setElapsedSec] = (0, import_react9.useState)(0);
-  (0, import_react9.useEffect)(() => {
+  const [b, setB] = (0, import_react10.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
+  const [elapsedSec, setElapsedSec] = (0, import_react10.useState)(0);
+  (0, import_react10.useEffect)(() => {
     return bus.subscribe(setB);
   }, [bus]);
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     if (b.active !== sessionId) {
       setElapsedSec(0);
       return;
@@ -14479,8 +14935,8 @@ function VoiceStatusBar({ bus, sessionId }) {
       bus.setNotice(t("diagCopyFailed"));
     }
   };
-  const [transcribingSec, setTranscribingSec] = (0, import_react9.useState)(0);
-  (0, import_react9.useEffect)(() => {
+  const [transcribingSec, setTranscribingSec] = (0, import_react10.useState)(0);
+  (0, import_react10.useEffect)(() => {
     if (b.ui.state !== "transcribing") {
       setTranscribingSec(0);
       return;
@@ -14489,7 +14945,7 @@ function VoiceStatusBar({ bus, sessionId }) {
     return () => clearInterval(id);
   }, [b.ui.state]);
   const isActive = b.active === sessionId;
-  if (!isActive || b.ui.boot?.showStatusBar === false) return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(import_jsx_runtime9.Fragment, {});
+  if (!isActive || b.ui.boot?.showStatusBar === false) return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(import_jsx_runtime10.Fragment, {});
   const manualBargeIn = b.ui.boot?.bargeInMode === "manual" || b.ui.bargeInDetectFallback === true;
   const stateText2 = b.ui.state === "loading-model" ? t("loadingModel") : b.ui.state === "transcribing" ? transcribingSec >= 2 ? t("recognizingSec").replace("{sec}", String(transcribingSec)) : t("recognizing") : b.ui.holding ? t("barHolding") : b.ui.state === "wake" ? t("sayWake").replace("{wake}", b.ui.wakeWord || t("wakeWord")) : b.ui.state === "speech" ? b.ui.mode === "hold" ? t("holdDots") : t("listening") : b.ui.playing ? manualBargeIn ? IS_MAC ? t("readingManualMac") : t("readingManual") : t("reading") : b.ui.turn === "agent-speaking" ? b.ui.ttsNotice || t("thinking") : b.ui.mode === "hold" ? IS_MAC ? t("barHoldMac") : t("barHold") : b.ui.mode === "once" ? t("barOnce") : t("barListening");
   const bars = Array.from({ length: WAVE_BARS }, (_, i) => b.ui.levels[i] ?? 0);
@@ -14520,230 +14976,139 @@ function VoiceStatusBar({ bus, sessionId }) {
       `AEC delay=${Math.round(b.ui.echoDelayMs ?? 0)}ms floor=${el.floorRms.toFixed(4)} resid=${el.residualRms.toFixed(4)}`
     );
   }
-  const displayText = b.ui.error ? b.ui.error : b.ui.sseDown ? t("sseReconnect") : b.ui.state === "loading-model" || b.ui.model ? b.ui.model ? `${t("loadingModel")} ${b.ui.model.file} ${b.ui.model.percent}%` : stateText2 : b.ui.holding ? b.ui.preview || b.ui.partial || stateText2 : b.ui.notice ? b.ui.notice : b.ui.idleWarn ? t("idleWarn30s") : b.ui.playing || b.ui.turn === "agent-speaking" ? stateText2 : b.ui.state === "wake" && b.ui.partial ? `${stateText2} \xB7 ${b.ui.partial}` : b.ui.preview || b.ui.partial ? b.ui.preview || b.ui.partial : b.ui.ttsNotice ? b.ui.ttsNotice : stateText2;
+  const modelLoading = (b.ui.state === "loading-model" || b.ui.model !== null && b.ui.model.percent < 100) && !b.ui.error;
+  const orbState = b.ui.error || b.ui.sseDown ? "error" : b.ui.micMuted ? "muted" : modelLoading ? "loading" : b.ui.playing ? "speaking" : b.ui.state === "speech" || b.ui.holding ? "hearing" : b.ui.state === "transcribing" || b.ui.turn === "agent-speaking" || b.ui.turn === "finalizing" ? "thinking" : "listening";
+  const peak = (xs) => xs.slice(-4).reduce((m, v) => Math.max(m, v), 0);
+  const micLevel = peak(bars);
+  const botLevel = peak(botBars);
+  const captionText = b.ui.error ? b.ui.error : b.ui.sseDown ? t("sseReconnect") : b.ui.notice ? b.ui.notice : b.ui.idleWarn ? t("idleWarn30s") : b.ui.micMuted ? t("callMicMuted") : b.ui.preview || b.ui.partial || (b.ui.holding ? stateText2 : "") || b.ui.ttsNotice || (b.ui.speakerMuted && b.ui.playing ? t("callSpeakerMuted") : "");
   const showAecBadge = b.ui.aecOff === true && b.ui.boot?.bargeInMode !== "manual";
-  const hasBadges = b.ui.isSpeech === true || Boolean(b.ui.ttsNotice) || showAecBadge;
-  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+  const showVadBadge = telemetryEnabled && b.ui.isSpeech === true;
+  const elapsedText = `${String(Math.floor(elapsedSec / 60)).padStart(2, "0")}:${String(elapsedSec % 60).padStart(2, "0")}`;
+  const endCall = () => {
+    bus.setUi({ expanded: false });
+    if (exitModeExternal) exitModeExternal();
+    else void bus.exit(sessionId);
+  };
+  const callControls = {
+    speakerMuted: b.ui.speakerMuted === true,
+    micMuted: b.ui.micMuted === true,
+    onToggleSpeaker: () => bus.setSpeakerMuted?.(b.ui.speakerMuted !== true),
+    onToggleMic: () => bus.setMicMuted?.(b.ui.micMuted !== true),
+    onEnd: endCall,
+    menu: [
+      { label: t("callExpand"), onSelect: () => bus.setUi({ expanded: true }) },
+      { label: t("diagCopy"), onSelect: () => void copyDiagnostics() }
+    ]
+  };
+  const badgeStyle = {
+    maxWidth: "100%",
+    padding: "0 6px",
+    borderRadius: 8,
+    fontSize: 10.5,
+    lineHeight: "16px",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    color: "var(--dsw-alias-state-warn-primary, #9a6700)",
+    background: "color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 15%, transparent)",
+    border: "1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 35%, transparent)"
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
     "div",
     {
       "data-dshvm": "statusbar",
       style: {
         display: "flex",
         flexDirection: "column",
-        gap: 4,
-        padding: "6px 12px",
-        borderRadius: 10,
+        gap: 6,
+        padding: "2px 2px",
         fontSize: 12,
         fontFamily: "system-ui, sans-serif",
-        // 正常态正文走高对比度主文本色（解决浅色主题下 #3fb950 仅 ~2.1:1 对比度不可读问题），
-        // 语音激活氛围由浅绿底色与左侧声波表达；错误态在下方文本节点用 error token 覆盖。
         color: "var(--dsw-alias-label-primary, #1f2328)",
-        background: "color-mix(in srgb, var(--dsw-alias-state-success-primary, #2ea043) 9%, var(--dsw-alias-bg-layer-2, transparent))",
-        border: "1px solid color-mix(in srgb, var(--dsw-alias-state-success-primary, #2ea043) 28%, var(--dsw-alias-border-l2, rgba(46, 160, 67, 0.3)))",
         animation: "dshvm-fadein 0.2s ease",
         minWidth: 0
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0, flexWrap: "nowrap" }, children: [
-          botBars.some((v) => v > 0) && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-            "span",
+        /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, flexWrap: "nowrap" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+            VoiceOrb,
             {
-              "aria-hidden": "true",
-              title: t("botLevelsHint"),
-              style: {
-                display: "inline-flex",
-                alignItems: "flex-end",
-                gap: 2,
-                height: 14,
-                flexShrink: 0
-              },
-              children: botBars.map((v, i) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                "span",
-                {
-                  className: "dshvm-bar-bot",
-                  style: {
-                    height: `${3 + v * 12}px`,
-                    background: "#58a6ff",
-                    opacity: 0.4 + v * 0.6
-                  }
-                },
-                i
-              ))
+              state: orbState,
+              mic: micLevel,
+              bot: botLevel,
+              size: 44,
+              onClick: () => bus.setUi({ expanded: true }),
+              label: t("callExpand")
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { "aria-hidden": "true", style: { display: "inline-flex", alignItems: "flex-end", gap: 2, height: 14, flexShrink: 0 }, children: bars.map((v, i) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-            "span",
-            {
-              className: "dshvm-bar",
-              style: {
-                height: `${3 + v * 12}px`,
-                background: "var(--dsw-alias-state-success-primary, #2ea043)",
-                opacity: 0.45 + v * 0.55
-              }
-            },
-            i
-          )) }),
-          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
             "span",
             {
               "data-dshvm": "status-text",
               role: "status",
               "aria-live": "polite",
               "aria-atomic": "true",
-              style: {
-                position: "absolute",
-                width: 1,
-                height: 1,
-                overflow: "hidden",
-                clip: "rect(0 0 0 0)",
-                whiteSpace: "nowrap"
-              },
-              children: b.ui.error || (b.ui.sseDown ? t("sseReconnect") : "") || b.ui.notice || (b.ui.idleWarn ? t("idleWarn30s") : "") || (b.ui.state === "transcribing" ? t("recognizing") : stateText2)
+              style: { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" },
+              children: b.ui.error || (b.ui.sseDown ? t("sseReconnect") : "") || b.ui.notice || (b.ui.idleWarn ? t("idleWarn30s") : "") || (b.ui.micMuted ? t("callMicMuted") : "") || (b.ui.state === "transcribing" ? t("recognizing") : stateText2)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
             "span",
             {
               "aria-hidden": "true",
               className: "dshvm-statusbar-text",
-              title: displayText,
+              title: captionText || stateText2,
               style: {
-                color: b.ui.error ? "var(--dsw-alias-state-error-primary, #cf222e)" : void 0,
-                fontWeight: b.ui.error ? 500 : 400
+                color: b.ui.error ? "var(--dsw-alias-state-error-primary, #cf222e)" : "var(--dsw-alias-label-secondary, #424a53)",
+                fontWeight: b.ui.error ? 500 : 400,
+                fontSize: 12.5
               },
-              children: displayText
+              children: captionText
             }
           ),
-          elapsedSec > 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+          elapsedSec > 0 && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
             "span",
             {
               "aria-hidden": "true",
               title: t("elapsedHint"),
               style: {
                 flexShrink: 0,
-                padding: "0 4px",
-                borderRadius: 6,
-                fontSize: 10.5,
-                lineHeight: "16px",
+                fontSize: 11,
                 color: "var(--dsw-alias-label-tertiary, #57606a)",
-                fontVariantNumeric: "tabular-nums",
-                fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace"
+                fontVariantNumeric: "tabular-nums"
               },
-              children: [
-                String(Math.floor(elapsedSec / 60)).padStart(2, "0"),
-                ":",
-                String(elapsedSec % 60).padStart(2, "0")
-              ]
+              children: elapsedText
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-            "button",
-            {
-              type: "button",
-              "data-dshvm": "diag",
-              title: t("diagCopy"),
-              "aria-label": t("diagCopy"),
-              onClick: () => void copyDiagnostics(),
-              style: {
-                flexShrink: 0,
-                border: "none",
-                background: "transparent",
-                color: "var(--dsw-alias-label-tertiary, #57606a)",
-                cursor: "pointer",
-                padding: "2px 4px",
-                borderRadius: 4,
-                fontSize: 11
-              },
-              children: t("diagCopy")
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-            "button",
-            {
-              type: "button",
-              onClick: () => {
-                if (exitModeExternal) exitModeExternal();
-                else void bus.exit(sessionId);
-              },
-              style: {
-                border: "none",
-                background: "transparent",
-                color: "var(--dsw-alias-label-secondary, #57606a)",
-                cursor: "pointer",
-                padding: "2px 4px",
-                borderRadius: 4,
-                fontSize: 12,
-                fontWeight: 500,
-                flexShrink: 0
-              },
-              children: t("exit")
-            }
-          )
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(CallControls, { ...callControls })
         ] }),
-        hasBadges && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }, children: [
-          b.ui.isSpeech === true && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-            "span",
-            {
-              "aria-hidden": "true",
-              title: t("vadDetected"),
-              style: {
-                flexShrink: 0,
-                padding: "0 6px",
-                borderRadius: 8,
-                fontSize: 10.5,
-                lineHeight: "16px",
-                color: "var(--dsw-alias-state-warn-primary, #9a6700)",
-                background: "color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 15%, transparent)",
-                border: "1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 35%, transparent)"
-              },
-              children: t("vadDetected")
-            }
-          ),
-          b.ui.ttsNotice && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-            "span",
-            {
-              "aria-hidden": "true",
-              title: b.ui.ttsNotice,
-              style: {
-                maxWidth: "100%",
-                padding: "0 6px",
-                borderRadius: 8,
-                fontSize: 10.5,
-                lineHeight: "16px",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-                color: "var(--dsw-alias-state-warn-primary, #9a6700)",
-                background: "color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 15%, transparent)",
-                border: "1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 35%, transparent)"
-              },
-              children: b.ui.ttsNotice
-            }
-          ),
-          showAecBadge && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+        (showAecBadge || showVadBadge) && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }, children: [
+          showVadBadge && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { "aria-hidden": "true", title: t("vadDetected"), style: badgeStyle, children: t("vadDetected") }),
+          showAecBadge && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
             "span",
             {
               "aria-hidden": "true",
               title: b.ui.bargeInDetectFallback ? t("bargeInDetectFallback") : t("aecOffHint"),
-              style: {
-                maxWidth: "100%",
-                padding: "0 6px",
-                borderRadius: 8,
-                fontSize: 10.5,
-                lineHeight: "16px",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-                color: "var(--dsw-alias-state-warn-primary, #9a6700)",
-                background: "color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 15%, transparent)",
-                border: "1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 35%, transparent)"
-              },
+              style: badgeStyle,
               children: b.ui.bargeInDetectFallback ? t("bargeInDetectFallback") : t("aecOff")
             }
           )
         ] }),
-        b.ui.voiceHold && b.active === sessionId && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(VoiceConfirmCard, { hold: b.ui.voiceHold, decide: bus.policyDecide }),
-        telParts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+        b.ui.expanded && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+          CallExpanded,
+          {
+            orb: { state: orbState, mic: micLevel, bot: botLevel },
+            caption: b.ui.playingCaption || (orbState === "thinking" ? stateText2 : ""),
+            subcaption: b.ui.preview || b.ui.partial || captionText,
+            elapsed: elapsedText,
+            serverLabel: t("callServerLabel"),
+            controls: callControls,
+            onCollapse: () => bus.setUi({ expanded: false })
+          }
+        ),
+        b.ui.voiceHold && b.active === sessionId && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(VoiceConfirmCard, { hold: b.ui.voiceHold, decide: bus.policyDecide }),
+        telParts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
           "div",
           {
             "aria-hidden": "true",
@@ -14764,19 +15129,19 @@ function VoiceStatusBar({ bus, sessionId }) {
 }
 function VoiceOverlay({ bus }) {
   useLang();
-  const [b, setB] = (0, import_react9.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
-  const [expanded, setExpanded] = (0, import_react9.useState)(false);
-  (0, import_react9.useEffect)(() => {
+  const [b, setB] = (0, import_react10.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
+  const [expanded, setExpanded] = (0, import_react10.useState)(false);
+  (0, import_react10.useEffect)(() => {
     return bus.subscribe(setB);
   }, [bus]);
   const visible = (b.ui.playing || b.ui.captionLinger === true) && b.ui.boot?.showCaptions !== false;
-  (0, import_react9.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     if (!visible && expanded) {
       setExpanded(false);
       bus.holdCaptionLinger(false);
     }
   }, [visible, expanded, bus]);
-  if (!visible) return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(import_jsx_runtime9.Fragment, {});
+  if (!visible) return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(import_jsx_runtime10.Fragment, {});
   const history = b.ui.captionHistory ?? [];
   const pastItems = history.length > 1 ? history.slice(0, -1) : [];
   const currentText = b.ui.playingCaption ?? history[history.length - 1] ?? t("reading");
@@ -14791,7 +15156,7 @@ function VoiceOverlay({ bus }) {
     flexShrink: 0,
     pointerEvents: "auto"
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
     "div",
     {
       "data-dshvm": "caption-overlay",
@@ -14826,7 +15191,7 @@ function VoiceOverlay({ bus }) {
         animation: "dshvm-fadein 0.25s ease"
       },
       children: [
-        expanded && pastItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+        expanded && pastItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
           "div",
           {
             "data-dshvm": "caption-history",
@@ -14842,11 +15207,11 @@ function VoiceOverlay({ bus }) {
               fontSize: "0.92em",
               color: "var(--dsw-alias-label-secondary, var(--dsw-alias-label-tertiary))"
             },
-            children: pastItems.map((line, idx) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { style: { overflowWrap: "anywhere", wordBreak: "break-word", lineHeight: 1.45 }, children: line }, idx))
+            children: pastItems.map((line, idx) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { style: { overflowWrap: "anywhere", wordBreak: "break-word", lineHeight: 1.45 }, children: line }, idx))
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, overflowY: "auto", overscrollBehavior: "contain" }, children: [
-          b.ui.playing && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { "aria-hidden": "true", style: { display: "inline-flex", alignItems: "flex-end", gap: 2, height: 12, flexShrink: 0 }, children: [0, 1, 2].map((i) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, overflowY: "auto", overscrollBehavior: "contain" }, children: [
+          b.ui.playing && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { "aria-hidden": "true", style: { display: "inline-flex", alignItems: "flex-end", gap: 2, height: 12, flexShrink: 0 }, children: [0, 1, 2].map((i) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
             "span",
             {
               className: "dshvm-eq-bar",
@@ -14861,7 +15226,7 @@ function VoiceOverlay({ bus }) {
             },
             i
           )) }),
-          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
             "span",
             {
               role: "status",
@@ -14879,7 +15244,7 @@ function VoiceOverlay({ bus }) {
             },
             currentText
           ),
-          pastItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+          pastItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
             "button",
             {
               type: "button",
@@ -14894,7 +15259,7 @@ function VoiceOverlay({ bus }) {
               children: expanded ? t("captionHistoryHide") : t("captionHistoryOpen", { count: pastItems.length })
             }
           ),
-          b.ui.playing ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+          b.ui.playing ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
             "button",
             {
               type: "button",
@@ -14903,7 +15268,7 @@ function VoiceOverlay({ bus }) {
               style: pillBtnStyle,
               children: t("skipReading")
             }
-          ) : /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+          ) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
             "button",
             {
               type: "button",

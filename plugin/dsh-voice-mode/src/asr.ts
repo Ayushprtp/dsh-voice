@@ -162,6 +162,10 @@ export interface AsrEngine {
   echoLevels(): { floorRms: number; residualRms: number; peakRms: number }
   /** 丢弃当前已录段（打断后防幽灵消息），host 流重置。返回 Promise 供调用方等待。 */
   discardSegment(): Promise<void>
+  /** Mic mute: disables the microphone track (silence is captured, nothing is transcribed) and drops the
+   *  segment in progress. The call stays open; a later start() keeps the muted state. */
+  setMicMuted(muted: boolean): void
+  readonly micMuted: boolean
   /** 定稿文本（段结束/强制发送后）。 */
   readonly onSegment: (fn: (text: string, meta?: SegmentMeta) => void) => () => void
   /** 实时字幕（partial，仅预览）。 */
@@ -259,6 +263,8 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
   // --- 录音器 ---
   let audioCtx: AudioContext | null = null
   let stream: MediaStream | null = null
+  /** Mic mute (call controls): applied to every track this engine opens. */
+  let micMuted = false
   let processor: ScriptProcessorNode | null = null
   let workletNode: AudioWorkletNode | null = null
   let active = false
@@ -1524,6 +1530,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
       return
     }
     stream = myStream // I3：检查通过后才赋模块级（弃用分支只停 myStream）
+    if (micMuted) for (const t of stream.getAudioTracks()) t.enabled = false
     // I4：监听音轨意外中断（拔麦/切蓝牙/系统回收权限），避免永久卡在 listening 无提示。
     const primaryTrack = stream.getAudioTracks()[0]
     if (primaryTrack) {
@@ -1937,6 +1944,16 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
       speechActive = true
       lastPollAt = 0
       setState('speech')
+    },
+    get micMuted() {
+      return micMuted
+    },
+    setMicMuted(muted: boolean) {
+      if (micMuted === muted) return
+      micMuted = muted
+      for (const t of stream?.getAudioTracks() ?? []) t.enabled = !muted
+      // Drop whatever was half-recorded so muting never sends a fragment.
+      if (muted) void this.discardSegment()
     },
     discardSegment() {
       // 语义与 P1-3「短语音弃段」一致：清本地段 + 作废迟到 partial + host 流重置。

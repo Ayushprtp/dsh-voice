@@ -95,6 +95,7 @@ import { redactSecrets } from './redact.ts'
 import { LatencyWindow, detectLatencyLang, formatLatencyLine, turnFromMarks, type LatencyLang, type LatencySummary } from './latency-stats.ts'
 import { concatPcm16Wavs, pcm16ToWav, rawPcmRate } from './pcm-wav.ts'
 import { VoiceConfirmCard, type VoiceHold, type VoiceHoldDecision } from './voice-confirm-card.tsx'
+import { CallControls, CallExpanded, VoiceOrb, type OrbState } from './call-ui.tsx'
 import { WsVoiceStream, newWsTransportState } from './ws-transport-client.ts'
 import { createWakeLockKeeper, micContextProblem, parseMobileBoot, readPageEnv, readWakeLockEnv, resolveMobile, touchDeviceOnce, type MobileBoot } from './mobile.ts'
 import { PushToTalkPad } from './mobile-ptt.tsx'
@@ -186,6 +187,12 @@ interface VoiceUiState {
   preview?: string
   /** Maya patch A2/A3: a voice prompt waiting for an on-screen Send / Edit / Cancel (null/absent = none). */
   voiceHold?: VoiceHold | null
+  /** Call controls: replies are not played aloud (playback continues silently; the orb still moves). */
+  speakerMuted?: boolean
+  /** Call controls: the microphone track is disabled; nothing is heard or sent. */
+  micMuted?: boolean
+  /** Call controls: full-screen conversation view is open. */
+  expanded?: boolean
 }
 
 /**
@@ -416,6 +423,10 @@ interface VoiceBus {
   routeQuery?(sessionId: string, text: string): Promise<VoiceRouteReply | null>
   /** Maya patch C1: louder (+1) / quieter (-1) playback. */
   stepVolume?(direction: 1 | -1): void
+  /** Call controls: speaker mute (replies keep streaming, nothing is played). */
+  setSpeakerMuted?(muted: boolean): void
+  /** Call controls: mic mute; the mic owner applies it to its engine (bus only records the wish). */
+  setMicMuted?(muted: boolean): void
   /** Maya patch C1/E4: new / switch / tell session (on-screen picker when unsure). Resolves to a notice ('' = none). */
   sessionAction?(reply: VoiceRouteReply, currentId: string | undefined): Promise<string>
   /** Maya patch D1: carry /stream + /asr over the voice WebSocket (true) or HTTP+SSE (false, upstream). */
@@ -836,6 +847,8 @@ function createAudioEngine(
   recoverIfSuspended(): void
   /** Maya patch C1: playback volume (voice "louder"/"quieter"); returns the new value (0.2..2). */
   setVolume?(volume: number): number
+  /** Call controls: speaker mute. Silences the output after the level analyser, so the orb still follows the voice. */
+  setMuted?(muted: boolean): void
 } {
   // --- 待播放：串行解码，decode 完成即调度（句序天然保持）。 ---
   const pending: PlayFrame[] = []
@@ -859,6 +872,9 @@ function createAudioEngine(
   let duckGain: GainNode | null = null
   /** Maya patch C1: user volume ("zor se" / "dheere bolo") in front of the duck gain. */
   let volGain: GainNode | null = null
+  /** Call controls: speaker mute gain, last node before the destination. */
+  let muteGain: GainNode | null = null
+  let muted = false
   let volume = 1
   let analyser: AnalyserNode | null = null
   let levelBuf: Float32Array<ArrayBuffer> | null = null
@@ -888,15 +904,25 @@ function createAudioEngine(
       } catch {
         volGain = null
       }
+      // Call controls: speaker mute sits after the analyser (orb keeps reacting while muted).
+      let out: AudioNode = ctx.destination
+      try {
+        muteGain = ctx.createGain()
+        muteGain.gain.value = muted ? 0 : 1
+        muteGain.connect(ctx.destination)
+        out = muteGain
+      } catch {
+        muteGain = null
+      }
       // 电平分析是纯装饰（按钮光圈）：建不出来就直连输出，绝不拖垮播放。
       try {
         analyser = ctx.createAnalyser()
         analyser.fftSize = 256
         duckGain.connect(analyser)
-        analyser.connect(ctx.destination)
+        analyser.connect(out)
       } catch {
         analyser = null
-        duckGain.connect(ctx.destination)
+        duckGain.connect(out)
       }
       // Issue #78 补强：挂起可能发生在「调度完成之后」（设备休眠/独占切换），此时没有
       // 新帧来触发 push→warm。监听 statechange，一旦落回非 running 且有在途源就武装看门狗。
@@ -1171,6 +1197,15 @@ function createAudioEngine(
     resetFallback() {
       fallback = false
       decodeFailStreak = 0
+    },
+    setMuted(m: boolean) {
+      muted = m
+      if (muteGain && ctx) muteGain.gain.setTargetAtTime(m ? 0 : 1, ctx.currentTime, 0.02)
+      try {
+        fallbackAudio.muted = m
+      } catch {
+        // <audio>.muted cannot be set on some embedded webviews; Web Audio mute still applies
+      }
     },
     setVolume(v: number) {
       volume = Math.min(2, Math.max(0.2, Number.isFinite(v) ? v : 1))
@@ -2321,6 +2356,9 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
     },
     async enter(sessionId) {
       engine.resetFallback() // I-4
+      // Call controls: every call starts unmuted and docked.
+      engine.setMuted?.(false)
+      setUi({ speakerMuted: false, micMuted: false, expanded: false })
       try {
         const res = await fetch(`${location.origin}${basePath}/toggle`, {
           method: 'POST',
@@ -2547,6 +2585,13 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
     },
     stepVolume(direction) {
       routerVolume = engine.setVolume?.(routerVolume * (direction > 0 ? 1.3 : 1 / 1.3)) ?? routerVolume
+    },
+    setSpeakerMuted(m) {
+      engine.setMuted?.(m)
+      setUi({ speakerMuted: m })
+    },
+    setMicMuted(m) {
+      setUi({ micMuted: m })
     },
     sessionAction(reply, currentId) {
       return runSessionAction(ctx, reply, currentId, {
@@ -3039,6 +3084,16 @@ export function MicButton({
   /** B8：记录上一次渲染绑定的 sessionId，跨会话切换时先以旧 sid 完整退出。 */
   const prevSidRef = useRef<string | undefined>(sessionId)
   const engineRef = useRef<AsrEngine | null>(null)
+  // Call controls: apply the bus mic-mute wish to the live engine (and to an engine started later).
+  useEffect(
+    () =>
+      bus.subscribe(({ ui }) => {
+        const e = engineRef.current
+        const want = ui.micMuted === true
+        if (e && e.micMuted !== want) e.setMicMuted(want)
+      }),
+    [bus],
+  )
   /** M11：麦克风真正采音中标记（engine.start() 成功才置真）——按钮 pending→on
    *  的晋升门：权限框/getUserMedia 在途时 host 可能已确认活跃，但无麦。 */
   const micReadyRef = useRef(false)
@@ -5728,248 +5783,169 @@ export function VoiceStatusBar({ bus, sessionId }: StatusBarProps): React.ReactE
     )
   }
 
-  const displayText = b.ui.error
+  // Call UI: the orb carries the normal states; text appears only for what needs reading.
+  const modelLoading = (b.ui.state === 'loading-model' || (b.ui.model !== null && b.ui.model.percent < 100)) && !b.ui.error
+  const orbState: OrbState =
+    b.ui.error || b.ui.sseDown
+      ? 'error'
+      : b.ui.micMuted
+        ? 'muted'
+        : modelLoading
+          ? 'loading'
+          : b.ui.playing
+            ? 'speaking'
+            : b.ui.state === 'speech' || b.ui.holding
+              ? 'hearing'
+              : b.ui.state === 'transcribing' || b.ui.turn === 'agent-speaking' || b.ui.turn === 'finalizing'
+                ? 'thinking'
+                : 'listening'
+  const peak = (xs: number[]): number => xs.slice(-4).reduce((m, v) => Math.max(m, v), 0)
+  const micLevel = peak(bars)
+  const botLevel = peak(botBars)
+  const captionText = b.ui.error
     ? b.ui.error
     : b.ui.sseDown
       ? t('sseReconnect')
-      : b.ui.state === 'loading-model' || b.ui.model
-        ? b.ui.model
-          ? `${t('loadingModel')} ${b.ui.model.file} ${b.ui.model.percent}%`
-          : stateText
-        : b.ui.holding
-          ? b.ui.preview || b.ui.partial || stateText
-          : b.ui.notice
-            ? b.ui.notice
-            : b.ui.idleWarn
-              ? t('idleWarn30s')
-              : b.ui.playing || b.ui.turn === 'agent-speaking'
-                ? stateText
-                : b.ui.state === 'wake' && b.ui.partial
-                  ? `${stateText} · ${b.ui.partial}`
-                  : b.ui.preview || b.ui.partial
-                    ? b.ui.preview || b.ui.partial
-                    : b.ui.ttsNotice
-                      ? b.ui.ttsNotice
-                      : stateText
+      : b.ui.notice
+        ? b.ui.notice
+        : b.ui.idleWarn
+          ? t('idleWarn30s')
+          : b.ui.micMuted
+            ? t('callMicMuted')
+            : b.ui.preview ||
+              b.ui.partial ||
+              (b.ui.holding ? stateText : '') ||
+              b.ui.ttsNotice ||
+              (b.ui.speakerMuted && b.ui.playing ? t('callSpeakerMuted') : '')
   const showAecBadge = b.ui.aecOff === true && b.ui.boot?.bargeInMode !== 'manual'
-  const hasBadges = b.ui.isSpeech === true || Boolean(b.ui.ttsNotice) || showAecBadge
+  const showVadBadge = telemetryEnabled && b.ui.isSpeech === true
+  const elapsedText = `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(elapsedSec % 60).padStart(2, '0')}`
+  const endCall = (): void => {
+    bus.setUi({ expanded: false })
+    if (exitModeExternal) exitModeExternal()
+    else void bus.exit(sessionId!)
+  }
+  const callControls = {
+    speakerMuted: b.ui.speakerMuted === true,
+    micMuted: b.ui.micMuted === true,
+    onToggleSpeaker: () => bus.setSpeakerMuted?.(b.ui.speakerMuted !== true),
+    onToggleMic: () => bus.setMicMuted?.(b.ui.micMuted !== true),
+    onEnd: endCall,
+    menu: [
+      { label: t('callExpand'), onSelect: () => bus.setUi({ expanded: true }) },
+      { label: t('diagCopy'), onSelect: () => void copyDiagnostics() },
+    ],
+  }
+  const badgeStyle: React.CSSProperties = {
+    maxWidth: '100%',
+    padding: '0 6px',
+    borderRadius: 8,
+    fontSize: 10.5,
+    lineHeight: '16px',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    color: 'var(--dsw-alias-state-warn-primary, #9a6700)',
+    background: 'color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 15%, transparent)',
+    border: '1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 35%, transparent)',
+  }
 
   return (
     <div
       data-dshvm="statusbar"
-      // 可访问性（Issue #15 UX / I-19）：live 语义只放在下方「状态文本节点」（sr-only，
-      // role=status aria-atomic）；波形/计时/partial/角标一律 aria-hidden。
+      // 可访问性（Issue #15 UX / I-19）：live 语义只放在下方「状态文本节点」（sr-only，role=status aria-atomic）。
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: 4,
-        padding: '6px 12px',
-        borderRadius: 10,
+        gap: 6,
+        padding: '2px 2px',
         fontSize: 12,
         fontFamily: 'system-ui, sans-serif',
-        // 正常态正文走高对比度主文本色（解决浅色主题下 #3fb950 仅 ~2.1:1 对比度不可读问题），
-        // 语音激活氛围由浅绿底色与左侧声波表达；错误态在下方文本节点用 error token 覆盖。
         color: 'var(--dsw-alias-label-primary, #1f2328)',
-        background: 'color-mix(in srgb, var(--dsw-alias-state-success-primary, #2ea043) 9%, var(--dsw-alias-bg-layer-2, transparent))',
-        border: '1px solid color-mix(in srgb, var(--dsw-alias-state-success-primary, #2ea043) 28%, var(--dsw-alias-border-l2, rgba(46, 160, 67, 0.3)))',
         animation: 'dshvm-fadein 0.2s ease',
         minWidth: 0,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'nowrap' }}>
-        {/* P0-UX 双条 SVG 波形：先 AI 朗读端(蓝)，后麦克风采集端(绿)；视觉左→右读"AI→我" */}
-        {botBars.some((v) => v > 0) && (
-          <span
-            aria-hidden="true"
-            title={t('botLevelsHint')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'flex-end',
-              gap: 2,
-              height: 14,
-              flexShrink: 0,
-            }}
-          >
-            {botBars.map((v, i) => (
-              <span
-                key={i}
-                className="dshvm-bar-bot"
-                style={{
-                  height: `${3 + v * 12}px`,
-                  background: '#58a6ff',
-                  opacity: 0.4 + v * 0.6,
-                }}
-              />
-            ))}
-          </span>
-        )}
-        <span aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'flex-end', gap: 2, height: 14, flexShrink: 0 }}>
-          {bars.map((v, i) => (
-            <span
-              key={i}
-              className="dshvm-bar"
-              style={{
-                height: `${3 + v * 12}px`,
-                background: 'var(--dsw-alias-state-success-primary, #2ea043)',
-                opacity: 0.45 + v * 0.55,
-              }}
-            />
-          ))}
-        </span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flexWrap: 'nowrap' }}>
+        <VoiceOrb
+          state={orbState}
+          mic={micLevel}
+          bot={botLevel}
+          size={44}
+          onClick={() => bus.setUi({ expanded: true })}
+          label={t('callExpand')}
+        />
         {/* I-19：唯一的 live 节点——只含语义状态（不含 partial / 每秒计时），避免高频播报。 */}
         <span
           data-dshvm="status-text"
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          style={{
-            position: 'absolute',
-            width: 1,
-            height: 1,
-            overflow: 'hidden',
-            clip: 'rect(0 0 0 0)',
-            whiteSpace: 'nowrap',
-          }}
+          style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}
         >
           {b.ui.error ||
             (b.ui.sseDown ? t('sseReconnect') : '') ||
             b.ui.notice ||
             (b.ui.idleWarn ? t('idleWarn30s') : '') ||
+            (b.ui.micMuted ? t('callMicMuted') : '') ||
             (b.ui.state === 'transcribing' ? t('recognizing') : stateText)}
         </span>
         <span
           aria-hidden="true"
           className="dshvm-statusbar-text"
-          title={displayText}
+          title={captionText || stateText}
           style={{
-            color: b.ui.error ? 'var(--dsw-alias-state-error-primary, #cf222e)' : undefined,
+            color: b.ui.error ? 'var(--dsw-alias-state-error-primary, #cf222e)' : 'var(--dsw-alias-label-secondary, #424a53)',
             fontWeight: b.ui.error ? 500 : 400,
+            fontSize: 12.5,
           }}
         >
-          {displayText}
+          {captionText}
         </span>
-        {/* P1-UX 状态条计时器：会话时长（mm:ss），活跃期间按秒递增 */}
         {elapsedSec > 0 && (
           <span
             aria-hidden="true"
             title={t('elapsedHint')}
             style={{
               flexShrink: 0,
-              padding: '0 4px',
-              borderRadius: 6,
-              fontSize: 10.5,
-              lineHeight: '16px',
+              fontSize: 11,
               color: 'var(--dsw-alias-label-tertiary, #57606a)',
               fontVariantNumeric: 'tabular-nums',
-              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
             }}
           >
-            {String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:{String(elapsedSec % 60).padStart(2, '0')}
+            {elapsedText}
           </span>
         )}
-        <button
-          type="button"
-          data-dshvm="diag"
-          title={t('diagCopy')}
-          aria-label={t('diagCopy')}
-          onClick={() => void copyDiagnostics()}
-          style={{
-            flexShrink: 0,
-            border: 'none',
-            background: 'transparent',
-            color: 'var(--dsw-alias-label-tertiary, #57606a)',
-            cursor: 'pointer',
-            padding: '2px 4px',
-            borderRadius: 4,
-            fontSize: 11,
-          }}
-        >
-          {t('diagCopy')}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            if (exitModeExternal) exitModeExternal()
-            else void bus.exit(sessionId!)
-          }}
-          style={{
-            border: 'none',
-            background: 'transparent',
-            color: 'var(--dsw-alias-label-secondary, #57606a)',
-            cursor: 'pointer',
-            padding: '2px 4px',
-            borderRadius: 4,
-            fontSize: 12,
-            fontWeight: 500,
-            flexShrink: 0,
-          }}
-        >
-          {t('exit')}
-        </button>
+        <CallControls {...callControls} />
       </div>
-      {hasBadges && (
+      {(showAecBadge || showVadBadge) && (
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, minWidth: 0 }}>
-          {b.ui.isSpeech === true && (
-            <span
-              aria-hidden="true"
-              title={t('vadDetected')}
-              style={{
-                flexShrink: 0,
-                padding: '0 6px',
-                borderRadius: 8,
-                fontSize: 10.5,
-                lineHeight: '16px',
-                color: 'var(--dsw-alias-state-warn-primary, #9a6700)',
-                background: 'color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 15%, transparent)',
-                border: '1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 35%, transparent)',
-              }}
-            >
+          {showVadBadge && (
+            <span aria-hidden="true" title={t('vadDetected')} style={badgeStyle}>
               {t('vadDetected')}
-            </span>
-          )}
-          {b.ui.ttsNotice && (
-            <span
-              aria-hidden="true"
-              title={b.ui.ttsNotice}
-              style={{
-                maxWidth: '100%',
-                padding: '0 6px',
-                borderRadius: 8,
-                fontSize: 10.5,
-                lineHeight: '16px',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-                color: 'var(--dsw-alias-state-warn-primary, #9a6700)',
-                background: 'color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 15%, transparent)',
-                border: '1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 35%, transparent)',
-              }}
-            >
-              {b.ui.ttsNotice}
             </span>
           )}
           {showAecBadge && (
             <span
               aria-hidden="true"
               title={b.ui.bargeInDetectFallback ? t('bargeInDetectFallback') : t('aecOffHint')}
-              style={{
-                maxWidth: '100%',
-                padding: '0 6px',
-                borderRadius: 8,
-                fontSize: 10.5,
-                lineHeight: '16px',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-                color: 'var(--dsw-alias-state-warn-primary, #9a6700)',
-                background: 'color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 15%, transparent)',
-                border: '1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d29922) 35%, transparent)',
-              }}
+              style={badgeStyle}
             >
               {b.ui.bargeInDetectFallback ? t('bargeInDetectFallback') : t('aecOff')}
             </span>
           )}
         </div>
+      )}
+      {b.ui.expanded && (
+        <CallExpanded
+          orb={{ state: orbState, mic: micLevel, bot: botLevel }}
+          caption={b.ui.playingCaption || (orbState === 'thinking' ? stateText : '')}
+          subcaption={b.ui.preview || b.ui.partial || captionText}
+          elapsed={elapsedText}
+          serverLabel={t('callServerLabel')}
+          controls={callControls}
+          onCollapse={() => bus.setUi({ expanded: false })}
+        />
       )}
       {/* Maya patch A2/A3: held voice prompt — decided only by a click on this card. */}
       {b.ui.voiceHold && b.active === sessionId && <VoiceConfirmCard hold={b.ui.voiceHold} decide={bus.policyDecide} />}

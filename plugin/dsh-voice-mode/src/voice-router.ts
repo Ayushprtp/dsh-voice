@@ -57,7 +57,8 @@ export interface VoiceRouterConfig {
 }
 
 export const VOICE_ROUTER_DEFAULTS: VoiceRouterConfig = {
-  enabled: 'auto',
+  // Off by default: every utterance goes to the agent and shows in the chat (no silent side answers).
+  enabled: false,
   llm: true,
   minConfidence: 0.7,
   routeTimeoutMs: 800,

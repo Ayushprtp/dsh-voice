@@ -42,7 +42,8 @@ export interface StatusSpeechConfig {
 }
 
 export const STATUS_DEFAULTS: StatusSpeechConfig = {
-  enabled: 'auto',
+  // Off by default: status questions go to the agent like every other utterance.
+  enabled: false,
   phrases: [
     'status', 'progress', 'kya hua', 'kya huwa', 'kitna hua', 'kitna huwa', 'kitna hogaya', 'kitna ho gaya',
     'kahan tak', 'kaha tak', 'kahan pahuncha', 'kya chal raha', 'kya kar rahe', 'kya kar raha',
