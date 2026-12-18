@@ -15,6 +15,10 @@
 - **Compact confirm card / 紧凑确认卡**: held risky prompts show one card with the reason, the prompt (two lines, full text on hover) and Send / Edit / Cancel; the extra note line moved to the tooltip.
 - **Numbers stay digits in the reply text / 回复保留数字**: the spoken-style prompt now asks the model to keep numbers, percentages, dates and times as digits (the speech normaliser speaks them), which stops replies like "ekkanPercentage paanch".
 - **DGX labels**: user-facing "Maya"/"Office" labels in notices and presets now say "DGX".
+- **Centred dock with captions / 居中通话条与字幕**: orb, status, timer and call controls sit together in one centred capsule above the composer; the sentence being read shows centred above it (two lines, × to hide). Hide/Show captions and Skip this sentence are in the More menu; the choice is remembered in the browser. The floating bottom-right caption box is only used when the dock is turned off.
+- **Composer voice icon / 输入框语音图标**: five-bar voice icon when idle; a small live orb during a call (warm colours while the reply plays).
+- **Instant mic mute / 麦克风立即静音**: muted frames are dropped inside the engine, so audio captured just before the click is never transcribed.
+- **No late progress lines / 进度提示不再滞后**: a progress line is skipped when the model already narrated the step, and dropped from the voice queue if its tool returned before it could be spoken.
 
 ### Maya patch（远程 ASR / 语音进度 · remote ASR / spoken progress）
 

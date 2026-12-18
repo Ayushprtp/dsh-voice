@@ -68,10 +68,13 @@ export function spokenToolLabel(name: string, labels: Record<string, string> = {
 export interface ToolNarrator {
   onStepStart(sessionId: string): void
   onToolCall(sessionId: string, toolName: string, canSpeak: () => boolean): void
+  /** Optional: the model produced spoken text in the current step. */
+  onText?(sessionId: string): void
 }
 
 export interface ProgressSink {
-  enqueue(sessionId: string, text: string): void
+  /** `isStale` lets the queue drop the line if it would be spoken after the tool already returned. */
+  enqueue(sessionId: string, text: string, isStale?: () => boolean): void
 }
 
 interface SessionState {
@@ -79,6 +82,10 @@ interface SessionState {
   count: number
   stepTools: Set<string>
   still: ReturnType<typeof setTimeout> | null
+  /** Incremented at every model step; a line queued in an older step is stale. */
+  stepGen: number
+  /** The model already said something in this step (it usually narrates the tool itself). */
+  stepSpoke: boolean
 }
 
 export class ProgressSpeaker implements ToolNarrator {
@@ -124,7 +131,7 @@ export class ProgressSpeaker implements ToolNarrator {
   private state(sessionId: string): SessionState {
     let s = this.sessions.get(sessionId)
     if (!s) {
-      s = { lastAt: Number.NEGATIVE_INFINITY, count: 0, stepTools: new Set(), still: null }
+      s = { lastAt: Number.NEGATIVE_INFINITY, count: 0, stepTools: new Set(), still: null, stepGen: 0, stepSpoke: false }
       this.sessions.set(sessionId, s)
     }
     return s
@@ -143,6 +150,21 @@ export class ProgressSpeaker implements ToolNarrator {
     if (!s) return
     this.clearStill(s)
     s.stepTools.clear()
+    s.stepGen += 1
+    s.stepSpoke = false
+  }
+
+  /** The model produced spoken text in the current step. */
+  onText(sessionId: string): void {
+    const s = this.sessions.get(sessionId)
+    if (s) s.stepSpoke = true
+    else this.state(sessionId).stepSpoke = true
+  }
+
+  /** A line queued now is stale once the next step starts (the tool returned) or the turn ended. */
+  private staleCheck(sessionId: string, s: SessionState): () => boolean {
+    const gen = s.stepGen
+    return () => this.sessions.get(sessionId) !== s || s.stepGen !== gen
   }
 
   /** The model emitted a tool call (may be called repeatedly for the same call's deltas). */
@@ -158,10 +180,11 @@ export class ProgressSpeaker implements ToolNarrator {
     const label = spokenToolLabel(toolName, c.labels)
     const tpl = this.templates(sessionId, c)
     const t = this.now()
-    if (s.count < c.maxPerTurn && t - s.lastAt >= c.minGapMs && canSpeak()) {
+    // Skip the start line when the model already narrated this step ("main bash chala raha hoon").
+    if (!s.stepSpoke && s.count < c.maxPerTurn && t - s.lastAt >= c.minGapMs && canSpeak()) {
       s.lastAt = t
       s.count += 1
-      this.sink.enqueue(sessionId, tpl.start.replaceAll('{tool}', label))
+      this.sink.enqueue(sessionId, tpl.start.replaceAll('{tool}', label), this.staleCheck(sessionId, s))
     }
     this.clearStill(s)
     if (c.stillAfterMs > 0) {
@@ -170,7 +193,7 @@ export class ProgressSpeaker implements ToolNarrator {
         if (s.count < c.maxPerTurn && canSpeak()) {
           s.lastAt = this.now()
           s.count += 1
-          this.sink.enqueue(sessionId, tpl.still.replaceAll('{tool}', label))
+          this.sink.enqueue(sessionId, tpl.still.replaceAll('{tool}', label), this.staleCheck(sessionId, s))
         }
       }, c.stillAfterMs)
       ;(s.still as { unref?: () => void }).unref?.()

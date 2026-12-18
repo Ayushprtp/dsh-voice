@@ -193,6 +193,8 @@ interface VoiceUiState {
   micMuted?: boolean
   /** Call controls: full-screen conversation view is open. */
   expanded?: boolean
+  /** Call controls: live captions hidden by the user (remembered in this browser). */
+  captionsHidden?: boolean
 }
 
 /**
@@ -318,6 +320,16 @@ const BUILD_TAG: string = (() => {
 })()
 
 const TELEMETRY_FLAG = 'dsh-voice-mode.telemetry'
+/** Call controls: localStorage key for the "hide captions" choice. */
+const CAPTIONS_HIDDEN_KEY = 'dshvm-captions-hidden'
+const readCaptionsHidden = (): boolean => {
+  try {
+    return localStorage.getItem(CAPTIONS_HIDDEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 const telemetryEnabled = (() => {
   try { return typeof localStorage !== 'undefined' && localStorage.getItem(TELEMETRY_FLAG) === '1' } catch { return false }
 })()
@@ -427,6 +439,8 @@ interface VoiceBus {
   setSpeakerMuted?(muted: boolean): void
   /** Call controls: mic mute; the mic owner applies it to its engine (bus only records the wish). */
   setMicMuted?(muted: boolean): void
+  /** Call controls: hide or show live captions (persisted in localStorage). */
+  setCaptionsHidden?(hidden: boolean): void
   /** Maya patch C1/E4: new / switch / tell session (on-screen picker when unsure). Resolves to a notice ('' = none). */
   sessionAction?(reply: VoiceRouteReply, currentId: string | undefined): Promise<string>
   /** Maya patch D1: carry /stream + /asr over the voice WebSocket (true) or HTTP+SSE (false, upstream). */
@@ -1341,6 +1355,7 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
     partial: '',
     levels: [],
     botLevels: [],
+    captionsHidden: readCaptionsHidden(),
     error: null,
     playingCaption: null,
     captionHistory: [],
@@ -2593,6 +2608,15 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
     setMicMuted(m) {
       setUi({ micMuted: m })
     },
+    setCaptionsHidden(h) {
+      try {
+        if (h) localStorage.setItem(CAPTIONS_HIDDEN_KEY, '1')
+        else localStorage.removeItem(CAPTIONS_HIDDEN_KEY)
+      } catch {
+        // localStorage unavailable (private mode): the choice lasts for this page only
+      }
+      setUi({ captionsHidden: h })
+    },
     sessionAction(reply, currentId) {
       return runSessionAction(ctx, reply, currentId, {
         pickTarget: t('routerPickTarget'),
@@ -2849,6 +2873,14 @@ html.dshvm-holding, html.dshvm-holding * {
 .dshvm-eq i { display: block; width: 3px; border-radius: 2px; background: currentColor; }
 .dshvm-eq-out { gap: 1.5px; }
 .dshvm-eq-out i { width: 2px; }
+/* Call UI: small live orb inside the composer voice button. */
+.dshvm-mini-orb { display: block; width: 18px; height: 18px; border-radius: 999px; pointer-events: none;
+  background: conic-gradient(from 0deg, #4f7cff, #8fb6ff, #b9a4ff, #5fe0d0, #4f7cff);
+  box-shadow: 0 0 8px rgba(79, 124, 255, 0.55); animation: dshvm-mini-orb 2.4s linear infinite; }
+.dshvm-mini-orb[data-speaking] { background: conic-gradient(from 0deg, #ff7a2f, #ffb36b, #ff5f8f, #ff7a2f);
+  box-shadow: 0 0 10px rgba(255, 122, 47, 0.6); animation-duration: 1.2s; }
+@keyframes dshvm-mini-orb { 0% { transform: rotate(0deg) scale(0.88) } 50% { transform: rotate(180deg) scale(1) } 100% { transform: rotate(360deg) scale(0.88) } }
+@media (prefers-reduced-motion: reduce) { .dshvm-mini-orb { animation: none } }
 .dshvm-mic-dot { position: absolute; top: 0; width: 7px; height: 7px; border-radius: 999px; pointer-events: none;
   box-shadow: 0 0 0 2px var(--dsw-specific-input-major, transparent); }
 .dshvm-mic-dot[data-kind="vad"] { right: 0; background: var(--dsw-alias-state-warn-primary, #d29922); }
@@ -5556,18 +5588,18 @@ export function MicButton({
               <path d="M5.5 12.5l4.2 4.2 8.8-8.8" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           ) : eqKind ? (
-            <span className={eqKind === 'out' ? 'dshvm-eq dshvm-eq-out' : 'dshvm-eq'} aria-hidden="true">
-              {(eqKind === 'out' ? [6, 10, 14, 10, 6] : [6, 12, 8]).map((h, i) => (
-                <i key={i} style={{ height: h }} />
-              ))}
-            </span>
+            // Call UI: a small live orb while the call is on (warm while the reply plays).
+            <span className="dshvm-mini-orb" data-speaking={eqKind === 'out' ? 'true' : undefined} aria-hidden="true" />
           ) : (
-            <svg viewBox="0 0 24 24" width={16} height={16} aria-hidden="true">
-              <path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" />
-              <path
-                fill="currentColor"
-                d="M17.3 11a.9.9 0 0 0-1.8 0 3.5 3.5 0 0 1-7 0 .9.9 0 0 0-1.8 0 5.3 5.3 0 0 0 4.4 5.2v1.9h-1.7a.9.9 0 0 0 0 1.8h5.2a.9.9 0 0 0 0-1.8h-1.7v-1.9A5.3 5.3 0 0 0 17.3 11Z"
-              />
+            // Call UI: voice icon (five bars, tallest in the middle).
+            <svg viewBox="0 0 24 24" width={17} height={17} aria-hidden="true">
+              <g fill="currentColor">
+                <rect x="2.5" y="9.5" width="2.2" height="5" rx="1.1" />
+                <rect x="7" y="6.5" width="2.2" height="11" rx="1.1" />
+                <rect x="11.4" y="3.5" width="2.2" height="17" rx="1.1" />
+                <rect x="15.8" y="6.5" width="2.2" height="11" rx="1.1" />
+                <rect x="20.3" y="9.5" width="2.2" height="5" rx="1.1" />
+              </g>
             </svg>
           )}
           {showTimer && (
@@ -5833,9 +5865,21 @@ export function VoiceStatusBar({ bus, sessionId }: StatusBarProps): React.ReactE
     onEnd: endCall,
     menu: [
       { label: t('callExpand'), onSelect: () => bus.setUi({ expanded: true }) },
+      ...(b.ui.playing ? [{ label: t('skipReading'), onSelect: () => bus.skipAudio() }] : []),
+      {
+        label: b.ui.captionsHidden === true ? t('callShowCaptions') : t('callHideCaptions'),
+        onSelect: () => bus.setCaptionsHidden?.(b.ui.captionsHidden !== true),
+      },
       { label: t('diagCopy'), onSelect: () => void copyDiagnostics() },
     ],
   }
+  // Call UI: the sentence being read, shown in the dock (the floating box is only used without the dock).
+  const liveCaption =
+    b.ui.captionsHidden === true || b.ui.boot?.showCaptions === false
+      ? ''
+      : b.ui.playing || b.ui.captionLinger === true
+        ? b.ui.playingCaption ?? ''
+        : ''
   const badgeStyle: React.CSSProperties = {
     maxWidth: '100%',
     padding: '0 6px',
@@ -5857,8 +5901,9 @@ export function VoiceStatusBar({ bus, sessionId }: StatusBarProps): React.ReactE
       style={{
         display: 'flex',
         flexDirection: 'column',
+        alignItems: 'center',
         gap: 6,
-        padding: '2px 2px',
+        padding: '2px 2px 4px',
         fontSize: 12,
         fontFamily: 'system-ui, sans-serif',
         color: 'var(--dsw-alias-label-primary, #1f2328)',
@@ -5866,12 +5911,61 @@ export function VoiceStatusBar({ bus, sessionId }: StatusBarProps): React.ReactE
         minWidth: 0,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flexWrap: 'nowrap' }}>
+      {liveCaption && (
+        <div
+          data-dshvm="dock-caption"
+          aria-hidden="true"
+          title={liveCaption}
+          style={{
+            position: 'relative',
+            maxWidth: 'min(680px, 100%)',
+            padding: '6px 32px 6px 14px',
+            borderRadius: 14,
+            background: 'color-mix(in srgb, var(--dsw-alias-bg-layer-2, #f6f8fa) 90%, transparent)',
+            border: '1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.22))',
+            fontSize: 13,
+            lineHeight: 1.45,
+            textAlign: 'center',
+            color: 'var(--dsw-alias-label-primary, #1f2328)',
+            animation: 'dshvm-fadein 0.2s ease',
+          }}
+        >
+          <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', wordBreak: 'break-word' }}>
+            {liveCaption}
+          </span>
+          <button
+            type="button"
+            className="dshvm-call-btn"
+            aria-label={t('callHideCaptions')}
+            title={t('callHideCaptions')}
+            onClick={() => bus.setCaptionsHidden?.(true)}
+            style={{ position: 'absolute', top: 3, right: 3, width: 24, height: 24, fontSize: 15, lineHeight: 1, color: 'var(--dsw-alias-label-tertiary, #57606a)' }}
+          >
+            ×
+          </button>
+        </div>
+      )}
+      <div
+        data-dshvm="dock"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '4px 4px 4px 6px',
+          borderRadius: 999,
+          maxWidth: '100%',
+          minWidth: 0,
+          background: 'color-mix(in srgb, var(--dsw-alias-bg-layer-2, #f6f8fa) 92%, transparent)',
+          border: '1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.22))',
+          boxShadow: '0 4px 14px rgba(0, 0, 0, 0.08)',
+          transition: 'box-shadow 0.2s ease',
+        }}
+      >
         <VoiceOrb
           state={orbState}
           mic={micLevel}
           bot={botLevel}
-          size={44}
+          size={36}
           onClick={() => bus.setUi({ expanded: true })}
           label={t('callExpand')}
         />
@@ -5895,12 +5989,14 @@ export function VoiceStatusBar({ bus, sessionId }: StatusBarProps): React.ReactE
           className="dshvm-statusbar-text"
           title={captionText || stateText}
           style={{
+            flex: '0 1 auto',
+            maxWidth: 360,
             color: b.ui.error ? 'var(--dsw-alias-state-error-primary, #cf222e)' : 'var(--dsw-alias-label-secondary, #424a53)',
             fontWeight: b.ui.error ? 500 : 400,
             fontSize: 12.5,
           }}
         >
-          {captionText}
+          {captionText || stateText}
         </span>
         {elapsedSec > 0 && (
           <span
@@ -5982,7 +6078,12 @@ export function VoiceOverlay({ bus }: OverlayProps): React.ReactElement {
     return bus.subscribe(setB)
   }, [bus])
 
-  const visible = (b.ui.playing || b.ui.captionLinger === true) && b.ui.boot?.showCaptions !== false
+  // Call UI: captions live in the voice dock; this floating box is only used when the dock is turned off.
+  const visible =
+    (b.ui.playing || b.ui.captionLinger === true) &&
+    b.ui.boot?.showCaptions !== false &&
+    b.ui.boot?.showStatusBar === false &&
+    b.ui.captionsHidden !== true
   useEffect(() => {
     if (!visible && expanded) {
       setExpanded(false)

@@ -3596,6 +3596,7 @@ async function* tapActiveStream(
       observer?.chunk(chunk) // Maya patch P2-9: turn state (tool calls) for status answers
       // 只朗读最终答复的 text-delta（Q7）；reasoning/tool-call 不读。
       if (chunk.type === 'text-delta' && chunk.text) {
+        progress?.onText?.(sessionId) // the model narrates itself → no duplicate progress line this step
         // P1-5：首条 text-delta = LLM 首 token 到达（客户端接收时刻计链）。
         if (!firstTokenBroadcast) {
           firstTokenBroadcast = true

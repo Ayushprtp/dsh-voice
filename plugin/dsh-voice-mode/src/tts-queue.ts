@@ -307,6 +307,8 @@ export async function listEdgeVoices(force = false): Promise<Array<{ ShortName: 
 interface QueuedSentence {
   text: string
   epoch: number
+  /** Optional: when true at dequeue time the sentence is skipped (e.g. a progress line whose tool already returned). */
+  isStale?: () => boolean
 }
 
 interface SessionQueue {
@@ -649,7 +651,7 @@ export class TtsQueue {
   private closed = false
 
   /** 为某会话入队一句；若泵空闲则启动。 */
-  enqueue(sessionId: string, text: string): void {
+  enqueue(sessionId: string, text: string, isStale?: () => boolean): void {
     if (this.closed) return // I-1：关闭后不入队、不起泵（否则会以 closed 状态再调 synthesize）
     // R15：有文本到达 = 本轮仍在产出，旧的「回合已结束」标记作废。此后到 host 的
     // noteTurnEnd 之间，队列排空只是句间/轮次间的空档，不得据此判定朗读结束。
@@ -666,7 +668,7 @@ export class TtsQueue {
       console.warn('[dsh-voice-mode] TTS queue overflow, dropping oldest sentence')
       q.pending.shift()
     }
-    q.pending.push({ text, epoch: q.epoch })
+    q.pending.push(isStale ? { text, epoch: q.epoch, isStale } : { text, epoch: q.epoch })
     void this.pump(sessionId, q)
   }
 
@@ -720,6 +722,7 @@ export class TtsQueue {
       while (q.pending.length > 0) {
         if (this.closed) break // I-1：关闭后不再取新句（防 close 后继续 synthesize）
         const item = q.pending.shift()!
+        if (item.isStale?.()) continue // out-of-date progress line: never speak it late
         const synthText = this.toSpeech(sessionId, item.text) // Maya patch D4 (identity when off)
         // 单句合成有界重试：Edge 云端 WebSocket 偶发 ETIMEDOUT（实测日志），
         // 失败即静默丢句会表现为「长话没规律跳过几句」——重试 3 次、退避后仍失败才跳过。

@@ -1153,6 +1153,11 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
 
   const handleAudio = (raw: Float32Array): void => {
     if (!active || inFlush) return
+    // Mic mute: drop frames immediately (frames already buffered by the browser never reach VAD/ASR).
+    if (micMuted) {
+      for (const fn of levelListeners) fn(0)
+      return
+    }
     // Loop3 #5（ADR-0006 收窄）：manual（含 detect 回落）仅在朗读播放期丢弃非按压帧（空闲可直接说话/唤醒）。
     const playingNow = config.isPlaying?.() ?? false
     if (runtimeBargeInMode === 'manual' && !holdActive && playingNow) {
