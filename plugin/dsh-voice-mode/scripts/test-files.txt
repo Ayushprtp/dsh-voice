@@ -137,3 +137,4 @@ test/make-local-cert.test.mjs
 test/maya-https.test.mjs
 test/maya-mobile.test.mjs
 test/maya-presets.test.mjs
+test/maya-wake.test.mjs

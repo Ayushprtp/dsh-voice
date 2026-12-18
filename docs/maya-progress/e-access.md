@@ -52,3 +52,34 @@
   turn Maya on); it writes nothing until the user applies.
 - **Needs a human:** approve the preset contents (voice Nivedita, SenseVoice off for Maya presets), try each preset
   on the host once.
+
+## E3 — Wake phrase "Hey Maya" / "Maya suno"
+
+- **Evaluated:** sherpa-onnx KWS (native addon in the installed sherpa-onnx-node 2.0.4, English gigaspeech model):
+  "Hey Maya" 16/18, "Maya suno" 5/18, 0 false wakes in 193 s. No Hindi KWS model exists, so the fallback was built.
+- **Changed:**
+  - `src/wake-asr.ts` (new): config, any-script phrase matching (Devanagari transliteration), phrase stripping,
+    per-session gate, browser client
+  - `src/wake-asr-route.ts` (new): the wake-check route
+  - small hooks: the ASR engine (one window per standby utterance; a match wakes like a local wake-word hit), the
+    client (wake check only when `/config` carries `mayaWake`), the host (schema, payload, route), d.ts
+  - `scripts/eval-wake.mjs` (new): sample generation through Maya TTS and both evaluations
+- **Config:** `mayaWake` (enabled false, engine asr-prefix, phrases, windowMs 2000, maxPerMinute 12). Named
+  `mayaWake` because `wakeWord` is already an upstream string setting.
+- **Tests:** `test/maya-wake.test.mjs`, 13 cases, including the real ASR engine with fake audio.
+- **Results:** asr-prefix 36/36 on the (tuning) synthetic set, 0 false wakes in 193 s; see integration doc §8.4.
+  The < 1 per hour target is **not** shown.
+- **Real-service use:** 108 sequential Maya TTS requests (samples), 2 × 108 sequential Maya STT requests of at most
+  2 s. No load test.
+- **Needs a human:** the 1-hour office test and 20 intended wakes per speaker (procedure in §8.4).
+
+## Checks at the end of the branch
+
+| Check | Result |
+|---|---|
+| Host typecheck, client typecheck | pass |
+| Full suite, Node 22.23.2 | 140/140 files pass |
+| Full suite, Node 24.24.0 | 140/140 files pass |
+| `check-lib-drift` | pass |
+| `check-doc-anchors` | exactly at baseline (drift 0/0, undecidable 110/110) |
+| `typecheck-dual.sh` (12 dsh versions) | pass; no package.json / lockfile change |

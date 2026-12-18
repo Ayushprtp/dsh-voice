@@ -496,6 +496,21 @@ export declare const MobileSchema: z<MobileConfig>
 export interface Config {
   mobile: MobileConfig
 }
+
+/** Maya patch E3: wake phrases through remote ASR windows (opt-in). */
+export interface MayaWakeConfig {
+  enabled: boolean
+  engine: 'asr-prefix' | 'kws'
+  phrases: string[]
+  windowMs: number
+  maxPerMinute: number
+}
+
+export declare const MayaWakeSchema: z<MayaWakeConfig>
+
+export interface Config {
+  mayaWake: MayaWakeConfig
+}
 `
 {
   const dtsOut = join(outdir, 'index.d.ts')

@@ -355,6 +355,8 @@ Behaviour: one socket is opened when the engine starts and reused by all session
 | Offline | Office + LLM correction off | local TTS fallback; point the agent model at Qwen; warns when `session-log-deepseek` is loaded (its upload switch is not visible to plugins) or unknown, and about Hugging Face model downloads |
 | Remote phone | same as Office | HTTPS (`make-local-cert.sh`), `allowLan: true`, `mobile.pushToTalk/wakeLock: true`, speaker verification; warns when dsh is on HTTP or `allowLan` is off |
 
+**Wake phrase "Hey Maya" / "Maya suno" (E3, opt-in).** The built-in `wakeWord` matches the local recogniser, which knows only Chinese and English. With `mayaWake: { enabled: true }` (default `false`) and remote ASR configured, voice mode starts in wake standby and sends the first ≤ `windowMs` (default 2000) of each standby utterance to the remote ASR; if the text starts with one of `phrases` (default `hey maya`, `hi maya`, `hello maya`, `ok maya`, `maya suno`, `हे माया`, `माया सुनो`; any script, small spelling slips allowed, at least 6 letters each) voice mode wakes, and the phrase is removed from the message. Limits: one request in flight and at most `maxPerMinute` (default 12) per session, nothing while a reply is read out, no audio stored, the route returns only the matched phrase. `engine: 'kws'` is accepted but uses the same path: no sherpa-onnx keyword model understands Hindi (evaluation in `docs/maya-integration.md` §8.4). Every standby utterance costs one short Maya STT request.
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:

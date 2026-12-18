@@ -20,6 +20,7 @@
 import { resampleLinear } from './resample.ts'
 import { redactSecrets } from './redact.ts'
 import { matchWakeWord, stripWakePrefix } from './wakeword.ts'
+import { stripWakePhrase } from './wake-asr.ts'
 import { fixtureRecorder } from './fixture-recorder.ts'
 
 // AudioWorklet 源码字符串（build.mjs 经 esbuild define 注入）：运行时转 Blob URL 供 addModule。
@@ -113,6 +114,10 @@ export interface AsrConfig {
   backchannelYield?: boolean
   /** 唤醒词（空 = 关）：进入后先在 wake 待机态，说出唤醒词才正式开口。 */
   wakeWord?: string
+  /** Maya patch E3: remote wake check (Hindi/English phrases). Given → wake standby also sends one window of at most
+   *  `wakeWindowMs` per standby utterance; a non-null phrase wakes exactly like a local wake-word hit. */
+  wakeCheck?: (pcm: Float32Array) => Promise<string | null>
+  wakeWindowMs?: number
   /** 批 7N（ADR-0006）：打断方式。manual = 仅在 holdActive 期间才处理音频（外放不自打断）。
    *  缺省视为 'auto'——保持原行为不变（向后兼容，未传此字段的旧调用方不被影响）。
    *  批 7O（ADR-0006）：detect = 第一级自动探测（getUserMedia 后读 echoCancellation），
@@ -199,12 +204,15 @@ const PARTIAL_MAX_S = 30
 const HOLD_SECOND_MAX_BYTES = 3 * 1024 * 1024
 /** ScriptProcessor 缓冲必须为 2 的幂（已知坑）。 */
 const BUFFER_SIZE = 1024
+/** Maya patch E3: pause after a standby utterance before the remote wake check, and the shortest utterance checked. */
+const WAKE_CHECK_PAUSE_MS = 300
+const WAKE_CHECK_MIN_SPEECH_MS = 300
 
 export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine {
   /** 归一化后的唤醒词（空 = 关）。 */
   const wakeWord = (config.wakeWord ?? '').trim().toLowerCase().replace(/[\s\u3000]+/g, '')
   /** 唤醒词门仅在 toggle 模式生效（hold 模式按住即说，无需唤醒词门，避免状态条误显「说唤醒词」）。 */
-  const wakeEnabled = wakeWord !== '' && config.mode !== 'hold'
+  const wakeEnabled = (wakeWord !== '' || !!config.wakeCheck) && config.mode !== 'hold'
   /** 批 7O（ADR-0006）：运行时打断方式。detect 模式下经第一级探测（echoCancellation）在
    *  startRecorder 内落为 'auto'/'manual'；auto/manual 显式取值保持原样。 */
   let runtimeBargeInMode: 'auto' | 'manual' | 'detect' = config.bargeInMode ?? 'auto'
@@ -307,6 +315,11 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
   let wakeSilenceMs = 0
   /** 本段已消费唤醒词（命中后置位；定稿时从文本头部剥掉词头，防唤醒词进消息）。 */
   let wakeConsumed = false
+  /** Maya patch E3: this standby utterance was already sent to the remote wake check / the phrase it matched. */
+  let wakeChecked = false
+  let wakeMatched = ''
+  /** Phrase to strip from the final text: the remote match, else the local wake word. */
+  const wakeStripWord = (): string => wakeMatched || wakeWord
   /** Ctrl 强制发送标记（随本段定稿的 meta 传递）。 */
   let forcePending = false
   /** P1-4：本段已上传的样本数（增量水位；partial/定稿只传新增部分）。 */
@@ -576,6 +589,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
         // 成败可自查；命中瞬间本条 partial 同时充当「已听到唤醒词」的确认反馈。
         emit(partialListeners, out.text ?? '')
         if (matchWakeWord(out.text ?? '', wakeWord)) {
+          wakeMatched = '' // Maya patch E3: local hit → strip the local wake word
           // 真机实证（2026-09-18）：**不得清段/清 host 流**。用户常把命令与唤醒词连说
           // （「你好小李你给我说100个字的中文」），命中时命令前半句已在同一段里；
           // 整段丢弃会把它一起吃掉、只剩尾部几个字（「完全无法使用」根因）。
@@ -605,7 +619,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
       if (state === 'loading-model') setState('speech')
       // 唤醒后（wakeConsumed）实时字幕同样剥掉词头：字幕与「实际会发出的内容」保持一致
       // （待机期的字幕不剥——那正是「它听到了什么」的诊断反馈）。
-      emit(partialListeners, wakeConsumed ? stripWakePrefix(out.text ?? '', wakeWord) : (out.text ?? ''))
+      emit(partialListeners, wakeConsumed ? (wakeMatched ? stripWakePhrase(out.text ?? '', wakeMatched) : stripWakePrefix(out.text ?? '', wakeWord)) : (out.text ?? ''))
       // Maya patch P1-7: preview caption has its own channel (never partialListeners / transcriptListeners).
       if (typeof out.preview === 'string' && out.preview) emit(previewListeners, out.preview)
       // 批 5 / ADR-0008 Phase 1：backchannel 软让位。I2 保护：仅在「朗读期 + 已开口」下才判——
@@ -762,6 +776,38 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
    *  朗读开始（自聊防护）/ 静音到点（停口重开）/ 30s 滚窗（上限兜底）。
    *  `segmentEpoch++` 作废在途 partial 响应——否则其会把已归零的 uploadedSamples
    *  水位写回旧值，后续增量对重置后的空 host 流只发尾部（段丢头）。 */
+  /** Maya patch E3: send the first ≤ wakeWindowMs of this standby utterance to the remote wake check (once). */
+  const runWakeCheck = (): void => {
+    if (!config.wakeCheck || wakeChecked || state !== 'wake') return
+    wakeChecked = true
+    const max = Math.round(((config.wakeWindowMs ?? 2000) / 1000) * SAMPLE_RATE)
+    const total = Math.min(max, segment.reduce((n, c) => n + c.length, 0))
+    const pcm = new Float32Array(total)
+    let off = 0
+    for (const c of segment) {
+      if (off >= total) break
+      const part = c.subarray(0, Math.min(c.length, total - off))
+      pcm.set(part, off)
+      off += part.length
+    }
+    const epoch = segmentEpoch
+    void config.wakeCheck(pcm).then(
+      (phrase) => {
+        if (!phrase || !active || state !== 'wake') return
+        if (epoch === segmentEpoch) {
+          // same as a local wake-word hit: keep the audio (the command may follow in the same breath)
+          wakeMatched = phrase
+          wakeConsumed = true
+          speechActive = true
+          silenceMs = wakeSilenceMs
+        }
+        setState('listening')
+      },
+      () => {
+        // check failed: stay in standby (nothing is sent anywhere)
+      },
+    )
+  }
   const clearWakeSegment = (): void => {
     // Issue #15 批 7（审查 M3）：段边界重置连败计数——防跨段累积把下一段首次失败凑成 3 次误提示。
     partialFailStreak = 0
@@ -775,6 +821,8 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
     silenceMs = 0
     wakeSilenceMs = 0
     wakeConsumed = false
+    wakeChecked = false // Maya patch E3
+    wakeMatched = ''
     salvagedSegment = false // Issue #15 批 1：新段不继承抢救标记（防 backchannel 误抑制）
     yieldedSegment = false // I4：新段不继承让位标记（同防误抑制）
     holdTrimmed = false
@@ -826,7 +874,9 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
     const meta: SegmentMeta = flushed ? { force: forcePending, flushed: true } : { force: forcePending }
     // 本段若消费过唤醒词（连说「你好小李+命令」），定稿时剥掉文本头部唤醒词再进草稿。
     const consumedWake = wakeConsumed
+    const consumedWord = wakeStripWord() // Maya patch E3: the phrase that woke this segment
     wakeConsumed = false
+    wakeMatched = ''
     // Issue #15 批 1（ADR-0012）：抢救段标记快照（弃段守卫用；随本段消费）。
     const wasSalvaged = salvagedSegment
     salvagedSegment = false
@@ -1027,7 +1077,8 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
         // 唤醒词头剥离（content-preserving）：连说场景下词头仍在段首，剥掉后再进草稿；
         // 找不到唤醒词时 stripWakePrefix 原样返回——宁可不剥也不丢命令内容。
         const rawText = out.text ?? ''
-        const finalText = consumedWake ? stripWakePrefix(rawText, wakeWord) : rawText
+        // Maya patch E3: a remote match is stripped in any script (Devanagari final, Latin phrase).
+        const finalText = consumedWake ? (consumedWord !== wakeWord ? stripWakePhrase(rawText, consumedWord) : stripWakePrefix(rawText, wakeWord)) : rawText
         if (finalText) {
           // Issue #15 批 1（ADR-0012）回归守卫：抢救段整段命中 backchannel 词表 → 弃段。
           // 播放期说「嗯/对」打断后，若不拦会经 salvage→定稿→autoSend 作为消息发出
@@ -1289,6 +1340,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
         speechMs += durationMs // 待机段同样是纯语音：计入时长，命中定稿时过 MIN_SPEECH_MS
         segment.push(data)
         wakeSilenceMs = 0
+        if (segmentMs >= (config.wakeWindowMs ?? 2000)) runWakeCheck() // Maya patch E3: long utterance → first window
         // 上限兜底：滚窗重置（防无唤醒词时无界累积）。
         if (segmentMs > MAX_SEGMENT_MS) clearWakeSegment()
       } else if (segment.length > 0) {
@@ -1297,6 +1349,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
         segmentMs += durationMs
         segment.push(data)
         wakeSilenceMs += durationMs
+        if (wakeSilenceMs >= WAKE_CHECK_PAUSE_MS && speechMs >= WAKE_CHECK_MIN_SPEECH_MS) runWakeCheck() // Maya patch E3: short utterance ended
         if (wakeSilenceMs >= config.silenceMs) clearWakeSegment()
       } else {
         // 尚未开口：维护 prePad 环（只留最近 PRE_PAD_MS）。

@@ -165,3 +165,45 @@ of panel settings, host checklist with YAML, warnings) → Apply → optional si
 | Writes from phones | refused by the host (settings writes are loopback-only); apply presets on the host |
 | Session-log check (`offline`) | `ctx.get('sessionLogDeepSeek')`: loaded → warning (its `enabled` switch is private to that plugin); not available → "unknown" warning |
 | Network | `GET /voice-mode/presets/env` on the own host only; no outbound call |
+
+### 8.4 Wake phrase "Hey Maya" / "Maya suno" (E3)
+
+```yaml
+    mayaWake:
+      enabled: false        # opt-in; needs remoteAsr
+      engine: asr-prefix    # 'kws' is accepted and uses asr-prefix (no Hindi KWS model)
+      phrases: [hey maya, hi maya, hello maya, ok maya, maya suno, हे माया, माया सुनो]
+      windowMs: 2000        # 500..2000
+      maxPerMinute: 12
+```
+
+**Evaluation (2026-12-19, synthetic).** Samples: Maya TTS, 6 voices (Nivedita, Ahana, Malini, Nakul, Vasant, Siddhant),
+36 positives (Hey Maya / Maya suno, alone and with a command, Latin and Devanagari) and 72 office-like negatives
+(193 s: Hinglish and Hindi sentences, near misses "Mayank", "Maaya ji", "Hey man", "Suno …"). Script:
+`node scripts/eval-wake.mjs --gen <dir>` then `--dir <dir> --kws <model-dir>` or `--asr`.
+
+| Engine | Hit rate (all) | "Hey Maya" | "Maya suno" | False wakes in 193 s |
+|---|---|---|---|---|
+| sherpa-onnx KWS `kws-zipformer-gigaspeech-3.3M-2024-01-01` (English BPE), boost 2, threshold 0.10 | 21/36 (58%) | 16/18 (89%) | 5/18 (28%) | 0 |
+| asr-prefix (Maya STT, first ≤ 2 s, any-script prefix match) | 36/36 (100%) | 18/18 | 18/18 | 0 |
+
+Honest reading:
+
+- No sherpa-onnx KWS model covers Hindi (the published ones are English gigaspeech, Chinese wenetspeech and
+  zh-en); "Maya suno" fails with the English model, so `asr-prefix` is the implemented engine.
+- The asr-prefix phrase list and the any-script matching were adjusted after looking at the first run's
+  transcripts (the first run scored 19/36: Maya STT writes "maaya सुनो", "hey माया", "hello maya"). The 36/36 is
+  therefore measured on the tuning set, not on unseen data.
+- 0 false wakes in 193 s of synthetic negatives does **not** show the target (< 1 false wake per hour): with
+  0 events in 0.054 h the 95 % upper bound is about 56 per hour. Only the real office test can show it.
+- Cost: one Maya STT request (≤ 2 s audio) per standby utterance, capped at 12 per minute per session.
+
+**1-hour office test (human).**
+
+1. Host: `mayaWake.enabled: true`, remote ASR on, telemetry flag on; a laptop with dsh Web in an open office,
+   normal work noise, voice mode on and left in wake standby. Nobody says the phrases for 60 minutes.
+2. Count every unwanted wake: the status bar leaves "say hey maya" and the mic button turns to listening (the
+   plugin does not log wake results or text). Target: < 1 per hour.
+3. Then 20 intended wakes per person (Hindi, Hinglish, English speakers, normal distance): target ≥ 18/20.
+4. Record results in the progress log. If false wakes ≥ 1/hour: remove the short phrases (`hi maya`, `ok maya`),
+   keep `maya suno` / `hey maya`, and repeat.

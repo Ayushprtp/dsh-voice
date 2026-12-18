@@ -94,6 +94,7 @@ import { LatencyWindow, detectLatencyLang, formatLatencyLine, turnFromMarks, typ
 import { concatPcm16Wavs, pcm16ToWav, rawPcmRate } from './pcm-wav.ts'
 import { createWakeLockKeeper, micContextProblem, parseMobileBoot, readPageEnv, readWakeLockEnv, resolveMobile, touchDeviceOnce, type MobileBoot } from './mobile.ts'
 import { PushToTalkPad } from './mobile-ptt.tsx'
+import { parseMayaWakeBoot, wakeCheckClient, type MayaWakeBoot } from './wake-asr.ts'
 
 /** /presets 缓存（模块级，一次拉取；失败返回 null 且不缓存，下次重试）。 */
 let presetVoiceCache: Record<string, string> | null = null
@@ -2565,6 +2566,8 @@ interface VoiceBootConfig {
   statusSpeech?: boolean
   /** Maya patch E2: phone push-to-talk / wake lock (present only when a flag can be on). */
   mobile?: MobileBoot
+  /** Maya patch E3: remote wake phrases (present only when opted in and remote ASR is on). */
+  mayaWake?: MayaWakeBoot
   /** 批 G 任务 3：让位窗口时长（ms，500-3000，默认 1500）。onBackchannel 命中后 TTS 丢帧持续时间。 */
   yieldMs: number
   /** 批 B：ITN（逆文本规范化：口语数字 → 书面数字；默认 true）。 */
@@ -3046,6 +3049,7 @@ export function MicButton({
         llmCorrect: c.llmCorrect === true,
         ...(c.statusSpeech === true ? { statusSpeech: true } : {}),
         ...((m) => (m ? { mobile: m } : {}))(parseMobileBoot(c.mobile)),
+        ...((w) => (w ? { mayaWake: w } : {}))(parseMayaWakeBoot(c.mayaWake)),
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
         yieldMs: typeof c.yieldMs === 'number' && c.yieldMs >= 500 && c.yieldMs <= 3000 ? c.yieldMs : 1500,
         // 批 B：5 ASR 字段透传（host /config handler 在 c2120d9 已透传 4 字段，本批补 senseVoice + 客户端白名单对齐）。
@@ -3065,7 +3069,7 @@ export function MicButton({
       // 运行态兜底）——parseShortcut 对非法值返回 null（快捷键静默禁用），用户以为
       // 生效却无反应；空串 = 主动关闭不提示。设置修正后下次进入即恢复。
       if (next.shortcut && !parseShortcut(next.shortcut)) bus.setNotice(tk('shortcutInvalid'))
-      bus.setUi({ boot: next, mode: next.mode, wakeWord: next.wakeWord })
+      bus.setUi({ boot: next, mode: next.mode, wakeWord: next.wakeWord || next.mayaWake?.label || '' })
       // Issue #15 批 6：刷新运行态 boot 镜像（设置卡片「当前生效值」的数据源——真语义是
       // 运行中会话在用的配置，不是 host vset 自比）。
       setRuntimeBoot(next as unknown as Record<string, unknown>)
@@ -3900,6 +3904,8 @@ export function MicButton({
           backchannelYield: cfg.backchannelYield,
           // Issue #15 批 1 / ADR-0012：打断语音抢救透传给 ASR 引擎（预录环+hardBreak 并入）。
           bargeInSalvage: cfg.bargeInSalvage,
+          // Maya patch E3: Hindi/English wake phrases through remote ASR (only when /config carries mayaWake).
+          ...(cfg.mayaWake ? { wakeCheck: wakeCheckClient(basePath, sid), wakeWindowMs: cfg.mayaWake.windowMs } : {}),
         },
         sid,
       )

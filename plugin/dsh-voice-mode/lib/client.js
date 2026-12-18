@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "4fa197d";
+globalThis.__DSHVM_BUILD_TAG__ = "024f058";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -560,6 +560,132 @@ function matchWakeWord(partial, wakeWord) {
   return false;
 }
 
+// src/wake-asr.ts
+var WAKE_WINDOW_MAX_MS = 2e3;
+var MIN_PHRASE_LETTERS = 6;
+var DEV_VOWELS = { \u0905: "a", \u0906: "a", \u0907: "i", \u0908: "i", \u0909: "u", \u090A: "u", \u090F: "e", \u0910: "ai", \u0913: "o", \u0914: "au", \u090B: "ri" };
+var DEV_MATRAS = { "\u093E": "a", "\u093F": "i", "\u0940": "i", "\u0941": "u", "\u0942": "u", "\u0947": "e", "\u0948": "ai", "\u094B": "o", "\u094C": "au", "\u0943": "ri", "\u0902": "n", "\u0901": "n", "\u0903": "h" };
+var DEV_CONSONANTS = {
+  \u0915: "k",
+  \u0916: "kh",
+  \u0917: "g",
+  \u0918: "gh",
+  \u0919: "n",
+  \u091A: "ch",
+  \u091B: "chh",
+  \u091C: "j",
+  \u091D: "jh",
+  \u091E: "n",
+  \u091F: "t",
+  \u0920: "th",
+  \u0921: "d",
+  \u0922: "dh",
+  \u0923: "n",
+  \u0924: "t",
+  \u0925: "th",
+  \u0926: "d",
+  \u0927: "dh",
+  \u0928: "n",
+  \u092A: "p",
+  \u092B: "ph",
+  \u092C: "b",
+  \u092D: "bh",
+  \u092E: "m",
+  \u092F: "y",
+  \u0930: "r",
+  \u0932: "l",
+  \u0935: "v",
+  \u0936: "sh",
+  \u0937: "sh",
+  \u0938: "s",
+  \u0939: "h"
+};
+var VIRAMA = "\u094D";
+var NUKTA = "\u093C";
+function devanagariToLatin(text) {
+  const chars = [...String(text ?? "").normalize("NFC")];
+  let out = "";
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i];
+    if (c === NUKTA) continue;
+    if (DEV_VOWELS[c] !== void 0) out += DEV_VOWELS[c];
+    else if (DEV_MATRAS[c] !== void 0) out += DEV_MATRAS[c];
+    else if (DEV_CONSONANTS[c] !== void 0) {
+      out += DEV_CONSONANTS[c];
+      let j = i + 1;
+      while (chars[j] === NUKTA) j++;
+      const next = chars[j];
+      const wordEnd = next === void 0 || !(DEV_CONSONANTS[next] !== void 0 || DEV_MATRAS[next] !== void 0 || next === VIRAMA);
+      if (next !== VIRAMA && DEV_MATRAS[next ?? ""] === void 0 && !wordEnd) out += "a";
+    } else if (c === VIRAMA) continue;
+    else out += c;
+  }
+  return out;
+}
+function wakeKey(text) {
+  return devanagariToLatin(text).toLowerCase().replace(/[^a-z\s]/g, " ").replace(/([a-z])\1+/g, "$1").replace(/\s+/g, " ").trim();
+}
+function levenshtein(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function stripWakePhrase(text, phrase) {
+  const raw = String(text ?? "");
+  const w = normalizeWake(wakeKey(phrase));
+  if (w.length < MIN_PHRASE_LETTERS) return raw;
+  const chars = [...raw];
+  for (let i = 1; i <= Math.min(chars.length, 60); i++) {
+    const head = chars.slice(0, i).join("");
+    const k = normalizeWake(wakeKey(head));
+    if (k.length < w.length - 1) continue;
+    if (k.length > w.length + 4) break;
+    const next = chars[i];
+    if (next !== void 0 && !/[\s,.!?।;:\-]/.test(next)) continue;
+    if (levenshtein(k, w) <= 1) {
+      return chars.slice(i).join("").replace(/^[\s,.!?।;:\-]+/, "");
+    }
+  }
+  return raw;
+}
+function parseMayaWakeBoot(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const r = raw;
+  const ms = Number(r.windowMs);
+  if (!Number.isFinite(ms) || ms < 500 || ms > WAKE_WINDOW_MAX_MS) return void 0;
+  return { windowMs: ms, label: typeof r.label === "string" ? r.label.slice(0, 40) : "" };
+}
+function floatToPcm16(pcm) {
+  const out = new Uint8Array(pcm.length * 2);
+  const view = new DataView(out.buffer);
+  for (let i = 0; i < pcm.length; i++) {
+    const v = Math.max(-1, Math.min(1, pcm[i]));
+    view.setInt16(i * 2, v < 0 ? v * 32768 : v * 32767, true);
+  }
+  return out;
+}
+function wakeCheckClient(basePath, sessionId, fetchFn = (...a) => fetch(...a)) {
+  return async (pcm) => {
+    try {
+      const res = await fetchFn(`${globalThis.location?.origin ?? ""}${basePath}/wake-check?sessionId=${encodeURIComponent(sessionId)}`, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: floatToPcm16(pcm),
+        signal: AbortSignal.timeout(6e3)
+      });
+      if (!res.ok) return null;
+      const j = await res.json();
+      return typeof j.match === "string" && j.match ? j.match : null;
+    } catch {
+      return null;
+    }
+  };
+}
+
 // src/fixture-recorder.ts
 var FLAG = "dsh-voice-mode.record";
 var MAX_SECONDS = 180;
@@ -891,9 +1017,11 @@ var PARTIAL_MIN_S = 0.4;
 var PARTIAL_MAX_S = 30;
 var HOLD_SECOND_MAX_BYTES = 3 * 1024 * 1024;
 var BUFFER_SIZE = 1024;
+var WAKE_CHECK_PAUSE_MS = 300;
+var WAKE_CHECK_MIN_SPEECH_MS = 300;
 function createAsrEngine(config, sessionId) {
   const wakeWord = (config.wakeWord ?? "").trim().toLowerCase().replace(/[\s\u3000]+/g, "");
-  const wakeEnabled = wakeWord !== "" && config.mode !== "hold";
+  const wakeEnabled = (wakeWord !== "" || !!config.wakeCheck) && config.mode !== "hold";
   let runtimeBargeInMode = config.bargeInMode ?? "auto";
   let state = "idle";
   const stateListeners = /* @__PURE__ */ new Set();
@@ -953,6 +1081,9 @@ function createAsrEngine(config, sessionId) {
   const pendingFinals = /* @__PURE__ */ new Map();
   let wakeSilenceMs = 0;
   let wakeConsumed = false;
+  let wakeChecked = false;
+  let wakeMatched = "";
+  const wakeStripWord = () => wakeMatched || wakeWord;
   let forcePending = false;
   let uploadedSamples = 0;
   let detectChunks = [];
@@ -1126,6 +1257,7 @@ function createAsrEngine(config, sessionId) {
         partialFailStreak = 0;
         emit(partialListeners, out.text ?? "");
         if (matchWakeWord(out.text ?? "", wakeWord)) {
+          wakeMatched = "";
           wakeConsumed = true;
           speechActive = true;
           silenceMs = wakeSilenceMs;
@@ -1138,7 +1270,7 @@ function createAsrEngine(config, sessionId) {
       if (out.isSpeech !== void 0) deliverIsSpeech(out.isSpeech);
       if (epoch !== segmentEpoch || !active) return;
       if (state === "loading-model") setState("speech");
-      emit(partialListeners, wakeConsumed ? stripWakePrefix(out.text ?? "", wakeWord) : out.text ?? "");
+      emit(partialListeners, wakeConsumed ? wakeMatched ? stripWakePhrase(out.text ?? "", wakeMatched) : stripWakePrefix(out.text ?? "", wakeWord) : out.text ?? "");
       if (typeof out.preview === "string" && out.preview) emit(previewListeners, out.preview);
       if (config.backchannelYield !== false && // 默认 true（I10 豁免）；显式 false 时跳过
       speechActive && (config.isPlaying?.() ?? false) && matchBackchannel(out.text ?? "")) {
@@ -1236,6 +1368,35 @@ function createAsrEngine(config, sessionId) {
     }
     if (cut > 0) prePad = prePad.slice(cut);
   };
+  const runWakeCheck = () => {
+    if (!config.wakeCheck || wakeChecked || state !== "wake") return;
+    wakeChecked = true;
+    const max = Math.round((config.wakeWindowMs ?? 2e3) / 1e3 * SAMPLE_RATE2);
+    const total = Math.min(max, segment.reduce((n, c) => n + c.length, 0));
+    const pcm = new Float32Array(total);
+    let off = 0;
+    for (const c of segment) {
+      if (off >= total) break;
+      const part = c.subarray(0, Math.min(c.length, total - off));
+      pcm.set(part, off);
+      off += part.length;
+    }
+    const epoch = segmentEpoch;
+    void config.wakeCheck(pcm).then(
+      (phrase) => {
+        if (!phrase || !active || state !== "wake") return;
+        if (epoch === segmentEpoch) {
+          wakeMatched = phrase;
+          wakeConsumed = true;
+          speechActive = true;
+          silenceMs = wakeSilenceMs;
+        }
+        setState("listening");
+      },
+      () => {
+      }
+    );
+  };
   const clearWakeSegment = () => {
     partialFailStreak = 0;
     detectFailStreak = 0;
@@ -1248,6 +1409,8 @@ function createAsrEngine(config, sessionId) {
     silenceMs = 0;
     wakeSilenceMs = 0;
     wakeConsumed = false;
+    wakeChecked = false;
+    wakeMatched = "";
     salvagedSegment = false;
     yieldedSegment = false;
     holdTrimmed = false;
@@ -1280,7 +1443,9 @@ function createAsrEngine(config, sessionId) {
     const canSettle = () => (active || draining) && discardGen === discardSnapshot;
     const meta = flushed ? { force: forcePending, flushed: true } : { force: forcePending };
     const consumedWake = wakeConsumed;
+    const consumedWord = wakeStripWord();
     wakeConsumed = false;
+    wakeMatched = "";
     const wasSalvaged = salvagedSegment;
     salvagedSegment = false;
     const wasYielded = yieldedSegment;
@@ -1436,7 +1601,7 @@ function createAsrEngine(config, sessionId) {
         resetFailStreaks();
         restoreState();
         const rawText = out.text ?? "";
-        const finalText = consumedWake ? stripWakePrefix(rawText, wakeWord) : rawText;
+        const finalText = consumedWake ? consumedWord !== wakeWord ? stripWakePhrase(rawText, consumedWord) : stripWakePrefix(rawText, wakeWord) : rawText;
         if (finalText) {
           if ((wasSalvaged || wasYielded) && matchBackchannel(finalText)) {
             emit(noticeListeners, "backchannelDropped");
@@ -1600,11 +1765,13 @@ function createAsrEngine(config, sessionId) {
         speechMs += durationMs;
         segment.push(data);
         wakeSilenceMs = 0;
+        if (segmentMs >= (config.wakeWindowMs ?? 2e3)) runWakeCheck();
         if (segmentMs > MAX_SEGMENT_MS) clearWakeSegment();
       } else if (segment.length > 0) {
         segmentMs += durationMs;
         segment.push(data);
         wakeSilenceMs += durationMs;
+        if (wakeSilenceMs >= WAKE_CHECK_PAUSE_MS && speechMs >= WAKE_CHECK_MIN_SPEECH_MS) runWakeCheck();
         if (wakeSilenceMs >= config.silenceMs) clearWakeSegment();
       } else {
         prePad.push(data);
@@ -10878,6 +11045,7 @@ function MicButton({
         llmCorrect: c.llmCorrect === true,
         ...c.statusSpeech === true ? { statusSpeech: true } : {},
         .../* @__PURE__ */ ((m) => m ? { mobile: m } : {})(parseMobileBoot(c.mobile)),
+        .../* @__PURE__ */ ((w) => w ? { mayaWake: w } : {})(parseMayaWakeBoot(c.mayaWake)),
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
         yieldMs: typeof c.yieldMs === "number" && c.yieldMs >= 500 && c.yieldMs <= 3e3 ? c.yieldMs : 1500,
         // 批 B：5 ASR 字段透传（host /config handler 在 c2120d9 已透传 4 字段，本批补 senseVoice + 客户端白名单对齐）。
@@ -10894,7 +11062,7 @@ function MicButton({
         ttsKeyPresent: c.ttsKeyPresent === true
       };
       if (next.shortcut && !parseShortcut(next.shortcut)) bus.setNotice(tk("shortcutInvalid"));
-      bus.setUi({ boot: next, mode: next.mode, wakeWord: next.wakeWord });
+      bus.setUi({ boot: next, mode: next.mode, wakeWord: next.wakeWord || next.mayaWake?.label || "" });
       setRuntimeBoot(next);
       return next;
     } catch {
@@ -11542,7 +11710,9 @@ function MicButton({
           // 批 F：传 backchannelYield 给 ASR 引擎，让 asr.ts:379 守卫短路 matchBackchannel。
           backchannelYield: cfg.backchannelYield,
           // Issue #15 批 1 / ADR-0012：打断语音抢救透传给 ASR 引擎（预录环+hardBreak 并入）。
-          bargeInSalvage: cfg.bargeInSalvage
+          bargeInSalvage: cfg.bargeInSalvage,
+          // Maya patch E3: Hindi/English wake phrases through remote ASR (only when /config carries mayaWake).
+          ...cfg.mayaWake ? { wakeCheck: wakeCheckClient(basePath, sid), wakeWindowMs: cfg.mayaWake.windowMs } : {}
         },
         sid
       );

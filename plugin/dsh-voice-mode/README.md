@@ -354,6 +354,8 @@ Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.
 | 离线（offline） | 办公室预设 + 关闭 LLM 纠错 | 本地朗读回退；把智能体模型指向 Qwen；`session-log-deepseek` 已加载（插件看不到其上传开关）或无法判断时警告，并提示 Hugging Face 模型下载 |
 | 手机远程（remote-phone） | 同办公室预设 | HTTPS（`make-local-cert.sh`）、`allowLan: true`、`mobile.pushToTalk/wakeLock: true`、声纹验证；dsh 为 HTTP 或 `allowLan` 关闭时警告 |
 
+**唤醒短语「Hey Maya」/「Maya suno」（E3，需手动开启）。** 内置 `wakeWord` 匹配的是本地识别结果，只懂中文和英文。设置 `mayaWake: { enabled: true }`（默认 `false`）且配置了远程识别后，语音模式先进入唤醒待机，每段待机语音的前 ≤ `windowMs`（默认 2000）毫秒发给远程识别；文本以 `phrases` 中某个短语开头（默认 `hey maya`、`hi maya`、`hello maya`、`ok maya`、`maya suno`、`हे माया`、`माया सुनो`；不限文字、容许小的拼写偏差、每个至少 6 个字母）即唤醒，并从消息中去掉该短语。限制：每个会话同时只有一个请求、每分钟最多 `maxPerMinute`（默认 12）次，朗读期间不发送，不保存音频，接口只返回命中的短语。`engine: 'kws'` 可以填写，但走同一路径：目前没有能听懂印地语的 sherpa-onnx 关键词模型（评估见 `docs/maya-integration.md` §8.4）。每段待机语音会产生一次短的 Maya 识别请求。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

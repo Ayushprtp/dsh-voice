@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "4fa197d";
+globalThis.__DSHVM_BUILD_TAG__ = "024f058";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -4223,6 +4223,248 @@ function createPresetEnvRoute(d) {
   };
 }
 
+// src/wakeword.ts
+var WAKE_LEAD_CHARS = 3;
+var WAKE_MAX_EDITS = 1;
+function normalizeWake(text) {
+  return String(text ?? "").toLowerCase().replace(/^[\s\u3000]*(?:so|um|uh|er|well)(?=[\s\u3000，。！？!?；;、,.]|$)/, "").replace(/[\s\u3000]+/g, "").replace(/[，。！？!?；;、,.]/g, "").replace(/^(嗯+|哎+|呃+|这个+|那个+)[，。！？!?；;、,.\s\u3000]*/, "");
+}
+function editDistanceWithin(a, b, max) {
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > max) return max + 1;
+  let prev = new Array(lb + 1);
+  let cur = new Array(lb + 1);
+  for (let j = 0; j <= lb; j++) prev[j] = j;
+  for (let i = 1; i <= la; i++) {
+    cur[0] = i;
+    let rowMin = cur[0];
+    for (let j = 1; j <= lb; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (cur[j] < rowMin) rowMin = cur[j];
+    }
+    if (rowMin > max) return max + 1;
+    const tmp = prev;
+    prev = cur;
+    cur = tmp;
+  }
+  return prev[lb];
+}
+function matchWakeWord(partial, wakeWord) {
+  const w = normalizeWake(wakeWord);
+  if (!w) return false;
+  const p2 = normalizeWake(partial);
+  if (!p2) return false;
+  if (p2.startsWith(w)) return true;
+  if (w.length < 2) return false;
+  const maxStart = Math.min(WAKE_LEAD_CHARS, p2.length - 1);
+  for (let start = 0; start <= maxStart; start++) {
+    const available = p2.length - start;
+    const minLen = Math.max(1, w.length - WAKE_MAX_EDITS);
+    const maxLen = Math.min(w.length + WAKE_MAX_EDITS, available);
+    for (let len = minLen; len <= maxLen; len++) {
+      if (len < 2 && w.length >= 2) continue;
+      const window = p2.slice(start, start + len);
+      if (editDistanceWithin(window, w, WAKE_MAX_EDITS) <= WAKE_MAX_EDITS) return true;
+    }
+  }
+  return false;
+}
+
+// src/wake-asr.ts
+var MAYA_WAKE_DEFAULTS = {
+  enabled: false,
+  engine: "asr-prefix",
+  phrases: ["hey maya", "hi maya", "hello maya", "ok maya", "maya suno", "\u0939\u0947 \u092E\u093E\u092F\u093E", "\u092E\u093E\u092F\u093E \u0938\u0941\u0928\u094B"],
+  windowMs: 2e3,
+  maxPerMinute: 12
+};
+var WAKE_WINDOW_MAX_MS = 2e3;
+var MIN_PHRASE_LETTERS = 6;
+var DEV_VOWELS = { \u0905: "a", \u0906: "a", \u0907: "i", \u0908: "i", \u0909: "u", \u090A: "u", \u090F: "e", \u0910: "ai", \u0913: "o", \u0914: "au", \u090B: "ri" };
+var DEV_MATRAS = { "\u093E": "a", "\u093F": "i", "\u0940": "i", "\u0941": "u", "\u0942": "u", "\u0947": "e", "\u0948": "ai", "\u094B": "o", "\u094C": "au", "\u0943": "ri", "\u0902": "n", "\u0901": "n", "\u0903": "h" };
+var DEV_CONSONANTS = {
+  \u0915: "k",
+  \u0916: "kh",
+  \u0917: "g",
+  \u0918: "gh",
+  \u0919: "n",
+  \u091A: "ch",
+  \u091B: "chh",
+  \u091C: "j",
+  \u091D: "jh",
+  \u091E: "n",
+  \u091F: "t",
+  \u0920: "th",
+  \u0921: "d",
+  \u0922: "dh",
+  \u0923: "n",
+  \u0924: "t",
+  \u0925: "th",
+  \u0926: "d",
+  \u0927: "dh",
+  \u0928: "n",
+  \u092A: "p",
+  \u092B: "ph",
+  \u092C: "b",
+  \u092D: "bh",
+  \u092E: "m",
+  \u092F: "y",
+  \u0930: "r",
+  \u0932: "l",
+  \u0935: "v",
+  \u0936: "sh",
+  \u0937: "sh",
+  \u0938: "s",
+  \u0939: "h"
+};
+var VIRAMA = "\u094D";
+var NUKTA = "\u093C";
+function devanagariToLatin(text) {
+  const chars = [...String(text ?? "").normalize("NFC")];
+  let out = "";
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i];
+    if (c === NUKTA) continue;
+    if (DEV_VOWELS[c] !== void 0) out += DEV_VOWELS[c];
+    else if (DEV_MATRAS[c] !== void 0) out += DEV_MATRAS[c];
+    else if (DEV_CONSONANTS[c] !== void 0) {
+      out += DEV_CONSONANTS[c];
+      let j = i + 1;
+      while (chars[j] === NUKTA) j++;
+      const next = chars[j];
+      const wordEnd = next === void 0 || !(DEV_CONSONANTS[next] !== void 0 || DEV_MATRAS[next] !== void 0 || next === VIRAMA);
+      if (next !== VIRAMA && DEV_MATRAS[next ?? ""] === void 0 && !wordEnd) out += "a";
+    } else if (c === VIRAMA) continue;
+    else out += c;
+  }
+  return out;
+}
+function wakeKey(text) {
+  return devanagariToLatin(text).toLowerCase().replace(/[^a-z\s]/g, " ").replace(/([a-z])\1+/g, "$1").replace(/\s+/g, " ").trim();
+}
+function matchWakePhrase(text, phrases) {
+  const t = wakeKey(text);
+  if (!normalizeWake(t)) return null;
+  for (const p2 of phrases) {
+    const phrase = String(p2 ?? "").trim();
+    const key2 = wakeKey(phrase);
+    if (normalizeWake(key2).length < MIN_PHRASE_LETTERS) continue;
+    if (matchWakeWord(t, key2)) return phrase;
+  }
+  return null;
+}
+function resolveMayaWake(cfg, remoteAsrOn) {
+  if (!cfg || cfg.enabled !== true || !remoteAsrOn) return null;
+  const phrases = (Array.isArray(cfg.phrases) ? cfg.phrases : MAYA_WAKE_DEFAULTS.phrases).map((p2) => String(p2).trim()).filter((p2) => normalizeWake(wakeKey(p2)).length >= MIN_PHRASE_LETTERS);
+  if (phrases.length === 0) return null;
+  return {
+    enabled: true,
+    engine: "asr-prefix",
+    // 'kws' has no Hindi model; it falls back to asr-prefix (see docs)
+    phrases,
+    windowMs: Math.min(WAKE_WINDOW_MAX_MS, Math.max(500, Number(cfg.windowMs) || MAYA_WAKE_DEFAULTS.windowMs)),
+    maxPerMinute: Math.min(60, Math.max(1, Number(cfg.maxPerMinute) || MAYA_WAKE_DEFAULTS.maxPerMinute))
+  };
+}
+var WakeAsrGate = class {
+  hits = /* @__PURE__ */ new Map();
+  busy = /* @__PURE__ */ new Set();
+  /** true = this session may send a window now (and the slot is taken until `done`). */
+  take(sessionId, maxPerMinute, now) {
+    if (this.busy.has(sessionId)) return false;
+    const list = (this.hits.get(sessionId) ?? []).filter((t) => now - t < 6e4);
+    if (list.length >= maxPerMinute) {
+      this.hits.set(sessionId, list);
+      return false;
+    }
+    list.push(now);
+    this.hits.set(sessionId, list);
+    this.busy.add(sessionId);
+    return true;
+  }
+  done(sessionId) {
+    this.busy.delete(sessionId);
+  }
+  clear(sessionId) {
+    this.busy.delete(sessionId);
+    this.hits.delete(sessionId);
+  }
+};
+function mayaWakeBootPayload(cfg) {
+  return cfg ? { windowMs: cfg.windowMs, label: cfg.phrases[0] ?? "" } : null;
+}
+
+// src/wake-asr-route.ts
+var WAKE_CHECK_PATH = "/wake-check";
+function pcm16ToFloat(buf) {
+  const n = Math.floor(buf.length / 2);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = buf.readInt16LE(i * 2) / 32768;
+  return out;
+}
+function createWakeCheckRoute(d) {
+  const now = d.now ?? Date.now;
+  return (req, res) => {
+    if (d.denyNonLoopback(req, res)) return;
+    if (d.denyCrossOrigin(req, res)) return;
+    if (req.method !== "POST") {
+      res.setHeader("allow", "POST");
+      d.respondJson(res, 405, { code: "method_not_allowed", error: "POST required" });
+      return;
+    }
+    const cfg = d.config();
+    const remote = d.remote();
+    if (!cfg || !remote) {
+      d.respondJson(res, 404, { code: "voice_disabled", error: "wake check is off" });
+      return;
+    }
+    const sid = new URL(req.url ?? "", "http://x").searchParams.get("sessionId") ?? "";
+    if (!sid || sid.length > 128) {
+      d.respondJson(res, 400, { code: "bad_request", error: "sessionId required" });
+      return;
+    }
+    if (!d.gate.take(sid, cfg.maxPerMinute, now())) {
+      d.respondJson(res, 429, { code: "rate_limited", error: "rate limited" });
+      return;
+    }
+    const maxBytes = Math.ceil(cfg.windowMs / 1e3 * 16e3) * 2 + 64;
+    const chunks = [];
+    let size = 0;
+    let done = false;
+    const finish = (status, body) => {
+      if (done) return;
+      done = true;
+      d.gate.done(sid);
+      d.respondJson(res, status, body);
+    };
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > maxBytes) {
+        finish(413, { code: "payload_too_large", error: "window too long" });
+        req.destroy?.();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on("error", () => finish(400, { code: "bad_request", error: "read error" }));
+    req.on("end", () => {
+      if (done) return;
+      const pcm = pcm16ToFloat(Buffer.concat(chunks));
+      if (pcm.length < 1600) {
+        finish(200, { match: null });
+        return;
+      }
+      const o = { ...remote, timeoutMs: Math.min(remote.timeoutMs, 5e3) };
+      d.transcribe([pcm], o).then(
+        (text) => finish(200, { match: matchWakePhrase(text, cfg.phrases) }),
+        () => finish(502, { code: "remote_asr_unavailable", error: "remote ASR failed", match: null })
+      );
+    });
+  };
+}
+
 // src/asr-replacements.ts
 import z from "@deepseek-ai/schemastery";
 var AsrReplacementSchema = z.object({
@@ -7537,6 +7779,13 @@ var MobileSchema = z2.object({
   pushToTalk: mobileFlag.default(MOBILE_DEFAULTS.pushToTalk).description("Large hold-to-talk pad while voice mode is on. 'auto' = phones/touch devices when remoteAsr is configured."),
   wakeLock: mobileFlag.default(MOBILE_DEFAULTS.wakeLock).description("Keep the screen on while voice mode is on (Screen Wake Lock). 'auto' = phones/touch devices when remoteAsr is configured.")
 });
+var MayaWakeSchema = z2.object({
+  enabled: z2.boolean().default(MAYA_WAKE_DEFAULTS.enabled).description("Wake standby listens for the phrases below through remote ASR (short windows, rate-limited). Needs remoteAsr."),
+  engine: z2.union([z2.const("asr-prefix"), z2.const("kws")]).default(MAYA_WAKE_DEFAULTS.engine).description("asr-prefix = short windows to remote ASR + phrase prefix match. 'kws' has no Hindi model yet and uses asr-prefix."),
+  phrases: z2.array(z2.string()).default(MAYA_WAKE_DEFAULTS.phrases).description("Wake phrases (at least 6 letters each, any script); the transcript must start with one of them."),
+  windowMs: z2.number().min(500).max(2e3).default(MAYA_WAKE_DEFAULTS.windowMs).description("Longest audio window sent per check (ms)."),
+  maxPerMinute: z2.number().min(1).max(60).default(MAYA_WAKE_DEFAULTS.maxPerMinute).description("Most checks per voice session per minute.")
+});
 var TalkerSchema = z2.object({
   baseUrl: z2.string().default(TALKER_DEFAULTS.baseUrl).description("OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model)."),
   model: z2.string().default(TALKER_DEFAULTS.model).description("Model name for the OpenAI-compatible endpoint, e.g. qwen4-35b-a3b."),
@@ -7619,6 +7868,7 @@ var Config = z2.object({
   talker: TalkerSchema,
   turnSummary: TurnSummarySchema,
   mobile: MobileSchema,
+  mayaWake: MayaWakeSchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -8365,7 +8615,9 @@ function apply(ctx, config) {
           // Maya patch P2-9: present only when on (payload unchanged when off).
           ...status.enabled() ? { statusSpeech: true } : {},
           // Maya patch E2: present only when a flag can be on (payload unchanged with Maya off + defaults).
-          .../* @__PURE__ */ ((m) => m ? { mobile: m } : {})(mobileBootPayload(config.mobile, remoteAsrOn()))
+          .../* @__PURE__ */ ((m) => m ? { mobile: m } : {})(mobileBootPayload(config.mobile, remoteAsrOn())),
+          // Maya patch E3: present only when opted in and remote ASR is configured.
+          .../* @__PURE__ */ ((w) => w ? { mayaWake: w } : {})(mayaWakeBootPayload(resolveMayaWake(config.mayaWake, remoteAsrOn())))
         });
       }
     })
@@ -8766,6 +9018,22 @@ function apply(ctx, config) {
           });
         });
       }
+    })
+  );
+  const wakeGate = new WakeAsrGate();
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: "exact",
+      path: `${base}${WAKE_CHECK_PATH}`,
+      handler: createWakeCheckRoute({
+        config: () => resolveMayaWake(config.mayaWake, remoteAsrOn()),
+        remote: () => effectiveRemoteAsr(vset, config.remoteAsr),
+        gate: wakeGate,
+        transcribe: remoteTranscribe,
+        denyNonLoopback,
+        denyCrossOrigin,
+        respondJson: respondJson2
+      })
     })
   );
   ctx.effect(
@@ -9246,6 +9514,7 @@ export {
   AttentionSpeechSchema,
   Config,
   MayaTtsSchema,
+  MayaWakeSchema,
   MimoTtsConfig,
   MobileSchema,
   OpenAiTtsConfig,
