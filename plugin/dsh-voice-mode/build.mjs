@@ -544,6 +544,19 @@ export interface Config {
 export interface ProgressSpeechConfig {
   useTalker?: boolean
 }
+
+/** Maya patch A4: speaker verification (off by default; 'auto' only suggests it when allowLan is on). */
+export interface SpeakerVerifyConfig {
+  enabled: boolean | 'auto'
+  threshold: number
+  minSegmentMs: number
+}
+
+export declare const SpeakerVerifySchema: z<SpeakerVerifyConfig>
+
+export interface Config {
+  speakerVerify: SpeakerVerifyConfig
+}
 `
 {
   const dtsOut = join(outdir, 'index.d.ts')

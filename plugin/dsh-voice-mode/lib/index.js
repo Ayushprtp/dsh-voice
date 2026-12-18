@@ -1,8 +1,8 @@
-globalThis.__DSHVM_BUILD_TAG__ = "eb8b163";
+globalThis.__DSHVM_BUILD_TAG__ = "379307d";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
-import { dirname as dirname2, join as join6 } from "node:path";
+import { dirname as dirname3, join as join8 } from "node:path";
 import { homedir as homedir2 } from "node:os";
 import { rm } from "node:fs/promises";
 
@@ -2883,8 +2883,8 @@ function createAsrRuntime(options) {
           if (vad) {
             if (seg.pendingEndpoint) {
               const now = Date.now();
-              const rms = rmsOf(inc);
-              if (rms > VAD_CONTINUE_RMS) {
+              const rms2 = rmsOf(inc);
+              if (rms2 > VAD_CONTINUE_RMS) {
                 seg.pendingEndpoint = null;
               } else if (now - seg.pendingEndpoint.at >= seg.pendingEndpoint.confirmMs) {
                 seg.pendingEndpoint = null;
@@ -2930,6 +2930,11 @@ function createAsrRuntime(options) {
       };
       const finalizeP = (async () => {
         const all = seg.allSamples;
+        const speakerOk = all.length > 0 && options.speakerCheck ? options.speakerCheck(sessionId, all) : true;
+        if (speakerOk !== true && !await speakerOk) {
+          freeSegment(seg);
+          return "";
+        }
         let senseTimer = null;
         const remote = activeRemoteAsr();
         const senseP = all.length > 0 && remote ? timedRemoteRun(
@@ -6853,7 +6858,38 @@ var en = {
   voiceLogDays: "Days",
   voiceLogEmpty: "No entries.",
   voiceLogFailed: "Could not load the voice log.",
-  voiceLogNote: "Text only (no audio), kept on this machine for {n} days."
+  voiceLogNote: "Text only (no audio), kept on this machine for {n} days.",
+  // Maya patch A4: speaker verification.
+  speakerMismatchNotice: "Voice not recognised: that sentence was dropped and not sent",
+  speakerUnavailableNotice: "Speaker check unavailable: that sentence was dropped and not sent",
+  secSpeaker: "Speaker verification (only your voice)",
+  speakerDesc: "Record 3 samples of 5 s. Before each sentence is sent, the host compares the voice locally and drops it with a notice if it does not sound like you. Only the voiceprint numbers are stored (0600 file), never the audio. The model runs on this machine.",
+  speakerSuggest: "allowLan is on (reachable from the LAN): consider speaker verification \u2014 set speakerVerify.enabled: true in the plugin config and enrol your voice here.",
+  speakerStateOn: "Status: on",
+  speakerStateOff: "Status: off (set speakerVerify.enabled in the plugin config)",
+  speakerStateNotEnrolled: "Status: on, but no voice is enrolled yet \u2014 until you enrol, every sentence is sent as before",
+  speakerEnrolledAt: "Enrolled \xB7 {date}",
+  speakerNotEnrolled: "Not enrolled",
+  speakerEnroll: "Enrol my voice (3 \xD7 5 s)",
+  speakerReenroll: "Re-enrol",
+  speakerDelete: "Delete voiceprint",
+  speakerCancel: "Cancel",
+  speakerReadThis: "Read aloud naturally:",
+  speakerPhrase1: "Namaste, aaj ke campaign aur leads ka update chahiye, please report bana do.",
+  speakerPhrase2: "Hello, please check the postback logs and tell me the payout for yesterday.",
+  speakerPhrase3: "Kal subah tak saare clients ko final report email kar dena, theek hai?",
+  speakerRecording: "Recording {n}/3 \xB7 {s} s left",
+  speakerProcessing: "Computing the voiceprint on this machine\u2026",
+  speakerSaved: "Saved: only the voiceprint numbers are stored, never the audio",
+  speakerDeleted: "Voiceprint deleted",
+  speakerStats: "Threshold {th} \xB7 checked {checks} \xB7 dropped {rejects} \xB7 p95 {p95} ms",
+  speakerErrMic: "Cannot use the microphone (allow microphone access)",
+  speakerErrTooShort: "Recording too short, try again",
+  speakerErrTooQuiet: "Almost no sound \u2014 move closer to the mic and try again",
+  speakerErrInconsistent: "The three samples do not sound like one person \u2014 re-enrol in a quiet place",
+  speakerErrModel: "Speaker model unavailable (download or load failed) \u2014 check the network and retry",
+  speakerErrForbidden: "Enrol / delete only works on the computer that runs dsh",
+  speakerErrGeneric: "Enrolment failed, try again"
 };
 
 // src/llm-correct.ts
@@ -8784,6 +8820,517 @@ function voiceAuditHandler(d) {
   };
 }
 
+// src/speaker-verify.ts
+var SPEAKER_VERIFY_DEFAULTS = { enabled: false, threshold: 0.66, minSegmentMs: 700 };
+var SPEAKER_MAX_VERIFY_SAMPLES = 16e3 * 8;
+var SPEAKER_SAMPLE_RATE = 16e3;
+function speakerVerifyOn(cfg) {
+  return cfg?.enabled === true;
+}
+function speakerVerifySuggested(cfg, allowLan) {
+  return cfg?.enabled === "auto" && allowLan;
+}
+function speakerSectionVisible(cfg, allowLan, enrolled) {
+  return speakerVerifyOn(cfg) || speakerVerifySuggested(cfg, allowLan) || enrolled;
+}
+function l2normalize(v) {
+  let s = 0;
+  for (let i = 0; i < v.length; i++) s += v[i] * v[i];
+  const n = Math.sqrt(s);
+  const out = new Float32Array(v.length);
+  if (!(n > 0) || !Number.isFinite(n)) return out;
+  for (let i = 0; i < v.length; i++) out[i] = v[i] / n;
+  return out;
+}
+function cosineSimilarity(a, b) {
+  if (a.length !== b.length || a.length === 0) return NaN;
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  const d = Math.sqrt(na) * Math.sqrt(nb);
+  if (!(d > 0) || !Number.isFinite(d)) return NaN;
+  return dot / d;
+}
+function averageEmbedding(list) {
+  if (list.length === 0) throw new Error("no embeddings");
+  const dim = list[0].length;
+  const acc = new Float32Array(dim);
+  for (const v of list) {
+    if (v.length !== dim) throw new Error("embedding dimension mismatch");
+    const n = l2normalize(v);
+    for (let i = 0; i < dim; i++) acc[i] += n[i];
+  }
+  return l2normalize(acc);
+}
+function decideSpeaker(similarity, threshold) {
+  return Number.isFinite(similarity) && similarity >= threshold;
+}
+function minPairwiseSimilarity(list) {
+  let min = 1;
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) min = Math.min(min, cosineSimilarity(list[i], list[j]));
+  return min;
+}
+function concatSamples(chunks, max = SPEAKER_MAX_VERIFY_SAMPLES) {
+  let n = 0;
+  for (const c of chunks) n += c.length;
+  const out = new Float32Array(Math.min(n, max));
+  let off = 0;
+  for (const c of chunks) {
+    if (off >= out.length) break;
+    const take = Math.min(c.length, out.length - off);
+    out.set(take === c.length ? c : c.subarray(0, take), off);
+    off += take;
+  }
+  return out;
+}
+function totalSamples(chunks) {
+  let n = 0;
+  for (const c of chunks) n += c.length;
+  return n;
+}
+var SPEAKER_NOTICE_TEMPLATES = {
+  hinglish: "Yeh aawaz pehchaani nahi gayi, isliye message nahi bheja.",
+  en: "I didn't recognise that voice, so nothing was sent."
+};
+var TIMING_WINDOW = 200;
+var SpeakerGate = class {
+  opts;
+  now;
+  streak = /* @__PURE__ */ new Map();
+  timings = [];
+  checks = 0;
+  rejects = 0;
+  lastSimilarity = null;
+  constructor(opts) {
+    this.opts = opts;
+    this.now = opts.now ?? (() => performance.now());
+  }
+  cfg() {
+    return { ...SPEAKER_VERIFY_DEFAULTS, ...this.opts.config() ?? {} };
+  }
+  /** On = enabled:true AND an owner is enrolled. Off = no work at all. */
+  active() {
+    return speakerVerifyOn(this.opts.config()) && this.opts.profile() !== null;
+  }
+  /** Check one final segment. Returns null when inactive (caller proceeds exactly as before). */
+  async check(sessionId, chunks) {
+    if (!this.active()) return null;
+    const profile = this.opts.profile();
+    if (!profile) return null;
+    const cfg = this.cfg();
+    const t0 = this.now();
+    const n = totalSamples(chunks);
+    if (n / SPEAKER_SAMPLE_RATE * 1e3 < cfg.minSegmentMs) return this.reject(sessionId, "too_short", 0);
+    let sim;
+    try {
+      const emb = await this.opts.embedder();
+      const v = emb.embed(concatSamples(chunks));
+      sim = cosineSimilarity(v, profile.owner);
+    } catch {
+      return this.reject(sessionId, "speaker_unavailable", this.now() - t0);
+    }
+    const ms = this.now() - t0;
+    this.noteTiming(ms);
+    this.checks++;
+    this.lastSimilarity = Number.isFinite(sim) ? Math.round(sim * 1e3) / 1e3 : null;
+    if (!decideSpeaker(sim, cfg.threshold)) return this.reject(sessionId, "speaker_mismatch", ms, sim);
+    this.streak.delete(sessionId);
+    return { ok: true, similarity: sim, ms };
+  }
+  reject(sessionId, reason, ms, similarity) {
+    if (reason !== "speaker_mismatch") this.checks++;
+    this.rejects++;
+    const streakStart = !this.streak.get(sessionId);
+    this.streak.set(sessionId, true);
+    this.opts.audit?.record({
+      t: Date.now(),
+      sessionId,
+      heard: "",
+      // the segment is dropped before any transcription
+      sent: null,
+      action: "dropped",
+      reason,
+      ...similarity !== void 0 && Number.isFinite(similarity) ? { policy: `speaker similarity ${similarity.toFixed(3)} < ${this.cfg().threshold}` } : {}
+    });
+    return { ok: false, reason, ms, streakStart, ...similarity !== void 0 && Number.isFinite(similarity) ? { similarity } : {} };
+  }
+  /** Forget a session's notice streak (session ended / voice mode left). */
+  reset(sessionId) {
+    this.streak.delete(sessionId);
+  }
+  noteTiming(ms) {
+    this.timings.push(ms);
+    if (this.timings.length > TIMING_WINDOW) this.timings.shift();
+  }
+  snapshot() {
+    const s = [...this.timings].sort((a, b) => a - b);
+    const q = (p2) => s.length ? Math.round(s[Math.min(s.length - 1, Math.floor(p2 * s.length))] * 10) / 10 : null;
+    return { checks: this.checks, rejects: this.rejects, p50Ms: q(0.5), p95Ms: q(0.95), lastSimilarity: this.lastSimilarity };
+  }
+};
+
+// src/speaker-model.ts
+import { join as join6 } from "node:path";
+var SPEAKER_MODEL_REPO = "csukuangfj/speaker-embedding-models";
+var SPEAKER_MODEL_SPEC = {
+  file: "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+  revision: "7829dca2f727a909e19d85983779c16db91a8f98",
+  sha256: "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"
+};
+var SPEAKER_MODEL_ID = SPEAKER_MODEL_SPEC.file.replace(/\.onnx$/, "");
+function speakerModelPath(cacheDir) {
+  return join6(cacheDir, SPEAKER_MODEL_REPO, SPEAKER_MODEL_SPEC.file);
+}
+var SpeakerModel = class {
+  o;
+  pending = null;
+  st = { state: "idle", percent: null, loadMs: null };
+  constructor(o) {
+    this.o = o;
+  }
+  status() {
+    return { ...this.st };
+  }
+  get() {
+    if (!this.pending) {
+      this.pending = this.load();
+      this.pending.catch(() => {
+        this.pending = null;
+      });
+    }
+    return this.pending;
+  }
+  async load() {
+    const t0 = performance.now();
+    this.st = { state: "loading", percent: null, loadMs: null };
+    try {
+      const repoDir = join6(this.o.cacheDir, SPEAKER_MODEL_REPO);
+      const ok = this.o.ensure ? await this.o.ensure() : await ensureModelFile({
+        repo: SPEAKER_MODEL_REPO,
+        repoDir,
+        spec: SPEAKER_MODEL_SPEC,
+        primaryHost: validateModelHost(this.o.modelHost(), this.o.allowCustomHost) ?? HOST_PRIMARY,
+        allowCustomHost: this.o.allowCustomHost,
+        // Progress goes to our own status (not the ASR progress bar); download errors stay visible.
+        broadcast: (event, payload) => {
+          if (event === "asr-progress") {
+            const p2 = payload?.percent;
+            this.st = { ...this.st, percent: typeof p2 === "number" ? p2 : null };
+            return;
+          }
+          this.o.broadcast(event, payload);
+        },
+        signal: this.o.signal
+      });
+      if (!ok) throw new Error("speaker model download failed");
+      const native = this.o.loadNative ? await this.o.loadNative() : await loadNativeModule();
+      const ex = new native.SpeakerEmbeddingExtractor({ model: speakerModelPath(this.o.cacheDir), numThreads: 2, debug: 0, provider: "cpu" });
+      const embedder = {
+        dim: ex.dim,
+        embed(samples) {
+          const s = ex.createStream();
+          s.acceptWaveform({ sampleRate: 16e3, samples });
+          s.inputFinished();
+          return Float32Array.from(ex.compute(s, false));
+        }
+      };
+      this.st = { state: "ready", percent: 100, loadMs: Math.round(performance.now() - t0) };
+      return embedder;
+    } catch (e) {
+      this.st = { state: "failed", percent: null, loadMs: null };
+      throw e;
+    }
+  }
+};
+async function loadNativeModule() {
+  const id = ["sherpa-onnx", "node"].join("-");
+  const mod = await import(id);
+  const m = mod.default ?? mod;
+  if (typeof m.SpeakerEmbeddingExtractor !== "function") throw new Error("sherpa-onnx-node has no SpeakerEmbeddingExtractor");
+  return m;
+}
+
+// src/speaker-store.ts
+import { chmod as chmod2, mkdir as mkdir3, readFile as readFile3, rename as rename2, unlink as unlink3, writeFile as writeFile2 } from "node:fs/promises";
+import { dirname as dirname2, join as join7 } from "node:path";
+var SPEAKER_PROFILE_FILE_NAME = "voice-mode.speaker.json";
+function speakerProfilePath(settingsFile) {
+  return join7(dirname2(settingsFile), SPEAKER_PROFILE_FILE_NAME);
+}
+var finiteVec = (v, dim) => Array.isArray(v) && v.length === dim && v.every((x) => typeof x === "number" && Number.isFinite(x));
+async function readSpeakerProfile(file, model) {
+  let raw;
+  try {
+    raw = await readFile3(file, "utf8");
+  } catch {
+    return null;
+  }
+  try {
+    const p2 = JSON.parse(raw);
+    if (!p2 || typeof p2 !== "object" || p2.v !== 1 || p2.model !== model) return null;
+    const dim = p2.dim;
+    if (typeof dim !== "number" || !Number.isInteger(dim) || dim <= 0 || dim > 4096) return null;
+    if (!finiteVec(p2.owner, dim)) return null;
+    const samples = Array.isArray(p2.samples) ? p2.samples.filter((s) => finiteVec(s, dim)) : [];
+    return { v: 1, model, dim, owner: p2.owner, samples, enrolledAt: typeof p2.enrolledAt === "number" ? p2.enrolledAt : 0 };
+  } catch {
+    return null;
+  }
+}
+var round = (v) => Array.from(v, (x) => Math.round(x * 1e6) / 1e6);
+async function writeSpeakerProfile(file, p2) {
+  const profile = { v: 1, model: p2.model, dim: p2.owner.length, owner: round(p2.owner), samples: p2.samples.map(round), enrolledAt: p2.enrolledAt };
+  await mkdir3(dirname2(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await writeFile2(tmp, JSON.stringify(profile) + "\n", { encoding: "utf8", mode: 384 });
+    try {
+      await chmod2(tmp, 384);
+    } catch {
+    }
+    await rename2(tmp, file);
+  } catch (e) {
+    try {
+      await unlink3(tmp);
+    } catch {
+    }
+    throw e;
+  }
+  return profile;
+}
+async function deleteSpeakerProfile(file) {
+  try {
+    await unlink3(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// src/speaker-host.ts
+function createSpeakerHost(o) {
+  const profileFile = speakerProfilePath(o.settingsFile);
+  const ac = new AbortController();
+  const model = o.model ?? new SpeakerModel({ cacheDir: o.cacheDir, modelHost: o.modelHost, allowCustomHost: o.allowCustomHost, broadcast: o.broadcast, signal: ac.signal });
+  let profile = null;
+  let loading = null;
+  const loadProfile = () => {
+    loading ??= readSpeakerProfile(profileFile, SPEAKER_MODEL_ID).then((p2) => {
+      profile = p2;
+      return p2;
+    });
+    return loading;
+  };
+  const gate = new SpeakerGate({ config: o.config, profile: () => profile, embedder: () => model.get(), audit: o.audit, now: o.now });
+  const verify = (sessionId, samples) => gate.check(sessionId, samples).then((v) => {
+    if (!v || v.ok) return true;
+    o.onReject(sessionId, v);
+    return false;
+  });
+  return {
+    gate,
+    profileFile,
+    speakerCheck(sessionId, samples) {
+      if (!speakerVerifyOn(o.config())) return true;
+      if (!loading) return loadProfile().then((p2) => p2 ? verify(sessionId, samples) : true);
+      if (!gate.active()) return true;
+      return verify(sessionId, samples);
+    },
+    async status() {
+      const cfg = { ...SPEAKER_VERIFY_DEFAULTS, ...o.config() ?? {} };
+      const p2 = await loadProfile();
+      return {
+        enabled: cfg.enabled,
+        active: gate.active(),
+        suggested: speakerVerifySuggested(cfg, o.allowLan) && p2 === null,
+        visible: speakerSectionVisible(cfg, o.allowLan, p2 !== null),
+        enrolled: p2 !== null,
+        enrolledAt: p2?.enrolledAt ?? null,
+        sampleCount: p2?.samples.length ?? 0,
+        threshold: cfg.threshold,
+        minSegmentMs: cfg.minSegmentMs,
+        model: model.status(),
+        stats: gate.snapshot()
+      };
+    },
+    embedder: () => model.get(),
+    async save(p2) {
+      const saved = await writeSpeakerProfile(profileFile, { model: SPEAKER_MODEL_ID, owner: p2.owner, samples: p2.samples, enrolledAt: Date.now() });
+      profile = saved;
+      loading = Promise.resolve(saved);
+      return saved;
+    },
+    async remove() {
+      profile = null;
+      loading = Promise.resolve(null);
+      return deleteSpeakerProfile(profileFile);
+    },
+    warmup() {
+      if (!speakerVerifyOn(o.config())) return;
+      void loadProfile().then((p2) => p2 ? model.get() : null).catch(() => void 0);
+    },
+    dispose() {
+      ac.abort();
+    }
+  };
+}
+
+// src/speaker-route.ts
+var SPEAKER_STATUS_PATH = "/speaker/status";
+var SPEAKER_ENROLL_PATH = "/speaker/enroll";
+var SPEAKER_DELETE_PATH = "/speaker/delete";
+var ENROLL_SAMPLE_COUNT = 3;
+var ENROLL_MIN_MS = 2e3;
+var ENROLL_MAX_MS = 8e3;
+var ENROLL_MIN_RMS = 3e-3;
+var ENROLL_MIN_CONSISTENCY = 0.35;
+var ENROLL_MAX_BODY = Math.ceil(ENROLL_SAMPLE_COUNT * (ENROLL_MAX_MS / 1e3) * SPEAKER_SAMPLE_RATE * 2 * 4 / 3) + 4096;
+function decodePcm16Base64(b64) {
+  if (typeof b64 !== "string" || b64.length === 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(b64)) return null;
+  const buf = Buffer.from(b64, "base64");
+  if (buf.length % 2 !== 0) return null;
+  const out = new Float32Array(buf.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = buf.readInt16LE(i * 2) / 32768;
+  return out;
+}
+function rms(x) {
+  if (x.length === 0) return 0;
+  let s = 0;
+  for (let i = 0; i < x.length; i++) s += x[i] * x[i];
+  return Math.sqrt(s / x.length);
+}
+function parseEnrollBody(body) {
+  let parsed;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return { ok: false, reason: "bad_request" };
+  }
+  const list = parsed?.samples;
+  if (!Array.isArray(list) || list.length !== ENROLL_SAMPLE_COUNT) return { ok: false, reason: "bad_sample_count" };
+  const samples = [];
+  for (const s of list) {
+    const f = decodePcm16Base64(s);
+    if (!f) return { ok: false, reason: "bad_request" };
+    const ms = f.length / SPEAKER_SAMPLE_RATE * 1e3;
+    if (ms < ENROLL_MIN_MS) return { ok: false, reason: "too_short" };
+    if (ms > ENROLL_MAX_MS) return { ok: false, reason: "too_long" };
+    if (rms(f) < ENROLL_MIN_RMS) return { ok: false, reason: "too_quiet" };
+    samples.push(f);
+  }
+  return { ok: true, samples };
+}
+function readBounded(req, max, cb) {
+  const chunks = [];
+  let n = 0;
+  let over = false;
+  req.on("data", (c) => {
+    if (over) return;
+    n += c.length;
+    if (n > max) {
+      over = true;
+      req.pause();
+      cb(null);
+      return;
+    }
+    chunks.push(c);
+  });
+  req.on("end", () => {
+    if (!over) cb(Buffer.concat(chunks).toString("utf8"));
+  });
+  req.on("error", () => void 0);
+}
+var postOnly = (req, res, d) => {
+  if (req.method === "POST") return true;
+  res.setHeader("allow", "POST");
+  d.respond(res, 405, { code: "method_not_allowed", error: "POST required" });
+  return false;
+};
+function speakerStatusHandler(d) {
+  return (req, res) => {
+    if (d.denyNonLoopback(req, res)) return;
+    if (req.method !== "GET") {
+      res.setHeader("allow", "GET");
+      d.respond(res, 405, { code: "method_not_allowed", error: "GET required" });
+      return;
+    }
+    if (!d.allow(req, "status")) {
+      d.respond(res, 429, { code: "rate_limited", error: "rate limited" });
+      return;
+    }
+    void d.status().then(
+      (s) => d.respond(res, 200, s),
+      () => d.respond(res, 500, { code: "internal", error: "internal" })
+    );
+  };
+}
+function speakerEnrollHandler(d) {
+  return (req, res) => {
+    if (d.denyNonLoopbackStrict(req, res)) return;
+    if (!postOnly(req, res, d)) return;
+    if (d.denyCrossOrigin(req, res)) return;
+    if (!d.allow(req, "enroll")) {
+      d.respond(res, 429, { code: "rate_limited", error: "too many enrolments, retry in a minute" });
+      return;
+    }
+    readBounded(req, ENROLL_MAX_BODY, (body) => {
+      if (body === null) {
+        d.respond(res, 413, { code: "payload_too_large", error: "request body too large" });
+        res.once("finish", () => req.destroy());
+        return;
+      }
+      const parsed = parseEnrollBody(body);
+      if (!parsed.ok) {
+        d.respond(res, 400, { code: "bad_request", reason: parsed.reason, error: "invalid enrolment samples" });
+        return;
+      }
+      void (async () => {
+        let emb;
+        try {
+          emb = await d.embedder();
+        } catch {
+          d.respond(res, 503, { code: "model_download_failed", reason: "model_unavailable", error: "speaker model not available" });
+          return;
+        }
+        const vecs = parsed.samples.map((s) => emb.embed(s));
+        parsed.samples.length = 0;
+        const consistency = minPairwiseSimilarity(vecs);
+        if (!(consistency >= ENROLL_MIN_CONSISTENCY)) {
+          d.respond(res, 422, { code: "bad_request", reason: "inconsistent", consistency: Math.round(consistency * 1e3) / 1e3, error: "samples do not sound like one speaker" });
+          return;
+        }
+        try {
+          const p2 = await d.save({ owner: averageEmbedding(vecs), samples: vecs });
+          d.respond(res, 200, { ok: true, enrolledAt: p2.enrolledAt, sampleCount: p2.samples.length, consistency: Math.round(consistency * 1e3) / 1e3 });
+        } catch {
+          d.respond(res, 500, { code: "internal", error: "could not save the profile" });
+        }
+      })().catch(() => d.respond(res, 500, { code: "internal", error: "internal" }));
+    });
+  };
+}
+function speakerDeleteHandler(d) {
+  return (req, res) => {
+    if (d.denyNonLoopbackStrict(req, res)) return;
+    if (!postOnly(req, res, d)) return;
+    if (d.denyCrossOrigin(req, res)) return;
+    if (!d.allow(req, "delete")) {
+      d.respond(res, 429, { code: "rate_limited", error: "rate limited" });
+      return;
+    }
+    req.resume();
+    void d.remove().then(
+      (deleted) => d.respond(res, 200, { ok: true, deleted }),
+      () => d.respond(res, 500, { code: "internal", error: "internal" })
+    );
+  };
+}
+
 // src/index.ts
 var BUILD_TAG = (() => {
   const v = globalThis.__DSHVM_BUILD_TAG__;
@@ -8818,7 +9365,7 @@ var respondJson2 = (res, status, payload) => {
 var VOICE_SPOKEN_SECTION = "voice-mode:spoken-format";
 var VOICE_SPOKEN_SECTION_ORDER = 10300;
 var inject = ["webServer", "settings", "sessions"];
-var defaultModelCacheDir = () => process.platform === "win32" ? join6(process.env.LOCALAPPDATA ?? join6(homedir2(), "AppData", "Local"), "dsh-voice-mode", "models") : join6(homedir2(), ".cache", "dsh-voice-mode", "models");
+var defaultModelCacheDir = () => process.platform === "win32" ? join8(process.env.LOCALAPPDATA ?? join8(homedir2(), "AppData", "Local"), "dsh-voice-mode", "models") : join8(homedir2(), ".cache", "dsh-voice-mode", "models");
 var VOICE_SETTINGS_DEFAULTS = {
   ttsEngine: "edge",
   kokoroModel: "int8",
@@ -9085,6 +9632,11 @@ var VoiceRouterSchema = z2.object({
   contextTurns: z2.number().min(0).max(20).default(VOICE_ROUTER_DEFAULTS.contextTurns).description("Recent conversation lines given to the chat talker."),
   riskyWords: z2.array(z2.string()).default([]).description("Extra risky words; risky utterances always go to the agent, never to chat.")
 });
+var SpeakerVerifySchema = z2.object({
+  enabled: z2.union([z2.boolean(), z2.const("auto")]).default(SPEAKER_VERIFY_DEFAULTS.enabled).description("Drop final segments that do not sound like the enrolled owner. 'auto' never enables it: it only suggests it in Settings when allowLan is on."),
+  threshold: z2.number().min(0).max(1).default(SPEAKER_VERIFY_DEFAULTS.threshold).description("Cosine similarity needed to accept a segment (higher = stricter)."),
+  minSegmentMs: z2.number().min(0).max(1e4).default(SPEAKER_VERIFY_DEFAULTS.minSegmentMs).description("Shorter segments are dropped while verification is on (too short to verify).")
+});
 var TalkerSchema = z2.object({
   baseUrl: z2.string().default(TALKER_DEFAULTS.baseUrl).description("OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model)."),
   model: z2.string().default(TALKER_DEFAULTS.model).description("Model name for the OpenAI-compatible endpoint, e.g. qwen4-35b-a3b."),
@@ -9171,6 +9723,7 @@ var Config = z2.object({
   readBack: ReadBackSchema,
   voiceAudit: VoiceAuditSchema,
   voiceRouter: VoiceRouterSchema,
+  speakerVerify: SpeakerVerifySchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -9363,7 +9916,7 @@ function apply(ctx, config) {
   })();
   const settingsFile = settingsFilePath(profileHome);
   const voiceAudit = new VoiceAuditLog({
-    dir: join6(dirname2(settingsFile), VOICE_AUDIT_DIR),
+    dir: join8(dirname3(settingsFile), VOICE_AUDIT_DIR),
     config: () => config.voiceAudit,
     remoteAsrOn: () => effectiveRemoteAsr(vset, config.remoteAsr) !== null
   });
@@ -9403,7 +9956,7 @@ function apply(ctx, config) {
     if (loaded.warn) console.warn(`[dsh-voice-mode] ignoring settings overlay ${settingsFile}: ${redactSecrets(loaded.warn)}`);
     let migrated = false;
     if (!loaded.exists) {
-      const legacy = readLegacyVoiceSettings(dirname2(settingsFile), SETTING_KEYS);
+      const legacy = readLegacyVoiceSettings(dirname3(settingsFile), SETTING_KEYS);
       if (Object.keys(legacy).length > 0) {
         loaded.values = legacy;
         migrated = true;
@@ -9460,6 +10013,23 @@ function apply(ctx, config) {
   ctx.effect(() => () => {
     void closePinnedAgents();
   });
+  const speaker = createSpeakerHost({
+    cacheDir: config.cacheDir,
+    modelHost: () => vset.modelHost,
+    allowCustomHost: config.allowCustomModelHost,
+    allowLan: config.allowLan,
+    settingsFile,
+    config: () => config.speakerVerify,
+    broadcast,
+    audit: voiceAudit,
+    // integration: A5 audit log records speaker drops
+    onReject: (sid, v) => {
+      broadcast("asr-notice", { code: v.reason === "speaker_unavailable" ? "speaker_unavailable" : "speaker_mismatch", sessionId: sid });
+      if (v.streakStart && sid === activeVoiceSession && vset.readAloud !== "off") queue.enqueue(sid, SPEAKER_NOTICE_TEMPLATES[spokenLang(sid)]);
+    }
+  });
+  ctx.effect(() => () => speaker.dispose());
+  speaker.warmup();
   const asr = createAsrRuntime({
     cacheDir: config.cacheDir,
     modelHost: () => vset.modelHost,
@@ -9475,6 +10045,8 @@ function apply(ctx, config) {
     },
     // Maya patch P1-5: passive remote ASR timing (only called when remote ASR is configured).
     onRemoteAsrTiming: (sid, ms, status2) => latency.noteRemoteAsr(sid, ms, status2, Date.now()),
+    speakerCheck: (sid, samples) => speaker.speakerCheck(sid, samples),
+    // Maya patch A4
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
     silenceMs: () => vset.silenceMs,
     // 批 2：SenseVoice ITN 实时读取；变更触发 worker 重建。
@@ -10021,6 +10593,26 @@ function apply(ctx, config) {
   voiceAudit.maybePrune();
   const voiceAuditPrune = setInterval(() => voiceAudit.maybePrune(), 36e5);
   ctx.effect(() => () => clearInterval(voiceAuditPrune));
+  {
+    const deps = {
+      denyNonLoopback,
+      denyNonLoopbackStrict: (req, res) => {
+        if (isLoopbackRequest(req)) return false;
+        respondJson2(res, 403, { code: "forbidden", error: "loopback only" });
+        return true;
+      },
+      denyCrossOrigin,
+      allow: (req, b) => limiter.hit(`speaker-${b}:${clientKey(req)}`, b === "status" ? 60 : 10, 6e4),
+      respond: respondJson2,
+      status: () => speaker.status(),
+      embedder: () => speaker.embedder(),
+      save: (p2) => speaker.save(p2),
+      remove: () => speaker.remove()
+    };
+    ctx.effect(() => ctx.webServer.register({ kind: "exact", path: `${base}${SPEAKER_STATUS_PATH}`, handler: speakerStatusHandler(deps) }));
+    ctx.effect(() => ctx.webServer.register({ kind: "exact", path: `${base}${SPEAKER_ENROLL_PATH}`, handler: speakerEnrollHandler(deps) }));
+    ctx.effect(() => ctx.webServer.register({ kind: "exact", path: `${base}${SPEAKER_DELETE_PATH}`, handler: speakerDeleteHandler(deps) }));
+  }
   ctx.effect(
     () => ctx.webServer.register({
       kind: "exact",
@@ -10454,7 +11046,7 @@ function apply(ctx, config) {
             respondJson2(res, 400, { code: "bad_request", error: "invalid json" });
             return;
           }
-          const dirs = engine === "kokoro" ? [kokoroModelDir("int8"), kokoroModelDir("fp32")].map((d) => join6(config.cacheDir, d)) : [join6(config.cacheDir, TTS_MODEL_REPO)];
+          const dirs = engine === "kokoro" ? [kokoroModelDir("int8"), kokoroModelDir("fp32")].map((d) => join8(config.cacheDir, d)) : [join8(config.cacheDir, TTS_MODEL_REPO)];
           void Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))).then(() => {
             if (engineKind === engine) {
               queue.setEngine(makeEngine(engine));
@@ -10990,6 +11582,7 @@ export {
   ProgressSpeechSchema,
   ReadBackSchema,
   RemoteAsrConfig,
+  SpeakerVerifySchema,
   SpokenStyleSchema,
   StatusSpeechSchema,
   TalkerSchema,

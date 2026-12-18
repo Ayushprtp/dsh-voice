@@ -5,7 +5,6 @@
  * 切换语言即时生效、可被社区语言包扩展）；服务不可用时回退本文件末尾的本地实现（读 <html lang>）。
  * 音色名/镜像源等数据标签的「名称」不翻译，但其中的性别/口音等描述词走本字典（见 voice* / gender* / accent* 键）。
  */
-
 export const zh = {
   stateVoiceMode: '语音模式',
   ttsNoticeFail: '朗读连接失败：正在重试…',
@@ -512,6 +511,37 @@ export const zh = {
   voiceLogEmpty: '暂无记录。',
   voiceLogFailed: '语音日志加载失败。',
   voiceLogNote: '仅文本（无音频），保存在本机 {n} 天。',
+  // Maya patch A4: speaker verification.
+  speakerMismatchNotice: '未识别出主人的声音：这句话已丢弃，未发送',
+  speakerUnavailableNotice: '声纹校验暂不可用：这句话已丢弃，未发送',
+  secSpeaker: '声纹验证（只接受你的声音）',
+  speakerDesc: '录入 3 段各 5 秒的声音后，每句话发送前都会在本机比对声纹，不像你的声音就丢弃并提示。只保存声纹数值（0600 文件），从不保存录音。模型在本机运行。',
+  speakerSuggest: '已开启 allowLan（局域网可访问）：建议开启声纹验证——在插件配置中设置 speakerVerify.enabled: true，并在此录入你的声音。',
+  speakerStateOn: '状态：已开启',
+  speakerStateOff: '状态：未开启（配置 speakerVerify.enabled）',
+  speakerStateNotEnrolled: '状态：已开启，但还没有录入声音——在录入前所有语音照常发送',
+  speakerEnrolledAt: '已录入 · {date}',
+  speakerNotEnrolled: '尚未录入',
+  speakerEnroll: '录入我的声音（3 × 5 秒）',
+  speakerReenroll: '重新录入',
+  speakerDelete: '删除声纹',
+  speakerCancel: '取消',
+  speakerReadThis: '请自然地读出：',
+  speakerPhrase1: '你好，我想看一下今天的活动数据和线索数量，请帮我整理一份报告。',
+  speakerPhrase2: '请检查昨天的回传日志，然后告诉我每个渠道的结算金额。',
+  speakerPhrase3: '明天上午之前，把最终报告用邮件发给所有客户，可以吗？',
+  speakerRecording: '录音 {n}/3 · 还剩 {s} 秒',
+  speakerProcessing: '正在本机计算声纹…',
+  speakerSaved: '已保存：只保存声纹数值，不保存录音',
+  speakerDeleted: '声纹已删除',
+  speakerStats: '阈值 {th} · 已检查 {checks} 句 · 丢弃 {rejects} 句 · 耗时 p95 {p95} 毫秒',
+  speakerErrMic: '无法使用麦克风（请允许麦克风权限）',
+  speakerErrTooShort: '录音太短，请重试',
+  speakerErrTooQuiet: '几乎没有声音，请靠近麦克风再试',
+  speakerErrInconsistent: '三段录音听起来不像同一个人，请在安静处重新录入',
+  speakerErrModel: '声纹模型不可用（下载或加载失败），请检查网络后重试',
+  speakerErrForbidden: '只能在运行 dsh 的电脑本机上录入/删除声纹',
+  speakerErrGeneric: '录入失败，请重试',
 } as const
 
 export const en: Record<keyof typeof zh, string> = {
@@ -1009,6 +1039,37 @@ export const en: Record<keyof typeof zh, string> = {
   voiceLogEmpty: 'No entries.',
   voiceLogFailed: 'Could not load the voice log.',
   voiceLogNote: 'Text only (no audio), kept on this machine for {n} days.',
+  // Maya patch A4: speaker verification.
+  speakerMismatchNotice: 'Voice not recognised: that sentence was dropped and not sent',
+  speakerUnavailableNotice: 'Speaker check unavailable: that sentence was dropped and not sent',
+  secSpeaker: 'Speaker verification (only your voice)',
+  speakerDesc: 'Record 3 samples of 5 s. Before each sentence is sent, the host compares the voice locally and drops it with a notice if it does not sound like you. Only the voiceprint numbers are stored (0600 file), never the audio. The model runs on this machine.',
+  speakerSuggest: 'allowLan is on (reachable from the LAN): consider speaker verification — set speakerVerify.enabled: true in the plugin config and enrol your voice here.',
+  speakerStateOn: 'Status: on',
+  speakerStateOff: 'Status: off (set speakerVerify.enabled in the plugin config)',
+  speakerStateNotEnrolled: 'Status: on, but no voice is enrolled yet — until you enrol, every sentence is sent as before',
+  speakerEnrolledAt: 'Enrolled · {date}',
+  speakerNotEnrolled: 'Not enrolled',
+  speakerEnroll: 'Enrol my voice (3 × 5 s)',
+  speakerReenroll: 'Re-enrol',
+  speakerDelete: 'Delete voiceprint',
+  speakerCancel: 'Cancel',
+  speakerReadThis: 'Read aloud naturally:',
+  speakerPhrase1: 'Namaste, aaj ke campaign aur leads ka update chahiye, please report bana do.',
+  speakerPhrase2: 'Hello, please check the postback logs and tell me the payout for yesterday.',
+  speakerPhrase3: 'Kal subah tak saare clients ko final report email kar dena, theek hai?',
+  speakerRecording: 'Recording {n}/3 · {s} s left',
+  speakerProcessing: 'Computing the voiceprint on this machine…',
+  speakerSaved: 'Saved: only the voiceprint numbers are stored, never the audio',
+  speakerDeleted: 'Voiceprint deleted',
+  speakerStats: 'Threshold {th} · checked {checks} · dropped {rejects} · p95 {p95} ms',
+  speakerErrMic: 'Cannot use the microphone (allow microphone access)',
+  speakerErrTooShort: 'Recording too short, try again',
+  speakerErrTooQuiet: 'Almost no sound — move closer to the mic and try again',
+  speakerErrInconsistent: 'The three samples do not sound like one person — re-enrol in a quiet place',
+  speakerErrModel: 'Speaker model unavailable (download or load failed) — check the network and retry',
+  speakerErrForbidden: 'Enrol / delete only works on the computer that runs dsh',
+  speakerErrGeneric: 'Enrolment failed, try again',
 }
 
 /**

@@ -1816,6 +1816,9 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
         if (p.code === 'remote_asr_unavailable') {
           busApi.setNotice(t('remoteAsrUnavailableNotice'))
         }
+        // Maya patch A4: segment dropped by speaker verification (never sent).
+        if (p.code === 'speaker_mismatch') busApi.setNotice(t('speakerMismatchNotice'))
+        if (p.code === 'speaker_unavailable') busApi.setNotice(t('speakerUnavailableNotice'))
       } catch {
         // ignore malformed frame
       }

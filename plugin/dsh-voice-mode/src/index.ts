@@ -87,6 +87,9 @@ import { REMOTE_ASR_HOST_CHECK_PATH, remoteAsrHostCheckHandler } from './remote-
 import { classifyVoicePrompt, decideVoicePrompt, effectivePolicyMode, readBackOn, READ_BACK_DEFAULTS, VOICE_POLICY_DEFAULTS, type ReadBackConfig, type VoicePolicyConfig } from './voice-policy.ts'
 import { VOICE_AUDIT_DEFAULTS, VOICE_AUDIT_DIR, VoiceAuditLog, type VoiceAuditConfig } from './voice-audit.ts'
 import { VOICE_AUDIT_PATH, VOICE_POLICY_DECISION_PATH, VOICE_POLICY_PATH, voiceAuditHandler, voicePolicyDecisionHandler, voicePolicyHandler } from './voice-guard-route.ts'
+import { SPEAKER_NOTICE_TEMPLATES, SPEAKER_VERIFY_DEFAULTS, type SpeakerVerifyConfig } from './speaker-verify.ts'
+import { createSpeakerHost } from './speaker-host.ts'
+import { SPEAKER_DELETE_PATH, SPEAKER_ENROLL_PATH, SPEAKER_STATUS_PATH, speakerDeleteHandler, speakerEnrollHandler, speakerStatusHandler } from './speaker-route.ts'
 
 export const name = 'voice-mode'
 
@@ -657,6 +660,8 @@ export interface Config {
   voiceAudit: VoiceAuditConfig
   /** Maya patch C1: voice router (control / status / chat / task) for final transcripts. */
   voiceRouter: VoiceRouterConfig
+  /** Maya patch A4: speaker verification (off by default; 'auto' only suggests it when allowLan is on). */
+  speakerVerify: SpeakerVerifyConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -815,6 +820,13 @@ export const VoiceRouterSchema: z<VoiceRouterConfig> = z.object({
   riskyWords: z.array(z.string()).default([]).description('Extra risky words; risky utterances always go to the agent, never to chat.'),
 })
 
+/** Maya patch A4: speaker verification of each final segment (host-only model; embeddings only, never audio). */
+export const SpeakerVerifySchema: z<SpeakerVerifyConfig> = z.object({
+  enabled: z.union([z.boolean(), z.const('auto')]).default(SPEAKER_VERIFY_DEFAULTS.enabled).description("Drop final segments that do not sound like the enrolled owner. 'auto' never enables it: it only suggests it in Settings when allowLan is on."),
+  threshold: z.number().min(0).max(1).default(SPEAKER_VERIFY_DEFAULTS.threshold).description('Cosine similarity needed to accept a segment (higher = stricter).'),
+  minSegmentMs: z.number().min(0).max(10000).default(SPEAKER_VERIFY_DEFAULTS.minSegmentMs).description('Shorter segments are dropped while verification is on (too short to verify).'),
+})
+
 /** Maya patch P2-9/P2-10: optional talker LLM (empty baseUrl = dsh llm service with the default model). */
 export const TalkerSchema: z<TalkerConfig> = z.object({
   baseUrl: z.string().default(TALKER_DEFAULTS.baseUrl).description('OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model).'),
@@ -942,6 +954,7 @@ export const Config: z<Config> = z.object({
   readBack: ReadBackSchema,
   voiceAudit: VoiceAuditSchema,
   voiceRouter: VoiceRouterSchema,
+  speakerVerify: SpeakerVerifySchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -1371,6 +1384,23 @@ export function apply(ctx: Context, config: Config): void {
   ctx.effect(() => () => {
     void closePinnedAgents()
   })
+  // Maya patch A4: speaker verification (enabled !== true → zero work; drops happen before remote ASR).
+  const speaker = createSpeakerHost({
+    cacheDir: config.cacheDir,
+    modelHost: () => vset.modelHost,
+    allowCustomHost: config.allowCustomModelHost,
+    allowLan: config.allowLan,
+    settingsFile,
+    config: () => config.speakerVerify,
+    broadcast,
+    audit: voiceAudit, // integration: A5 audit log records speaker drops
+    onReject: (sid, v) => {
+      broadcast('asr-notice', { code: v.reason === 'speaker_unavailable' ? 'speaker_unavailable' : 'speaker_mismatch', sessionId: sid })
+      if (v.streakStart && sid === activeVoiceSession && vset.readAloud !== 'off') queue.enqueue(sid, SPEAKER_NOTICE_TEMPLATES[spokenLang(sid)])
+    },
+  })
+  ctx.effect(() => () => speaker.dispose())
+  speaker.warmup()
   const asr = createAsrRuntime({
     cacheDir: config.cacheDir,
     modelHost: () => vset.modelHost,
@@ -1386,6 +1416,7 @@ export function apply(ctx: Context, config: Config): void {
     },
     // Maya patch P1-5: passive remote ASR timing (only called when remote ASR is configured).
     onRemoteAsrTiming: (sid, ms, status) => latency.noteRemoteAsr(sid, ms, status, Date.now()),
+    speakerCheck: (sid, samples) => speaker.speakerCheck(sid, samples), // Maya patch A4
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
     silenceMs: () => vset.silenceMs,
     // 批 2：SenseVoice ITN 实时读取；变更触发 worker 重建。
@@ -2092,6 +2123,28 @@ export function apply(ctx: Context, config: Config): void {
   voiceAudit.maybePrune()
   const voiceAuditPrune = setInterval(() => voiceAudit.maybePrune(), 3_600_000)
   ctx.effect(() => () => clearInterval(voiceAuditPrune))
+  // Maya patch A4: speaker verification status / enrol / delete (enrol + delete: always loopback, like settings writes).
+  {
+    const deps = {
+      denyNonLoopback,
+      denyNonLoopbackStrict: (req: IncomingMessage, res: ServerResponse): boolean => {
+        if (isLoopbackRequest(req)) return false
+        respondJson(res, 403, { code: 'forbidden', error: 'loopback only' })
+        return true
+      },
+      denyCrossOrigin,
+      allow: (req: IncomingMessage, b: 'status' | 'enroll' | 'delete') =>
+        limiter.hit(`speaker-${b}:${clientKey(req)}`, b === 'status' ? 60 : 10, 60000),
+      respond: respondJson,
+      status: () => speaker.status(),
+      embedder: () => speaker.embedder(),
+      save: (p: { owner: Float32Array; samples: Float32Array[] }) => speaker.save(p),
+      remove: () => speaker.remove(),
+    }
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: `${base}${SPEAKER_STATUS_PATH}`, handler: speakerStatusHandler(deps) }))
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: `${base}${SPEAKER_ENROLL_PATH}`, handler: speakerEnrollHandler(deps) }))
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: `${base}${SPEAKER_DELETE_PATH}`, handler: speakerDeleteHandler(deps) }))
+  }
 
   ctx.effect(() =>
     ctx.webServer.register({

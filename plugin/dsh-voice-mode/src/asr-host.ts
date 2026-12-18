@@ -106,6 +106,9 @@ export interface AsrRuntimeOptions {
   replaceText?: (text: string, isFinal?: boolean) => string
   /** Maya patch P0-4: observe each non-empty FINAL transcript (after replacements); observe-only. */
   onFinalText?: (sessionId: string, text: string) => void
+  /** Maya patch A4: speaker check of each final segment BEFORE remote ASR / SenseVoice. `true` (sync) = pass with
+   *  zero extra work (feature off); false / Promise<false> = drop the segment (empty final, nothing sent). */
+  speakerCheck?: (sessionId: string, samples: readonly Float32Array[]) => boolean | Promise<boolean>
 }
 
 export interface AsrRuntime {
@@ -737,6 +740,12 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
       // 定稿工作封装为 promise 并登记，供并发 final 复用。
       const finalizeP = (async (): Promise<string> => {
         const all = seg.allSamples
+        // Maya patch A4: not the enrolled owner → drop before any transcription (no audio leaves the host).
+        const speakerOk = all.length > 0 && options.speakerCheck ? options.speakerCheck(sessionId, all) : true
+        if (speakerOk !== true && !(await speakerOk)) {
+          freeSegment(seg)
+          return ''
+        }
         let senseTimer: ReturnType<typeof setTimeout> | null = null
         const remote = activeRemoteAsr()
         // Maya patch: remote result is tagged — '' = no speech (never falls back), DROP = discard the segment.

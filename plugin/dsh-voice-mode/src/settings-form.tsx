@@ -34,6 +34,7 @@ import { REPLACEMENTS_MAX_PAYLOAD_BYTES, replacementsPayloadBytes } from './asr-
 import { formatShortcutForDisplay } from './mic-gesture.ts'
 import { RemoteAsrHostNotice, RemoteAsrTestButton, RemoteAsrUrlField } from './remote-asr-settings-form.tsx'
 import { VoiceAuditView } from './voice-audit-view.tsx'
+import { SpeakerSection } from './speaker-settings-form.tsx'
 
 const IS_MAC_UI = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')
 
@@ -3266,6 +3267,8 @@ export function VoiceSettingsCard({
                 </Row>
                 {/* Maya patch A5: read-only voice log (only when the audit log is on). */}
                 {voiceAuditOn && <VoiceAuditView />}
+                {/* Maya patch A4: hidden unless speakerVerify is on, suggested ('auto' + allowLan) or a voiceprint exists. */}
+                <SpeakerSection GroupTitle={GroupTitle} />
                 <GroupTitle>{tr('segTuning')}</GroupTitle>
                 <Row name="echoGateDb" desc={tr('descEchoGate')}>
                   <NumberField score={scope} field="echoGateDb" value={value.echoGateDb ?? 6} min={3} max={12} step={1} />

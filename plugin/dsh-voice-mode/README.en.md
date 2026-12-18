@@ -404,6 +404,27 @@ Rules: http/https/ws/wss only, no `user:password@` in the URL, redirects refused
 
 Developer tooling only; the plugin's runtime behaviour does not change. `test/fixtures/hinglish/` holds 66 short Maya-TTS clips (22 Hindi, 22 Hinglish, 22 English) with Zappian vocabulary and reference text. `node scripts/eval-asr.mjs --base-url http://<maya-host>:8201/v1 --model maya-transcribe --presets team-zappian` sends them through the same request the plugin makes and prints strict WER, transliteration-insensitive WER and CER per language, plus which team words were heard. `--baseline test/fixtures/hinglish/baseline.json` fails (exit 1) when WER gets worse by more than 2 points; `--stub identity|corrupt` runs offline for CI; `--rescore result.json` re-scores after a preset change without calling the server. The clips are TTS-generated: a real-voice set still has to be recorded (format in `test/fixtures/hinglish/real/README.md`). Baseline and normalisation rules: `docs/maya-asr-baseline.md` and `docs/maya-integration.md` in the repository. B2 adds `test/fixtures/hinglish-acoustic/` (18 small clips: a "matlab… campaign 15 ka payout" pause, barge-in, and backchannels "haan", "accha", "hmm", "ok", "theek hai") and `test/hinglish-acoustic.test.mjs`, which records today's gaps: a 2 s Hinglish hesitation pause ends the turn early, and a Hindi/Hinglish backchannel during speech counts as barge-in. Candidate rules (`src/hinglish-turn-cues.ts`) are tested but not wired in.
 
+### Speaker verification (`speakerVerify`)
+
+Maya patch A4. Only the enrolled owner's voice is sent. Useful in an open office, or when `allowLan` lets other devices reach the plugin.
+
+```yaml
+speakerVerify:
+  enabled: true        # false (default) | true | 'auto' (only shows a suggestion in Settings when allowLan is on)
+  threshold: 0.66      # cosine similarity needed to accept a segment (higher = stricter)
+  minSegmentMs: 700    # shorter segments are dropped while verification is on
+```
+
+**Enrol.** Settings → Voice Mode → Advanced → "Speaker verification" → **Enrol my voice (3 × 5 s)**. Read the three sentences shown, at your normal distance from the microphone, in a quiet moment. The browser records with the same microphone settings as voice mode, sends the 16 kHz audio to the host once, and keeps nothing. The host computes three speaker embeddings, checks that they sound like one person, and stores only the averaged embedding and the three per-sample embeddings in `voice-mode.speaker.json` (mode `0600`, next to the settings file). Audio is never written to disk. **Re-enrol** replaces the voiceprint; **Delete voiceprint** removes the file. Enrol and delete only work from the computer that runs dsh (loopback, also when `allowLan` is on), so a device on the LAN cannot replace your voiceprint. The section is hidden unless `enabled` is `true`, `'auto'` with `allowLan` on, or a voiceprint already exists.
+
+**What happens to each sentence.** When a segment ends, the host computes its embedding and compares it with yours **before** remote ASR or SenseVoice. Below `threshold`, or shorter than `minSegmentMs`, the segment is dropped: it is not transcribed and nothing is sent. The status bar shows "Voice not recognised" and one short spoken notice plays once per streak of dropped segments. If the model cannot load, segments are dropped too (fail-closed). While `enabled: true` but nobody is enrolled, segments pass as before and Settings says so.
+
+**Model.** 3D-Speaker CAM++ (Chinese + English, 16 kHz, 192-dim, ~28 MB) from `csukuangfj/speaker-embedding-models`, pinned revision and SHA-256, fetched by the same downloader as the other models (Hugging Face allow-list, resumable, verified) into the model cache. It runs on the host CPU with sherpa-onnx-node: about 25 ms for a 3 s segment (p95, 2 threads, ARM). With `enabled` not `true` nothing is read or loaded.
+
+**Accuracy.** On a proxy set of 8 Maya TTS voices (3 enrolment + 10 test sentences each, leave-one-out), threshold 0.66 gives owner accept 98.8 % and other-speaker reject 95.4 %. TTS voices are only a proxy: measure real people (target ≥ 95 % each) before you rely on it. If your own voice gets rejected, lower `threshold` a little (0.60); if colleagues get through, raise it (0.70). Fixtures: `test/fixtures/speaker/` (generator: `scripts/gen-speaker-fixtures.mjs`).
+
+**Routes.** `GET /voice-mode/speaker/status` (state only, never embeddings; loopback unless `allowLan`), `POST /voice-mode/speaker/enroll` (`{ samples: [base64 Int16 PCM 16 kHz] × 3 }`, 2–8 s each) and `POST /voice-mode/speaker/delete` (both always loopback, same origin, 10 per minute, bounded body).
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:

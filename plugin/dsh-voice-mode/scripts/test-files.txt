@@ -141,3 +141,4 @@ test/hinglish-acoustic.test.mjs
 test/voice-router.test.mjs
 test/progress-talker.test.mjs
 test/voice-sessions.test.mjs
+test/speaker-verify.test.mjs

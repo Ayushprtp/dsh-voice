@@ -27,6 +27,8 @@ export type HostErrorCode =
   | 'preview_unknown'
   | 'sense_degraded'
   | 'remote_asr_unavailable'
+  | 'speaker_mismatch'
+  | 'speaker_unavailable'
   | 'internal'
 
 /** 错误码 → 词典键（zh/en 均有对应文案）。 */
@@ -49,6 +51,8 @@ export const ERROR_I18N_KEY: Readonly<Record<HostErrorCode, TKey>> = {
   preview_unknown: 'previewCheck',
   sense_degraded: 'senseDegradedNotice',
   remote_asr_unavailable: 'remoteAsrUnavailableNotice',
+  speaker_mismatch: 'speakerMismatchNotice',
+  speaker_unavailable: 'speakerUnavailableNotice',
   internal: 'errInternal',
 }
 
