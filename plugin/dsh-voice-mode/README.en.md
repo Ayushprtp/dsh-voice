@@ -340,6 +340,10 @@ Maya patch P1-6. With `ttsEngine: openai` pointed at a Maya TTS server, set `may
 
 Behaviour: one socket is opened when the engine starts and reused by all sessions (a new connection per sentence costs ~300 ms more). If the socket cannot open, the server sends an error, or no audio arrives in time, the sentence is synthesized through `/audio/speech` and the stream rests for 30 s. If the stream breaks after audio started, that sentence ends early (it is not read twice). Barge-in cancels the server context at once and drops every remaining frame (queue epoch + client reject line). Each segment is sent to the browser as a 24 kHz mono 16-bit WAV and scheduled back to back; the client also accepts raw `audio/pcm` chunks. The settings-card preview still uses `/audio/speech`. Needs Node 22+ (global `WebSocket`); older runtimes use `/audio/speech`.
 
+### Phones over Tailscale (Maya E1–E5)
+
+**HTTPS (E1).** Browsers open the microphone only on HTTPS or localhost. dsh-host-webserver 0.2.1 and later serves HTTPS with `tls: { certFile, keyFile }`. `scripts/make-local-cert.sh <tailscale-ip> <magicdns-name>` (openssl only) makes a name-constrained local CA (kept `0600` on the host) and a server certificate, and prints the dsh snippet and the `ca.crt` to install on the phone. Steps for Android and iOS, Tailscale and troubleshooting: `docs/maya-https-phones.md`. When the page is plain HTTP on a non-local address, Settings → Voice Mode shows a warning and a failed mic start says "Microphone needs HTTPS on phones"; on localhost or HTTPS nothing changes.
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:

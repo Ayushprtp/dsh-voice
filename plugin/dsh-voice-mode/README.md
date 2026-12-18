@@ -339,6 +339,10 @@ Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.
 
 行为：引擎启动时建立一条连接，所有会话共用（每句新建连接首音约慢 300 ms）。连接建不起来、服务端报错或首音超时，本句改走 `/audio/speech`，流式暂停 30 s。已开始出声后断流，该句就此结束（不会重读）。打断立即取消服务端上下文，并丢弃其余所有帧（队列 epoch + 客户端拒绝线）。每段以 24 kHz 单声道 16 位 WAV 下发给浏览器并首尾相接调度；客户端也接受裸 `audio/pcm` 分段。设置卡片「试听」仍走 `/audio/speech`。需要 Node 22+（全局 `WebSocket`），更老的运行时走 `/audio/speech`。
 
+### 手机经 Tailscale 使用（Maya E1–E5）
+
+**HTTPS（E1）。** 浏览器只在 HTTPS 或 localhost 上开放麦克风。dsh-host-webserver 0.2.1 及以后可用 `tls: { certFile, keyFile }` 提供 HTTPS。`scripts/make-local-cert.sh <tailscale-ip> <magicdns-name>`（只需 openssl）生成带名称约束的本地 CA（私钥 `0600` 留在宿主）和服务器证书，并打印 dsh 配置片段与需要装到手机上的 `ca.crt`。Android / iOS 安装步骤、Tailscale 用法与排错见 `docs/maya-https-phones.md`。页面为非本机地址的纯 HTTP 时，设置 → 语音模式顶部显示警告，麦克风启动失败时提示「麦克风需要 HTTPS」；localhost 或 HTTPS 下界面不变。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

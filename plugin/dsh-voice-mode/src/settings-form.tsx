@@ -33,6 +33,7 @@ import { computePendingFields } from './effective-pending.ts'
 import { REPLACEMENTS_MAX_PAYLOAD_BYTES, replacementsPayloadBytes } from './asr-replacements.ts'
 import { formatShortcutForDisplay } from './mic-gesture.ts'
 import { RemoteAsrTestButton, RemoteAsrUrlField } from './remote-asr-settings-form.tsx'
+import { SecureContextBanner } from './maya-access-form.tsx'
 
 const IS_MAC_UI = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')
 
@@ -2848,6 +2849,7 @@ export function VoiceSettingsCard({
       {!collapsed && (
         <div id={cardBodyId} style={setBody}>
           <EffectivePending effective={runtimeBoot} value={value} ready={snap?.status === 'ready'} />
+          <SecureContextBanner />
           <div style={{ marginTop: 4 }}>
             <SegmentTabs active={tab} onChange={setTab} />
             {tab === 'input' ? (

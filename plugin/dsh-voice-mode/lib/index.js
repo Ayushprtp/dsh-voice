@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "3d2da96";
+globalThis.__DSHVM_BUILD_TAG__ = "0945050";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -5788,7 +5788,11 @@ var en = {
   remoteAsrTestRedirect: "the server asked for a redirect (refused for safety)",
   remoteAsrTestNetwork: "network error",
   remoteAsrTestBadResponse: "the response is not valid JSON",
-  remoteAsrTestRateLimited: "too many tests, retry in a minute"
+  remoteAsrTestRateLimited: "too many tests, retry in a minute",
+  // Maya patch E1: microphone blocked on plain HTTP (phones over Tailscale / LAN).
+  micNeedsHttps: "Microphone needs HTTPS on phones: open dsh with https:// (see docs/maya-https-phones.md)",
+  httpsWarnTitle: "This page is not a secure connection (plain HTTP)",
+  httpsWarnBody: "Browsers allow the microphone only on HTTPS or localhost. For phones over Tailscale or the LAN, set up HTTPS for dsh as described in docs/maya-https-phones.md."
 };
 
 // src/llm-correct.ts

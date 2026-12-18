@@ -486,6 +486,10 @@ export const zh = {
   remoteAsrTestNetwork: '网络错误',
   remoteAsrTestBadResponse: '响应不是有效的 JSON',
   remoteAsrTestRateLimited: '测试太频繁，请一分钟后再试',
+  // Maya patch E1: microphone blocked on plain HTTP (phones over Tailscale / LAN).
+  micNeedsHttps: '麦克风需要 HTTPS：手机上请用 https:// 打开 dsh（见 docs/maya-https-phones.md）',
+  httpsWarnTitle: '当前页面不是安全连接（HTTP）',
+  httpsWarnBody: '浏览器只在 HTTPS 或 localhost 上允许使用麦克风。手机经 Tailscale / 局域网访问时，请按 docs/maya-https-phones.md 为 dsh 配置 HTTPS。',
 } as const
 
 export const en: Record<keyof typeof zh, string> = {
@@ -957,6 +961,10 @@ export const en: Record<keyof typeof zh, string> = {
   remoteAsrTestNetwork: 'network error',
   remoteAsrTestBadResponse: 'the response is not valid JSON',
   remoteAsrTestRateLimited: 'too many tests, retry in a minute',
+  // Maya patch E1: microphone blocked on plain HTTP (phones over Tailscale / LAN).
+  micNeedsHttps: 'Microphone needs HTTPS on phones: open dsh with https:// (see docs/maya-https-phones.md)',
+  httpsWarnTitle: 'This page is not a secure connection (plain HTTP)',
+  httpsWarnBody: 'Browsers allow the microphone only on HTTPS or localhost. For phones over Tailscale or the LAN, set up HTTPS for dsh as described in docs/maya-https-phones.md.',
 }
 
 /**

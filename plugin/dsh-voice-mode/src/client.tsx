@@ -92,6 +92,7 @@ import { takeOnceHint } from './once-hint.ts'
 import { redactSecrets } from './redact.ts'
 import { LatencyWindow, detectLatencyLang, formatLatencyLine, turnFromMarks, type LatencyLang, type LatencySummary } from './latency-stats.ts'
 import { concatPcm16Wavs, pcm16ToWav, rawPcmRate } from './pcm-wav.ts'
+import { micContextProblem, readPageEnv } from './mobile.ts'
 
 /** /presets 缓存（模块级，一次拉取；失败返回 null 且不缓存，下次重试）。 */
 let presetVoiceCache: Record<string, string> | null = null
@@ -4156,8 +4157,10 @@ export function MicButton({
       pendingHoldReleaseRef.current = false
       clearHoldExit()
       setLocalMode('off')
-      const msg =
-        e instanceof DOMException
+      // Maya patch E1: plain HTTP on a LAN / Tailscale address hides getUserMedia → say why (HTTPS needed).
+      const msg = micContextProblem(readPageEnv()) !== null
+        ? t('micNeedsHttps')
+        : e instanceof DOMException
           ? e.name === 'NotAllowedError'
             ? t('micDenied')
             : // UX：NotReadableError = 麦克风被占用（其他程序/标签页）——与「不可用」

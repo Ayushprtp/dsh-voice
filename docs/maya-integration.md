@@ -114,3 +114,19 @@ baseline. Turn on the telemetry flag (`localStorage.setItem('dsh-voice-mode.tele
 | 10-minute real voice session (Hindi + English) with telemetry on | human |
 | Approve the merge and push | human |
 | Any default that sends data off-machine | human |
+
+## 8. Phones (Stage E)
+
+### 8.1 HTTPS for phones (E1)
+
+Browsers block the microphone on plain HTTP except on localhost. dsh-host-webserver serves HTTPS from the
+0.2.1 line on (`tls: { certFile, keyFile }`; not in 0.1.x / 0.2.0). `scripts/make-local-cert.sh
+<tailscale-ip> <magicdns-name>` makes a local, name-constrained CA and a server certificate; full steps,
+phone CA install and troubleshooting are in `maya-https-phones.md`.
+
+| Item | Behaviour |
+|---|---|
+| Warning in Settings → Voice Mode | only when `isSecureContext` is false and the host is not localhost |
+| Error after a failed mic start | "Microphone needs HTTPS on phones" instead of the generic text, same condition |
+| Network | none (the check is local to the browser) |
+| Secrets | `ca.key` and `server.key` are `0600` on the host; only `ca.crt` goes to phones |
