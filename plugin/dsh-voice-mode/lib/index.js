@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "4ea4cf3";
+globalThis.__DSHVM_BUILD_TAG__ = "bf5813b";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -3548,6 +3548,641 @@ function mergeAsrReplacementPresets(user, presetNames) {
   return { rules: merged, userCount: user.length, unknown, dropped };
 }
 
+// src/talker.ts
+var TALKER_DEFAULTS = {
+  baseUrl: "",
+  model: "",
+  apiKey: "",
+  maxTokens: 60,
+  timeoutMs: 2500,
+  reasoningOff: true
+};
+function cleanSpoken(text) {
+  let t = String(text ?? "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/[*_`#>]/g, "").trim();
+  t = t.split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? "";
+  t = t.replace(/^["'“”‘’]+|["'“”‘’]+$/g, "").trim();
+  if (t.length > 240) t = t.slice(0, 240).replace(/\s+\S*$/, "") + ".";
+  return t;
+}
+function createTalker(config, ctx, fetchImpl = fetch) {
+  return async (system, user) => {
+    const c = { ...TALKER_DEFAULTS, ...config() ?? {} };
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(new Error("talker timeout")), Math.max(100, c.timeoutMs));
+    timer.unref?.();
+    const safeUser = redactSecrets(user);
+    try {
+      let out = "";
+      const base = c.baseUrl.trim().replace(/\/+$/, "");
+      if (base) {
+        const headers = { "content-type": "application/json" };
+        if (c.apiKey) headers.authorization = `Bearer ${c.apiKey}`;
+        const body = {
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: safeUser }
+          ],
+          max_tokens: c.maxTokens,
+          temperature: 0.3,
+          stream: false
+        };
+        if (c.model) body.model = c.model;
+        if (c.reasoningOff) body.reasoning_effort = "off";
+        const r = await fetchImpl(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify(body), signal: ac.signal });
+        if (!r.ok) return null;
+        const j = await r.json();
+        const content = j?.choices?.[0]?.message?.content;
+        out = typeof content === "string" ? content : "";
+      } else {
+        const llm = ctx?.get?.("llm");
+        const sel = ctx?.get?.("agentDefaultModel")?.currentSelection?.();
+        if (!llm || typeof llm.stream !== "function" || !sel?.provider || !sel?.model) return null;
+        for await (const chunk of llm.stream({
+          provider: sel.provider,
+          model: sel.model,
+          system,
+          maxTokens: c.maxTokens,
+          signal: ac.signal,
+          messages: [{ role: "user", content: [{ type: "text", text: safeUser }] }]
+        })) {
+          if (chunk && chunk.type === "text-delta" && typeof chunk.text === "string") out += chunk.text;
+          if (out.length > 1e3) break;
+        }
+      }
+      const spoken = cleanSpoken(out);
+      return spoken || null;
+    } catch (e) {
+      console.warn(`[dsh-voice-mode] talker failed: ${redactSecrets(e)}`);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+function talkOrFallback(talk, system, user, fallback, timeoutMs) {
+  if (!talk) return Promise.resolve(fallback);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (text) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(text && text.trim() ? text.trim() : fallback);
+    };
+    const timer = setTimeout(() => finish(null), Math.max(100, timeoutMs));
+    timer.unref?.();
+    talk(system, user).then(finish, () => finish(null));
+  });
+}
+
+// src/status-speech.ts
+var STATUS_DEFAULTS = {
+  enabled: "auto",
+  phrases: [
+    "status",
+    "progress",
+    "kya hua",
+    "kya huwa",
+    "kitna hua",
+    "kitna huwa",
+    "kitna hogaya",
+    "kitna ho gaya",
+    "kahan tak",
+    "kaha tak",
+    "kahan pahuncha",
+    "kya chal raha",
+    "kya kar rahe",
+    "kya kar raha",
+    "kitni der",
+    "kitna time",
+    "kitna samay",
+    "ho gaya kya",
+    "hua kya",
+    "what are you doing",
+    "what's happening",
+    "whats happening",
+    "what is happening",
+    "how long",
+    "how much longer",
+    "are you done",
+    "done yet",
+    "where are you",
+    "how far",
+    "how's it going",
+    "hows it going",
+    "how is it going",
+    "\u0915\u094D\u092F\u093E \u0939\u0941\u0906",
+    "\u0915\u093F\u0924\u0928\u093E \u0939\u0941\u0906",
+    "\u0915\u0939\u093E\u0902 \u0924\u0915",
+    "\u0915\u0939\u093E\u0901 \u0924\u0915",
+    "\u0915\u094D\u092F\u093E \u091A\u0932 \u0930\u0939\u093E",
+    "\u0915\u093F\u0924\u0928\u0940 \u0926\u0947\u0930",
+    "\u0938\u094D\u091F\u0947\u091F\u0938"
+  ],
+  fillers: [
+    "hai",
+    "he",
+    "hain",
+    "h",
+    "kya",
+    "bhai",
+    "yaar",
+    "abhi",
+    "ab",
+    "tak",
+    "ka",
+    "ki",
+    "ke",
+    "ko",
+    "batao",
+    "bata",
+    "bolo",
+    "pahuncha",
+    "pahunche",
+    "pahunchi",
+    "pohcha",
+    "pohche",
+    "aur",
+    "lagega",
+    "lagegi",
+    "hua",
+    "raha",
+    "rahe",
+    "ho",
+    "gaya",
+    "the",
+    "so",
+    "far",
+    "is",
+    "it",
+    "what",
+    "whats",
+    "now",
+    "right",
+    "current",
+    "please",
+    "ok",
+    "okay",
+    "hey",
+    "and",
+    "still",
+    "with",
+    "that",
+    "this",
+    "will",
+    "take",
+    "going",
+    "on",
+    "there",
+    "check",
+    "any",
+    "yet",
+    "maya",
+    "\u0939\u0948",
+    "\u092D\u093E\u0908",
+    "\u0905\u092D\u0940",
+    "\u0924\u0915",
+    "\u0915\u093E",
+    "\u0915\u0940",
+    "\u092C\u0924\u093E\u0913",
+    "\u092A\u0939\u0941\u0902\u091A\u093E",
+    "\u092A\u0939\u0941\u0901\u091A\u093E",
+    "\u0930\u0939\u093E",
+    "\u0939\u0941\u0906"
+  ],
+  maxWords: 7,
+  language: "auto",
+  hinglish: {
+    busy: "Abhi {tool} chal raha hai. {elapsed} ho gaye, {done} tool ho chuke.",
+    thinking: "Abhi soch raha hoon. {elapsed} ho gaye, {done} tool ho chuke."
+  },
+  english: {
+    busy: "Running {tool} now. {elapsed} so far, {done} tools done.",
+    thinking: "Still thinking. {elapsed} so far, {done} tools done."
+  },
+  useTalker: false
+};
+var HINGLISH_MARKERS = /* @__PURE__ */ new Set([
+  "hai",
+  "hain",
+  "kya",
+  "karo",
+  "kar",
+  "kardo",
+  "hoon",
+  "hu",
+  "nahi",
+  "nahin",
+  "mein",
+  "mujhe",
+  "bhai",
+  "yaar",
+  "abhi",
+  "kitna",
+  "kitni",
+  "kaise",
+  "kahan",
+  "kaha",
+  "batao",
+  "chahiye",
+  "hua",
+  "huwa",
+  "raha",
+  "rahe",
+  "gaya",
+  "karna",
+  "dekho",
+  "aur",
+  "bhi",
+  "tum",
+  "aap",
+  "ko",
+  "se",
+  "ka",
+  "ki",
+  "ke",
+  "wala",
+  "wali",
+  "theek",
+  "thik",
+  "haan",
+  "acha",
+  "accha"
+]);
+function normalizeUtterance(text) {
+  return String(text ?? "").toLowerCase().replace(/[’`]/g, "'").replace(/[^\p{L}\p{M}\p{N}' ]+/gu, " ").replace(/'(?![a-z])/g, " ").replace(/\s+/g, " ").trim();
+}
+function detectSpokenLang2(text) {
+  const s = String(text ?? "");
+  if (/[\u0900-\u097F]/.test(s)) return "hinglish";
+  const words = normalizeUtterance(s).split(" ").filter(Boolean);
+  return words.some((w) => HINGLISH_MARKERS.has(w)) ? "hinglish" : "english";
+}
+function resolveLang(setting, text) {
+  return setting === "hinglish" || setting === "english" ? setting : detectSpokenLang2(text);
+}
+function isStatusQuestion(text, cfg = STATUS_DEFAULTS) {
+  const words = normalizeUtterance(text).split(" ").filter(Boolean);
+  if (!words.length || words.length > Math.max(1, cfg.maxWords)) return false;
+  const used = new Array(words.length).fill(false);
+  let found = false;
+  const phrases = cfg.phrases.map((p2) => normalizeUtterance(p2).split(" ").filter(Boolean)).filter((p2) => p2.length).sort((a, b) => b.length - a.length);
+  for (const p2 of phrases) {
+    for (let i = 0; i + p2.length <= words.length; i++) {
+      if (used.slice(i, i + p2.length).some(Boolean)) continue;
+      if (p2.every((w, k) => words[i + k] === w)) {
+        for (let k = 0; k < p2.length; k++) used[i + k] = true;
+        found = true;
+      }
+    }
+  }
+  if (!found) return false;
+  const fillers = new Set(cfg.fillers.map((f) => normalizeUtterance(f)).filter(Boolean));
+  return words.every((w, i) => used[i] || fillers.has(w));
+}
+function formatElapsed(ms, lang) {
+  const total = Math.max(0, Math.round(ms / 1e3));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  if (lang === "hinglish") {
+    if (m === 0) return `${s} second`;
+    return s ? `${m} minute ${s} second` : `${m} minute`;
+  }
+  const unit = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  if (m === 0) return unit(s, "second");
+  return s ? `${unit(m, "minute")} ${unit(s, "second")}` : unit(m, "minute");
+}
+function fillTemplate(template, vars) {
+  return template.replace(/\{(\w+)\}/g, (all, k) => k in vars ? String(vars[k]) : all);
+}
+function buildStatusAnswer(snap, now, lang, cfg = STATUS_DEFAULTS, labels = {}) {
+  const t = lang === "hinglish" ? { ...STATUS_DEFAULTS.hinglish, ...cfg.hinglish } : { ...STATUS_DEFAULTS.english, ...cfg.english };
+  const done = snap.tools.filter((r) => r.endedAt !== null).length;
+  const vars = {
+    tool: snap.current ? spokenToolLabel(snap.current.name || "tool", labels) : "",
+    elapsed: formatElapsed(now - snap.startedAt, lang),
+    done,
+    steps: snap.steps
+  };
+  return fillTemplate(snap.current ? t.busy : t.thinking, vars);
+}
+function talkerStatusPrompt(lang) {
+  return lang === "hinglish" ? "You are a voice assistant giving a progress update. Reply with ONE short spoken sentence in Hinglish (Roman script), max 25 words, no markdown, no lists. Say what has been found so far and what is running now." : "You are a voice assistant giving a progress update. Reply with ONE short spoken sentence in English, max 25 words, no markdown, no lists. Say what has been found so far and what is running now.";
+}
+var StatusResponder = class {
+  tracker;
+  config;
+  autoOn;
+  labels;
+  sink;
+  talk;
+  talkTimeoutMs;
+  now;
+  constructor(opts) {
+    this.tracker = opts.tracker;
+    this.config = opts.config;
+    this.autoOn = opts.autoOn;
+    this.labels = opts.labels ?? (() => ({}));
+    this.sink = opts.sink;
+    this.talk = opts.talk;
+    this.talkTimeoutMs = opts.talkTimeoutMs ?? (() => 2500);
+    this.now = opts.now ?? Date.now;
+  }
+  cfg() {
+    return { ...STATUS_DEFAULTS, ...this.config() ?? {} };
+  }
+  /** Effective on/off (resolves 'auto'). The client is told this flag via /config. */
+  enabled() {
+    const e = this.cfg().enabled;
+    return e === true || e === "auto" && this.autoOn();
+  }
+  /**
+   * Answer `text` if it is a status question about a running turn of `sessionId`.
+   * Returns true when handled (the answer is spoken; the caller must NOT send the text to the agent).
+   * The answer is enqueued synchronously, or (talker on) within the talker deadline.
+   */
+  handle(sessionId, text, canSpeak) {
+    if (!this.enabled() || !sessionId || !canSpeak()) return false;
+    const c = this.cfg();
+    if (!isStatusQuestion(text, c)) return false;
+    const snap = this.tracker.snapshot(sessionId);
+    if (!snap) return false;
+    const lang = resolveLang(c.language, text);
+    const answer = buildStatusAnswer(snap, this.now(), lang, c, this.labels());
+    if (!c.useTalker || !this.talk || !snap.lastToolResults.length) {
+      this.sink.enqueue(sessionId, answer);
+      return true;
+    }
+    const facts = `State: ${answer}
+Latest tool results:
+${snap.lastToolResults.join("\n---\n").slice(0, 3e3)}`;
+    void talkOrFallback(this.talk, talkerStatusPrompt(lang), facts, answer, this.talkTimeoutMs()).then((line) => {
+      if (canSpeak()) this.sink.enqueue(sessionId, line);
+    });
+    return true;
+  }
+};
+
+// src/turn-tracker.ts
+var MAX_RESULT_CHARS = 1500;
+function textOfBlocks(blocks) {
+  if (typeof blocks === "string") return blocks;
+  if (!Array.isArray(blocks)) return "";
+  const parts = [];
+  for (const b of blocks) {
+    if (!b || typeof b !== "object") continue;
+    if (b.type === "text" && typeof b.text === "string") parts.push(b.text);
+  }
+  return parts.join(" ");
+}
+function readRequestContext(messages, captureResults) {
+  let lastUserText = "";
+  const toolResults = [];
+  if (!Array.isArray(messages)) return { lastUserText, toolResults };
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (!m || typeof m !== "object" || !Array.isArray(m.content)) {
+      if (m && m.role === "user" && typeof m.content === "string" && !lastUserText) lastUserText = m.content;
+      continue;
+    }
+    const blocks = m.content;
+    const results = blocks.filter((b) => b && b.type === "tool-result");
+    if (captureResults && results.length && !toolResults.length) {
+      for (const r of results) {
+        const t = textOfBlocks(r.content).trim();
+        if (t) toolResults.push(t.slice(0, MAX_RESULT_CHARS));
+      }
+    }
+    if (m.role === "user" && !results.length && !lastUserText) {
+      lastUserText = textOfBlocks(m.content);
+    }
+    if (lastUserText && (toolResults.length || !captureResults)) break;
+  }
+  return { lastUserText, toolResults };
+}
+var TurnTracker = class {
+  turns = /* @__PURE__ */ new Map();
+  now;
+  constructor(now = Date.now) {
+    this.now = now;
+  }
+  /** A model step started for this session (first one opens the turn). */
+  onStreamStart(sessionId, messages, captureResults = false) {
+    const t = this.now();
+    let s = this.turns.get(sessionId);
+    if (!s) {
+      s = { startedAt: t, steps: 0, tools: [], stepIds: /* @__PURE__ */ new Set(), lastToolResults: [], lastUserText: "" };
+      this.turns.set(sessionId, s);
+    }
+    s.steps += 1;
+    s.stepIds.clear();
+    for (const tool of s.tools) if (tool.endedAt === null) tool.endedAt = t;
+    if (messages !== void 0) {
+      const ctx = readRequestContext(messages, captureResults);
+      if (ctx.lastUserText) s.lastUserText = ctx.lastUserText;
+      if (ctx.toolResults.length) s.lastToolResults = ctx.toolResults;
+    }
+  }
+  /** A tool-call chunk (argument deltas repeat; deduplicated by call id, or by name when no id). */
+  onToolCall(sessionId, id, name2) {
+    const s = this.turns.get(sessionId);
+    if (!s) return;
+    const key2 = id || (name2 ? `name:${name2}` : "");
+    if (!key2) return;
+    const existing = s.tools.find((r) => r.id === key2 && r.endedAt === null);
+    if (existing) {
+      if (name2 && !existing.name) existing.name = name2;
+      return;
+    }
+    if (s.stepIds.has(key2)) return;
+    s.stepIds.add(key2);
+    s.tools.push({ id: key2, name: name2 ?? "", startedAt: this.now(), endedAt: null });
+  }
+  snapshot(sessionId) {
+    const s = this.turns.get(sessionId);
+    if (!s) return void 0;
+    const open = s.tools.filter((r) => r.endedAt === null);
+    return {
+      startedAt: s.startedAt,
+      steps: s.steps,
+      tools: s.tools.map((r) => ({ ...r })),
+      current: open.length ? { ...open[open.length - 1] } : null,
+      lastToolResults: [...s.lastToolResults],
+      lastUserText: s.lastUserText
+    };
+  }
+  /** The turn finished (or errored / was cancelled): forget it. */
+  onTurnEnd(sessionId) {
+    this.turns.delete(sessionId);
+  }
+  dispose() {
+    this.turns.clear();
+  }
+};
+
+// src/turn-summary.ts
+var TURN_SUMMARY_DEFAULTS = {
+  enabled: "auto",
+  minDurationMs: 2e4,
+  minTools: 3,
+  holdMs: 2e3,
+  language: "auto",
+  hinglish: { tools: "Ho gaya: {tools} chale, {elapsed} laga.", noTools: "Ho gaya, {elapsed} laga." },
+  english: { tools: "Done: {tools} ran in {elapsed}.", noTools: "Done after {elapsed}." },
+  useTalker: false
+};
+function isLongTurn(snap, now, cfg) {
+  const byTime = cfg.minDurationMs > 0 && now - snap.startedAt >= cfg.minDurationMs;
+  const byTools = cfg.minTools > 0 && snap.tools.length >= cfg.minTools;
+  return byTime || byTools;
+}
+function buildTurnSummary(snap, now, lang, cfg = TURN_SUMMARY_DEFAULTS) {
+  const base = lang === "hinglish" ? TURN_SUMMARY_DEFAULTS.hinglish : TURN_SUMMARY_DEFAULTS.english;
+  const t = { ...base, ...lang === "hinglish" ? cfg.hinglish : cfg.english };
+  const n = snap.tools.length;
+  return fillTemplate(n ? t.tools : t.noTools, {
+    tools: `${n} ${n === 1 ? "tool" : "tools"}`,
+    count: n,
+    elapsed: formatElapsed(now - snap.startedAt, lang),
+    steps: snap.steps
+  });
+}
+function talkerSummaryPrompt(lang) {
+  return lang === "hinglish" ? "You are a voice assistant. In ONE short spoken sentence in Hinglish (Roman script), max 20 words, no markdown, say that the task is done and the main outcome. The full answer is read right after you." : "You are a voice assistant. In ONE short spoken sentence in English, max 20 words, no markdown, say that the task is done and the main outcome. The full answer is read right after you.";
+}
+var TurnSummarizer = class {
+  tracker;
+  config;
+  autoOn;
+  talk;
+  talkTimeoutMs;
+  now;
+  /** Sessions whose summary was already spoken (or decided) in the current turn. */
+  spoken = /* @__PURE__ */ new Set();
+  /** Sessions with a talker summary in flight → callbacks to run once it is enqueued. */
+  pending = /* @__PURE__ */ new Map();
+  constructor(opts) {
+    this.tracker = opts.tracker;
+    this.config = opts.config;
+    this.autoOn = opts.autoOn;
+    this.talk = opts.talk;
+    this.talkTimeoutMs = opts.talkTimeoutMs ?? (() => 2500);
+    this.now = opts.now ?? Date.now;
+  }
+  cfg() {
+    return { ...TURN_SUMMARY_DEFAULTS, ...this.config() ?? {} };
+  }
+  enabled() {
+    const e = this.cfg().enabled;
+    return e === true || e === "auto" && this.autoOn();
+  }
+  /** Gate for one model step of `sessionId`. `enqueue` must re-check speak/mute at call time. */
+  beginStep(sessionId, enqueue) {
+    let state = "pass";
+    let held = [];
+    let holdStart = 0;
+    let ended = false;
+    let abortedDuringPending = false;
+    const release = () => {
+      const out = held;
+      held = [];
+      for (const s of out) enqueue(s);
+    };
+    const commit = () => {
+      const c = this.cfg();
+      const snap = this.tracker.snapshot(sessionId);
+      this.spoken.add(sessionId);
+      if (!snap) {
+        state = "done";
+        release();
+        return;
+      }
+      const now = this.now();
+      const lang = c.language === "hinglish" || c.language === "english" ? c.language : detectSpokenLang2(snap.lastUserText);
+      const line = buildTurnSummary(snap, now, lang, c);
+      if (!c.useTalker || !this.talk) {
+        enqueue(line);
+        state = "done";
+        release();
+        return;
+      }
+      state = "pending";
+      const waiters = [];
+      this.pending.set(sessionId, waiters);
+      const facts = `Outcome: ${line}
+Latest tool results:
+${snap.lastToolResults.join("\n---\n").slice(0, 3e3) || "(none)"}`;
+      void talkOrFallback(this.talk, talkerSummaryPrompt(lang), facts, line, this.talkTimeoutMs()).then((spokenLine) => {
+        if (this.pending.get(sessionId) === waiters) this.pending.delete(sessionId);
+        if (!abortedDuringPending) {
+          enqueue(spokenLine);
+          release();
+        }
+        held = [];
+        state = "done";
+        for (const w of waiters) w();
+      });
+    };
+    const checkHold = () => {
+      if (state === "hold" && this.now() - holdStart >= Math.max(0, this.cfg().holdMs)) commit();
+    };
+    return {
+      sentence: (text) => {
+        if (state === "pass") {
+          const snap = !ended && this.enabled() && !this.spoken.has(sessionId) ? this.tracker.snapshot(sessionId) : void 0;
+          if (snap && isLongTurn(snap, this.now(), this.cfg())) {
+            state = "hold";
+            holdStart = this.now();
+            held = [text];
+            checkHold();
+            return;
+          }
+          enqueue(text);
+          return;
+        }
+        if (state === "hold" || state === "pending") {
+          held.push(text);
+          if (state === "hold") checkHold();
+          return;
+        }
+        enqueue(text);
+      },
+      chunk: (chunk) => {
+        const toolCall = chunk.type === "tool-call-delta" || chunk.type === "finish" && chunk.reason?.kind === "tool-calls";
+        if (toolCall && (state === "hold" || state === "pass")) {
+          state = "done";
+          release();
+          return;
+        }
+        checkHold();
+      },
+      end: (aborted) => {
+        ended = true;
+        if (state === "hold") {
+          if (aborted) {
+            held = [];
+            state = "done";
+            return;
+          }
+          commit();
+          return;
+        }
+        if (state === "pending" && aborted) abortedDuringPending = true;
+      }
+    };
+  }
+  /** Run `done` (the turn-end signal) after any talker summary of this session has been enqueued. */
+  settle(sessionId, done) {
+    const waiters = this.pending.get(sessionId);
+    if (waiters) waiters.push(done);
+    else done();
+  }
+  /** The turn ended: the next turn may speak its own summary. */
+  onTurnEnd(sessionId) {
+    this.spoken.delete(sessionId);
+  }
+};
+
 // src/asr-replacements.ts
 import z from "@deepseek-ai/schemastery";
 var AsrReplacementSchema = z.object({
@@ -6770,6 +7405,42 @@ var MayaTtsSchema = z2.object({
   firstAudioTimeoutMs: z2.number().min(500).max(3e4).default(3e3).description("No audio within this time = use /audio/speech for this sentence."),
   idleTimeoutMs: z2.number().min(500).max(3e4).default(3e3).description("Longest gap between audio frames once a sentence started.")
 });
+var StatusTemplatesSchema = (d) => z2.object({
+  busy: z2.string().default(d.busy).description("A tool is running. {tool} {elapsed} {done} {steps}."),
+  thinking: z2.string().default(d.thinking).description("No tool is running. {elapsed} {done} {steps}.")
+});
+var StatusSpeechSchema = z2.object({
+  enabled: z2.union([z2.boolean(), z2.const("auto")]).default(STATUS_DEFAULTS.enabled).description("Answer short status questions from progress state instead of sending them to the agent. 'auto' = only when remoteAsr is configured."),
+  phrases: z2.array(z2.string()).default(STATUS_DEFAULTS.phrases).description("Status phrases (whole words, case-insensitive)."),
+  fillers: z2.array(z2.string()).default(STATUS_DEFAULTS.fillers).description("Words allowed around a status phrase; any other word means it is not a status question."),
+  maxWords: z2.number().min(1).max(20).default(STATUS_DEFAULTS.maxWords).description("Longer utterances are always sent to the agent."),
+  language: z2.union([z2.const("auto"), z2.const("hinglish"), z2.const("english")]).default(STATUS_DEFAULTS.language),
+  hinglish: StatusTemplatesSchema(STATUS_DEFAULTS.hinglish),
+  english: StatusTemplatesSchema(STATUS_DEFAULTS.english),
+  useTalker: z2.boolean().default(false).description("Summarise the latest tool results with the talker LLM (falls back to the template).")
+});
+var SummaryTemplatesSchema = (d) => z2.object({
+  tools: z2.string().default(d.tools).description('{tools} ("3 tools") {count} {elapsed} {steps}.'),
+  noTools: z2.string().default(d.noTools).description("Used when no tool ran. {elapsed} {steps}.")
+});
+var TurnSummarySchema = z2.object({
+  enabled: z2.union([z2.boolean(), z2.const("auto")]).default(TURN_SUMMARY_DEFAULTS.enabled).description("Speak a one-line outcome before the answer of a long turn. 'auto' = only when remoteAsr is configured."),
+  minDurationMs: z2.number().min(0).max(6e5).default(TURN_SUMMARY_DEFAULTS.minDurationMs).description("Long turn = at least this long (0 = ignore)..."),
+  minTools: z2.number().min(0).max(100).default(TURN_SUMMARY_DEFAULTS.minTools).description("...or at least this many tools (0 = ignore)."),
+  holdMs: z2.number().min(0).max(1e4).default(TURN_SUMMARY_DEFAULTS.holdMs).description("Max delay of the first answer sentences while waiting to know the step is the last one."),
+  language: z2.union([z2.const("auto"), z2.const("hinglish"), z2.const("english")]).default(TURN_SUMMARY_DEFAULTS.language),
+  hinglish: SummaryTemplatesSchema(TURN_SUMMARY_DEFAULTS.hinglish),
+  english: SummaryTemplatesSchema(TURN_SUMMARY_DEFAULTS.english),
+  useTalker: z2.boolean().default(false).description("One-sentence talker summary instead of the template (template on timeout).")
+});
+var TalkerSchema = z2.object({
+  baseUrl: z2.string().default(TALKER_DEFAULTS.baseUrl).description("OpenAI-compatible base URL, e.g. http://192.168.1.239:8091/v1. Empty = dsh llm service (agent default model)."),
+  model: z2.string().default(TALKER_DEFAULTS.model).description("Model name for the OpenAI-compatible endpoint, e.g. qwen4-35b-a3b."),
+  apiKey: z2.string().role("secret").default("").description("Bearer key; leave empty for servers without auth."),
+  maxTokens: z2.number().min(8).max(200).default(TALKER_DEFAULTS.maxTokens),
+  timeoutMs: z2.number().min(300).max(1e4).default(TALKER_DEFAULTS.timeoutMs).description("After this the template is spoken instead."),
+  reasoningOff: z2.boolean().default(TALKER_DEFAULTS.reasoningOff).description('Send reasoning_effort "off" (fast short replies).')
+});
 var OpenAiTtsConfig = z2.object({
   baseUrl: z2.string().default("").description("API base URL, e.g. https://api.openai.com/v1, https://openrouter.ai/api/v1 or a self-hosted server."),
   apiKey: z2.string().role("secret").default("").description("Bearer key; leave empty for servers without auth."),
@@ -6840,6 +7511,9 @@ var Config = z2.object({
   spokenStyle: SpokenStyleSchema,
   asrReplacementPresets: z2.array(z2.string()).default([]).description('Named replacement presets merged after asrReplacements (user rules win), e.g. ["team-zappian"].'),
   mayaTts: MayaTtsSchema,
+  statusSpeech: StatusSpeechSchema,
+  talker: TalkerSchema,
+  turnSummary: TurnSummarySchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -6968,6 +7642,7 @@ function apply(ctx, config) {
     if (sessionId === activeVoiceSession && activeTabId !== null && fromTabId !== activeTabId) return;
     queue.cancel(sessionId);
     progress.cancel(sessionId);
+    tracker.onTurnEnd(sessionId);
     turnGen.set(sessionId, (turnGen.get(sessionId) ?? 0) + 1);
   };
   const sessions = ctx.get("sessions");
@@ -7124,7 +7799,7 @@ function apply(ctx, config) {
       if (streakStart && notice && sid === activeVoiceSession && vset.readAloud !== "off") queue.enqueue(sid, notice);
     },
     // Maya patch P1-5: passive remote ASR timing (only called when remote ASR is configured).
-    onRemoteAsrTiming: (sid, ms, status) => latency.noteRemoteAsr(sid, ms, status, Date.now()),
+    onRemoteAsrTiming: (sid, ms, status2) => latency.noteRemoteAsr(sid, ms, status2, Date.now()),
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
     silenceMs: () => vset.silenceMs,
     // 批 2：SenseVoice ITN 实时读取；变更触发 worker 重建。
@@ -7276,6 +7951,25 @@ function apply(ctx, config) {
   const progress = new ProgressSpeaker(queue, () => config.progressSpeech, Date.now, remoteAsrOn, spokenLang);
   const attention = new AttentionAnnouncer(queue, progress, () => config.attentionSpeech, remoteAsrOn, spokenLang);
   const narrator = combineNarrators(attention, progress);
+  const tracker = new TurnTracker();
+  const talk = createTalker(() => config.talker, ctx);
+  const status = new StatusResponder({
+    tracker,
+    config: () => config.statusSpeech,
+    autoOn: remoteAsrOn,
+    labels: () => config.progressSpeech?.labels ?? {},
+    sink: queue,
+    talk,
+    talkTimeoutMs: () => config.talker?.timeoutMs ?? TALKER_DEFAULTS.timeoutMs
+  });
+  const turnSummary = new TurnSummarizer({
+    tracker,
+    config: () => config.turnSummary,
+    autoOn: remoteAsrOn,
+    talk,
+    talkTimeoutMs: () => config.talker?.timeoutMs ?? TALKER_DEFAULTS.timeoutMs
+  });
+  const wantToolResults = () => status.enabled() && status.cfg().useTalker || turnSummary.enabled() && turnSummary.cfg().useTalker;
   ctx.on("session/event", (session, event) => {
     const sid = session?.id;
     if (!sid || sid !== activeVoiceSession) return;
@@ -7416,6 +8110,23 @@ function apply(ctx, config) {
       }
     }
     tapInFlight.add(sessionId);
+    tracker.onStreamStart(sessionId, options.messages, wantToolResults());
+    const observer = { chunk: (c) => {
+      if (c.type === "tool-call-delta") tracker.onToolCall(sessionId, c.id, c.name);
+    } };
+    if (turnSummary.enabled()) {
+      const speakNow = vset.readAloud !== "off";
+      const gate = turnSummary.beginStep(sessionId, (text) => {
+        if (speakNow && !readMuted.has(sessionId) && turnGen.get(sessionId) === gen) queue.enqueue(sessionId, text);
+      });
+      const track = observer.chunk;
+      observer.chunk = (c) => {
+        track(c);
+        gate.chunk(c);
+      };
+      observer.sentence = gate.sentence;
+      observer.end = gate.end;
+    }
     return tapActiveStream(
       sessionId,
       next(),
@@ -7434,22 +8145,28 @@ function apply(ctx, config) {
       },
       vset.readAloud !== "off",
       () => readMuted.has(sessionId) || turnGen.get(sessionId) !== gen,
-      narrator
+      narrator,
+      observer
     );
   });
   ctx.on("agent/turn-stopping", ({ agent }) => {
     progress.onTurnEnd(agent.id);
     attention.onTurnEnd(agent.id);
-    queue.noteTurnEnd(agent.id);
+    tracker.onTurnEnd(agent.id);
+    turnSummary.onTurnEnd(agent.id);
+    turnSummary.settle(agent.id, () => queue.noteTurnEnd(agent.id));
   });
   ctx.on("agent/error", ({ agent }) => {
     progress.onTurnEnd(agent.id);
     attention.onTurnEnd(agent.id);
-    queue.noteTurnEnd(agent.id);
+    tracker.onTurnEnd(agent.id);
+    turnSummary.onTurnEnd(agent.id);
+    turnSummary.settle(agent.id, () => queue.noteTurnEnd(agent.id));
   });
   ctx.on("agent/pre-step", ({ agent, turn, step }, next) => {
     const sid = agent.id;
     if (sid === activeVoiceSession || sid === focusedSessionId) turnOfSession.set(sid, { turn, step });
+    if (step === 1) tracker.onTurnEnd(sid);
     return next();
   });
   const base = BASE_PATH;
@@ -7539,7 +8256,9 @@ function apply(ctx, config) {
           allowLan: config.allowLan,
           // Issue #78 排查副产物：宿主构建标签，供界面检测「宿主与界面版本不一致」
           // （插件升级后只刷新页面不重启宿主时，宿主侧修复不会生效，需明确提示）。
-          buildTag: BUILD_TAG
+          buildTag: BUILD_TAG,
+          // Maya patch P2-9: present only when on (payload unchanged when off).
+          ...status.enabled() ? { statusSpeech: true } : {}
         });
       }
     })
@@ -7651,6 +8370,37 @@ function apply(ctx, config) {
   ctx.effect(
     () => ctx.webServer.register({
       kind: "exact",
+      path: `${base}/status-query`,
+      handler: (req, res) => {
+        if (req.method !== "POST") {
+          res.setHeader("allow", "POST");
+          respondJson2(res, 405, { code: "method_not_allowed", error: "POST required" });
+          return;
+        }
+        if (denyNonLoopback(req, res)) return;
+        if (denyCrossOrigin(req, res)) return;
+        collectBody(req, res, MAX_JSON_BODY, (body) => {
+          let sid = "";
+          let text = "";
+          try {
+            const parsed = JSON.parse(body || "{}");
+            sid = typeof parsed.sessionId === "string" ? parsed.sessionId : "";
+            text = typeof parsed.text === "string" ? parsed.text : "";
+          } catch {
+          }
+          if (!config.enabled || !sid || sid !== activeVoiceSession || !limiter.hit(`status:${sid}`, 10, 1e4)) {
+            respondJson2(res, 200, { handled: false });
+            return;
+          }
+          const handled = status.handle(sid, text, () => vset.readAloud !== "off" && !readMuted.has(sid));
+          respondJson2(res, 200, { handled });
+        });
+      }
+    })
+  );
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: "exact",
       path: `${base}/toggle`,
       handler: (req, res) => {
         if (req.method !== "POST" && req.method !== "GET") {
@@ -7709,6 +8459,7 @@ function apply(ctx, config) {
             asr.reset(sessionId);
             queue.cancel(sessionId);
             progress.cancel(sessionId);
+            tracker.onTurnEnd(sessionId);
             const previous = activeVoiceSession;
             activeVoiceSession = sessionId;
             activeVoiceLang = normalizePromptLang(langRaw);
@@ -7734,6 +8485,7 @@ function apply(ctx, config) {
               }
               queue.cancel(sessionId);
               progress.cancel(sessionId);
+              tracker.onTurnEnd(sessionId);
               asr.reset(sessionId);
               clearTurnState(sessionId);
               broadcast("mode", { active: null, ownerTabId: null });
@@ -8315,22 +9067,27 @@ function collectBody(req, res, maxBytes, onBody) {
   req.on("error", () => {
   });
 }
-async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, speak = true, muted = () => false, progress) {
+async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, speak = true, muted = () => false, progress, observer) {
   progress?.onStepStart(sessionId);
   const segmenter = new SentenceSegmenter();
   let firstTokenBroadcast = false;
   let firstSentenceBroadcast = false;
   let flushed = false;
   let finishReason = null;
+  const say = (s) => {
+    if (observer?.sentence) observer.sentence(s);
+    else queue.enqueue(sessionId, s);
+  };
   const flushOnce = () => {
     if (flushed) return;
     flushed = true;
     for (const s of segmenter.flush()) {
-      if (speak && !muted()) queue.enqueue(sessionId, s);
+      if (speak && !muted()) say(s);
     }
   };
   try {
     for await (const chunk of inner) {
+      observer?.chunk(chunk);
       if (chunk.type === "text-delta" && chunk.text) {
         if (!firstTokenBroadcast) {
           firstTokenBroadcast = true;
@@ -8342,7 +9099,7 @@ async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, spea
             firstSentenceBroadcast = true;
             broadcast("latency", { sessionId, stage: "first-sentence-text" });
           }
-          if (speak && !muted()) queue.enqueue(sessionId, s);
+          if (speak && !muted()) say(s);
         }
       }
       if (chunk.type === "tool-call-delta" && chunk.name) {
@@ -8357,6 +9114,7 @@ async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, spea
   } finally {
     const aborted = finishReason !== null && typeof finishReason === "object" && finishReason.kind === "aborted";
     if (!aborted) flushOnce();
+    observer?.end?.(aborted);
     onTurn("listening");
   }
 }
@@ -8374,6 +9132,9 @@ export {
   ProgressSpeechSchema,
   RemoteAsrConfig,
   SpokenStyleSchema,
+  StatusSpeechSchema,
+  TalkerSchema,
+  TurnSummarySchema,
   VoiceSettingsSchema,
   apply,
   createVoiceSettingsSchema,

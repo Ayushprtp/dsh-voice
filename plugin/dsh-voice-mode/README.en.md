@@ -253,6 +253,45 @@ An empty or whitespace-only result counts as "no speech", not an error. Barge-in
 
 **Latency measurement (P1-5).** Turn on the developer telemetry flag (browser console: `localStorage.setItem('dsh-voice-mode.telemetry', '1')`, then reload). For every voice turn the plugin then measures: end of speech → final transcript (split into end of speech → final upload, and the remote ASR request time measured on the host), final transcript → first agent token, and first token → first audio actually played. Each turn is tagged `hi` (Devanagari or Hinglish) or `en`. The status bar shows the rolling p50/p95 of the last 200 turns against the targets (final transcript under 0.6 s, first audio under 1.5 s); "Copy diagnostics" adds every stage split by language. `GET /voice-mode/latency` returns the same summary as JSON (same guards as the other routes: loopback unless `allowLan`, same origin, rate limit); the host also logs one line per turn. Only durations and the language tag are stored, never the transcript. With the flag off the browser sends nothing new. Synthetic baseline against the Maya services: `docs/maya-latency-baseline.md` (script `scripts/bench-maya-latency.mjs`).
 
+**Status questions (`statusSpeech`, P2-9).** While the agent is working, ask a short status question such as "status?", "kya hua", "kitna hua", "kahan tak pahuncha", "abhi kya chal raha hai", "what are you doing" or "how long". The plugin answers from the progress state (current tool, time so far, tools done), for example "Abhi splitwise groups stats chal raha hai. 42 second ho gaye, 1 tool ho chuke.", and does **not** send the question to the agent, so the turn is not interrupted. Only short utterances match: every word must be a status phrase (`phrases`) or a filler (`fillers`), and at most `maxWords` words. "fix the status bar" or "update the status page" go to the agent as usual. The browser asks the host (`POST /status-query`) only when the host reports the feature as on; if no turn is running, read-aloud is off or the check fails, the text is sent normally. On-screen approvals and questions are never answered.
+
+```yaml
+    statusSpeech:
+      enabled: auto              # auto = on when remoteAsr is set
+      maxWords: 7
+      language: auto             # auto | hinglish | english (auto = from the question)
+      useTalker: false           # optional one-sentence LLM summary of the latest tool results
+    talker:                      # used only by features with useTalker: true
+      baseUrl: ''                # empty = dsh llm service (agent default model)
+      # baseUrl: http://<lan-llm-host>:8091/v1
+      model: ''                  # e.g. qwen4-35b-a3b
+      maxTokens: 60
+      timeoutMs: 2500            # slower = the template is spoken instead
+      reasoningOff: true         # sends reasoning_effort "off"
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `statusSpeech.enabled` | `auto` | `auto` = on only when `remoteAsr.baseUrl` is set. Off = no extra request, upstream behaviour. |
+| `statusSpeech.phrases` / `fillers` / `maxWords` | built-in lists, `7` | The matcher. English, Hinglish and Devanagari phrases are included. |
+| `statusSpeech.hinglish` / `english` | templates | `busy` (a tool is running) and `thinking`; placeholders `{tool}` `{elapsed}` `{done}` `{steps}`. |
+| `statusSpeech.useTalker` | `false` | Ask the talker for one spoken sentence about the latest tool results; on timeout or error the template is spoken. |
+| `talker.*` | off | Empty `baseUrl` uses dsh's own llm service. A set `baseUrl` calls an OpenAI-compatible `/chat/completions` (key stays on the host; text is passed through secret redaction first). |
+
+**Outcome line for long turns (`turnSummary`, P2-10).** When a long turn ends (at least `minDurationMs`, default 20 s, or at least `minTools` tools, default 3), one short line is spoken **before** the answer is read, for example "Ho gaya: 3 tools chale, 42 second laga." or "Done: 3 tools ran in 42 seconds." The full answer is read normally right after it. Short turns get no line. Language `auto` follows your last message (Devanagari or Hinglish words → Hinglish). How the order is kept: once a turn is long, the first answer sentences of a step are held for up to `holdMs` (default 2 s). If that step then calls a tool, the held sentences are spoken unchanged and no line is added; if the step ends, or the hold time runs out, the line is spoken first and then the sentences in their original order. Barge-in drops the held sentences. With `useTalker: true` the line comes from the talker (template on timeout), and the turn-end signal waits until the line and the held sentences are queued.
+
+```yaml
+    turnSummary:
+      enabled: auto              # auto = on when remoteAsr is set
+      minDurationMs: 20000       # long turn = this long (0 = ignore) ...
+      minTools: 3                # ... or this many tools (0 = ignore)
+      holdMs: 2000
+      language: auto             # auto | hinglish | english
+      hinglish: { tools: 'Ho gaya: {tools} chale, {elapsed} laga.', noTools: 'Ho gaya, {elapsed} laga.' }
+      english:  { tools: 'Done: {tools} ran in {elapsed}.', noTools: 'Done after {elapsed}.' }
+      useTalker: false
+```
+
 #### Language of spoken lines, spoken style and team vocabulary (Maya P0-4, P1-8)
 
 | Key | Default | Meaning |

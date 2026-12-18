@@ -252,6 +252,45 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
 
 **延迟测量（P1-5）。** 打开开发者埋点开关（浏览器控制台执行 `localStorage.setItem('dsh-voice-mode.telemetry', '1')` 后刷新）。之后每个语音回合测量三段：说完 → 定稿文本（再拆为说完 → 定稿上传，以及宿主测得的远程 ASR 请求耗时）、定稿 → 智能体首 token、首 token → 真实首音播放。每个回合按语言标记 `hi`（天城文或 Hinglish）或 `en`。状态条显示最近 200 个回合的滚动 p50/p95 与目标（定稿 < 0.6 s、首音 < 1.5 s）的对比；「复制诊断」附带按语言拆分的全部阶段。`GET /voice-mode/latency` 以 JSON 返回同一汇总（与其它路由同一守卫：除非 `allowLan` 否则仅回环、同源、限流）；宿主每个回合另记一行日志。只保存耗时与语言标记，从不保存转写文本。开关关闭时浏览器不发出任何新请求。针对 Maya 服务的合成基线见 `docs/maya-latency-baseline.md`（脚本 `scripts/bench-maya-latency.mjs`）。
 
+**状态提问（`statusSpeech`，P2-9）。** 智能体工作期间，可以说一句简短的状态提问，例如「status?」「kya hua」「kitna hua」「kahan tak pahuncha」「abhi kya chal raha hai」「what are you doing」「how long」。插件根据进度状态（当前工具、已用时间、已完成工具数）直接朗读回答，例如「Abhi splitwise groups stats chal raha hai. 42 second ho gaye, 1 tool ho chuke.」，并且**不会**把这句话发送给智能体，回合不被打断。只匹配简短语句：每个词都必须是状态短语（`phrases`）或填充词（`fillers`），且不超过 `maxWords` 个词。「fix the status bar」「update the status page」这类指令照常发送给智能体。浏览器只在宿主报告该功能开启时才询问宿主（`POST /status-query`）；没有运行中的回合、朗读关闭或检查失败时，文本照常发送。屏幕上的审批与提问绝不会被回答。
+
+```yaml
+    statusSpeech:
+      enabled: auto              # auto = 配置 remoteAsr 时开启
+      maxWords: 7
+      language: auto             # auto | hinglish | english（auto = 按提问判断）
+      useTalker: false           # 可选：用 LLM 把最新工具结果概括成一句话
+    talker:                      # 仅供 useTalker: true 的功能使用
+      baseUrl: ''                # 空 = dsh 自带 llm 服务（智能体默认模型）
+      # baseUrl: http://<局域网LLM主机>:8091/v1
+      model: ''                  # 如 qwen4-35b-a3b
+      maxTokens: 60
+      timeoutMs: 2500            # 超时则改为朗读模板
+      reasoningOff: true         # 发送 reasoning_effort "off"
+```
+
+| 配置项 | 默认 | 说明 |
+|---|---|---|
+| `statusSpeech.enabled` | `auto` | `auto` = 仅在设置了 `remoteAsr.baseUrl` 时开启。关闭 = 无额外请求，与上游一致。 |
+| `statusSpeech.phrases` / `fillers` / `maxWords` | 内置列表、`7` | 匹配器，内置英语、Hinglish 与天城文短语。 |
+| `statusSpeech.hinglish` / `english` | 模板 | `busy`（有工具在运行）与 `thinking`；占位符 `{tool}` `{elapsed}` `{done}` `{steps}`。 |
+| `statusSpeech.useTalker` | `false` | 让 talker 用一句话概括最新工具结果；超时或出错时朗读模板。 |
+| `talker.*` | 关 | `baseUrl` 为空时使用 dsh 自带 llm 服务；设置后调用 OpenAI 兼容 `/chat/completions`（密钥只留在宿主，发送前先做密钥脱敏）。 |
+
+**长回合结果播报（`turnSummary`，P2-10）。** 长回合（至少 `minDurationMs`，默认 20 秒，或至少 `minTools` 个工具，默认 3）结束时，在朗读答案**之前**先说一句简短结果，例如「Ho gaya: 3 tools chale, 42 second laga.」或「Done: 3 tools ran in 42 seconds.」，随后照常朗读完整答案。短回合不播报。语言 `auto` 跟随你最后一条消息（含天城文或 Hinglish 词 → Hinglish）。顺序如何保证：回合已经算长时，某一步答案的前几句最多暂缓 `holdMs`（默认 2 秒）。如果这一步随后调用工具，暂缓的句子原样朗读、不加结果句；如果这一步结束或暂缓到时，先朗读结果句，再按原顺序朗读这些句子。打断会丢弃暂缓的句子。`useTalker: true` 时结果句由 talker 生成（超时回退模板），回合结束信号会等结果句与暂缓句入队后再发出。
+
+```yaml
+    turnSummary:
+      enabled: auto              # auto = 配置 remoteAsr 时开启
+      minDurationMs: 20000       # 长回合 = 至少这么久（0 = 不看时长）……
+      minTools: 3                # ……或至少这么多工具（0 = 不看工具数）
+      holdMs: 2000
+      language: auto             # auto | hinglish | english
+      hinglish: { tools: 'Ho gaya: {tools} chale, {elapsed} laga.', noTools: 'Ho gaya, {elapsed} laga.' }
+      english:  { tools: 'Done: {tools} ran in {elapsed}.', noTools: 'Done after {elapsed}.' }
+      useTalker: false
+```
+
 #### 播报语言、口语风格与团队词表（Maya P0-4、P1-8）
 
 | 配置项 | 默认 | 说明 |

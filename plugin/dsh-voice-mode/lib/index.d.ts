@@ -206,3 +206,50 @@ export interface MayaTtsConfig {
 }
 
 export declare const MayaTtsSchema: z<MayaTtsConfig>
+
+/** Maya patch P2-9: answer short status questions from progress state (never sent to the agent). */
+export interface StatusSpeechConfig {
+  enabled: boolean | 'auto'
+  phrases: string[]
+  fillers: string[]
+  maxWords: number
+  language: 'auto' | 'hinglish' | 'english'
+  hinglish: { busy: string; thinking: string }
+  english: { busy: string; thinking: string }
+  useTalker: boolean
+}
+
+export declare const StatusSpeechSchema: z<StatusSpeechConfig>
+
+/** Maya patch P2-9/P2-10: optional one-sentence LLM talker (empty baseUrl = dsh llm service). */
+export interface TalkerConfig {
+  baseUrl: string
+  model: string
+  apiKey: string
+  maxTokens: number
+  timeoutMs: number
+  reasoningOff: boolean
+}
+
+export declare const TalkerSchema: z<TalkerConfig>
+
+/** Maya patch P2-10: one spoken outcome line before the answer of a long turn. */
+export interface TurnSummaryConfig {
+  enabled: boolean | 'auto'
+  minDurationMs: number
+  minTools: number
+  holdMs: number
+  language: 'auto' | 'hinglish' | 'english'
+  hinglish: { tools: string; noTools: string }
+  english: { tools: string; noTools: string }
+  useTalker: boolean
+}
+
+export declare const TurnSummarySchema: z<TurnSummaryConfig>
+
+/** Maya patch P2-9/P2-10 keys (interface merging keeps upstream Config lines unchanged). */
+export interface Config {
+  statusSpeech: StatusSpeechConfig
+  talker: TalkerConfig
+  turnSummary: TurnSummaryConfig
+}
