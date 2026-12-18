@@ -142,3 +142,6 @@ test/voice-router.test.mjs
 test/progress-talker.test.mjs
 test/voice-sessions.test.mjs
 test/speaker-verify.test.mjs
+test/speech-normalize.test.mjs
+test/maya-emotion.test.mjs
+test/device-profile.test.mjs

@@ -170,7 +170,7 @@ export class OpenAiTtsEngine implements TtsEngine {
   }
 
   /** 合成并**随结果返回**本句专属 MIME（B6：不从共享 this.lastMime 事后回读，并发异构容器不串味）。 */
-  async synthesizeWithMime(text: string, options: { voice?: string; rate?: number } = {}): Promise<{ buf: Buffer; mime: string }> {
+  async synthesizeWithMime(text: string, options: { voice?: string; rate?: number; instructions?: string } = {}): Promise<{ buf: Buffer; mime: string }> {
     if (this.closed) throw new OpenAiTtsError('openai_closed', 'remote TTS engine closed')
     const input = stripEmotionTags(text).replace(/\s+/g, ' ').trim()
     if (input === '') return { buf: Buffer.alloc(0), mime: this.lastMime }
@@ -193,7 +193,7 @@ export class OpenAiTtsEngine implements TtsEngine {
     return this.viaFallback(text, options)
   }
 
-  private async remote(input: string, options: { voice?: string; rate?: number }): Promise<{ buf: Buffer; mime: string }> {
+  private async remote(input: string, options: { voice?: string; rate?: number; instructions?: string }): Promise<{ buf: Buffer; mime: string }> {
     if (this.url === null) throw this.configError!
     const body: Record<string, unknown> = {
       model: this.options.model,
@@ -206,7 +206,8 @@ export class OpenAiTtsEngine implements TtsEngine {
     if (voice) body.voice = voice
     const rate = options.rate ?? this.rate
     if (rate !== undefined && rate > 0 && rate !== 1 && !this.speedUnsupported) body.speed = rate
-    if (this.options.instructions) body.instructions = this.options.instructions
+    const instructions = options.instructions || this.options.instructions // Maya patch D3: per-sentence override
+    if (instructions) body.instructions = instructions
     const headers: Record<string, string> = { 'content-type': 'application/json' }
     if (this.options.apiKey) headers.authorization = `Bearer ${this.options.apiKey}`
 

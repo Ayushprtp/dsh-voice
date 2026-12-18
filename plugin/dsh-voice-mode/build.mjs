@@ -557,6 +557,48 @@ export declare const SpeakerVerifySchema: z<SpeakerVerifyConfig>
 export interface Config {
   speakerVerify: SpeakerVerifyConfig
 }
+
+/** Maya patch D4: speech normalisation before TTS (auto = only with remoteAsr). */
+export interface SpeechNormalizeConfig {
+  enabled: boolean | 'auto'
+  language: 'auto' | 'hinglish' | 'en'
+}
+
+export declare const SpeechNormalizeSchema: z<SpeechNormalizeConfig>
+
+export interface Config {
+  speechNormalize: SpeechNormalizeConfig
+}
+
+/** Maya patch D3: emotion tags → Maya voice / spoken text (ADR-0007). */
+export interface MayaEmotionEntry {
+  voice?: string
+  style?: string
+  instructions?: string
+  say?: string
+}
+
+export interface MayaEmotionConfig {
+  enabled: boolean | 'auto'
+  map: Record<string, MayaEmotionEntry>
+}
+
+export declare const MayaEmotionSchema: z<MayaEmotionConfig>
+
+export interface Config {
+  mayaEmotion: MayaEmotionConfig
+}
+
+/** Maya patch D2: per-device barge-in floors (auto = only with remoteAsr). */
+export interface DeviceTuningConfig {
+  enabled: boolean | 'auto'
+}
+
+export declare const DeviceTuningSchema: z<DeviceTuningConfig>
+
+export interface Config {
+  deviceTuning: DeviceTuningConfig
+}
 `
 {
   const dtsOut = join(outdir, 'index.d.ts')

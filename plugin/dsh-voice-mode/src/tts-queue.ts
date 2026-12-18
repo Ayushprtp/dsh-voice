@@ -359,6 +359,8 @@ export class TtsQueue {
   private seq = 0
   private readonly listeners = new Set<FrameListener>()
   private engine: TtsEngine
+  /** Maya patch D4: optional speech-text hook (see constructor option `speechText`). */
+  private readonly speechText?: (sessionId: string, text: string) => string
   /** TTS 全体不可达通知（每会话去重，成功后复位）。 */
   private readonly onError?: (sessionId: string) => void
   /** 单句合成重试耗尽被跳过通知；onRetry 为单句重试进度通知，synthBudgetMs 为单句重试总预算。 */
@@ -449,7 +451,10 @@ export class TtsQueue {
     onIdle?: (sessionId: string) => void
     /** R15：置 true 后 onIdle 只在 host 确认回合结束（noteTurnEnd）后发出；synthBudgetMs 限制单句总重试耗时。 */
     awaitTurnEnd?: boolean; synthBudgetMs?: number
+    /** Maya patch D4: text actually synthesised for a sentence (captions keep the original). */
+    speechText?: (sessionId: string, text: string) => string
   }) {
+    this.speechText = options.speechText
     this.engine = options.engine
     this.onError = options.onError
     this.onSkip = options.onSkip; this.onRetry = options.onRetry; this.synthBudgetMs = options.synthBudgetMs ?? 6000
@@ -601,6 +606,17 @@ export class TtsQueue {
     return { buf: await this.engine.synthesize(text, options), mime: this.engine.mime }
   }
 
+  /** Maya patch D4: the hook's text, or the sentence unchanged when there is no hook / it fails. */
+  private toSpeech(sessionId: string, text: string): string {
+    if (!this.speechText) return text
+    try {
+      const out = this.speechText(sessionId, text)
+      return typeof out === 'string' ? out : text
+    } catch {
+      return text
+    }
+  }
+
   /** Maya patch P1-6: send one frame to every listener (a listener error never kills the pump). */
   private broadcast(frame: TtsChunkFrame): void {
     for (const fn of this.listeners) {
@@ -704,6 +720,7 @@ export class TtsQueue {
       while (q.pending.length > 0) {
         if (this.closed) break // I-1：关闭后不再取新句（防 close 后继续 synthesize）
         const item = q.pending.shift()!
+        const synthText = this.toSpeech(sessionId, item.text) // Maya patch D4 (identity when off)
         // 单句合成有界重试：Edge 云端 WebSocket 偶发 ETIMEDOUT（实测日志），
         // 失败即静默丢句会表现为「长话没规律跳过几句」——重试 3 次、退避后仍失败才跳过。
         const MAX_SYNTH_ATTEMPTS = 3
@@ -728,7 +745,7 @@ export class TtsQueue {
           try {
             const streaming = this.engine.synthesizeStreaming
             if (streaming) {
-              const r = await streaming.call(this.engine, item.text, (chunk) => {
+              const r = await streaming.call(this.engine, synthText, (chunk) => {
                 // Stale (barge-in / engine switch / close): refuse, so the engine stops; nothing is broadcast.
                 if (this.closed || item.epoch !== q.epoch) return false
                 if (chunk.buf.length === 0) return true
@@ -754,11 +771,11 @@ export class TtsQueue {
             }
             const withMime = this.engine.synthesizeWithMime
             if (withMime) {
-              const r = await withMime.call(this.engine, item.text)
+              const r = await withMime.call(this.engine, synthText)
               buf = r.buf
               frameMime = r.mime
             } else {
-              buf = await this.engine.synthesize(item.text)
+              buf = await this.engine.synthesize(synthText)
             }
             break
           } catch (e) {

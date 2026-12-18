@@ -142,6 +142,81 @@ Real turns include VAD silence, the endpoint wait and the auto-send wait, so the
 baseline. Turn on the telemetry flag (`localStorage.setItem('dsh-voice-mode.telemetry','1')`) and read
 `GET /voice-mode/latency` after the session.
 
+## 6a. Speech normalisation (D4, `speechNormalize`)
+
+Where: `TtsQueue` option `speechText` (called in the pump right before synthesis, after the segmenter's
+Markdown cleaning). The frame text (captions) stays the original sentence. Code / table notice: the raw
+stream deltas in `tapActiveStream` go through `CodeBlockWatcher` (the segmenter drops fences and tables
+before sentences exist, so the raw stream is the only place to see them). Logic: `src/speech-normalize.ts`.
+
+On when: `enabled: true`, or `auto` (default) with remote ASR effectively configured. Off = identity hook,
+no watcher, no new spoken line (rule 2).
+
+Decisions:
+
+| Topic | Decision |
+|---|---|
+| Number system | Hinglish: always Indian (lakh, crore) with Hindi number words. English: Indian (en-IN) unless written with Western grouping (`150,000`, `1,500,000`) or in dollars. |
+| x.5 amounts | Hinglish "dedh / dhaai / saadhe x" only in amount context (money, lakh/crore, percent, unit); otherwise "point". |
+| Phone / OTP / IDs | Digit by digit in English digits in both languages (how numbers are dictated in Indian offices). Triggers: `+cc …`, 3+ digit groups, 10+ digits in groups, 11+ digits or a leading 0, or after OTP / PIN / ID / order / account / ticket / number. |
+| Dates | Day-month order (Indian): `18/12/2026` = 18 December. English uses ordinals and spoken years ("twenty twenty-six"); Hinglish uses cardinals ("athaarah December do hazaar chhabbees"). |
+| Times | English 12 h with AM/PM when known ("two thirty PM"), "nine oh five" when not. Hinglish part of day + "sava / saadhe / paune / baje". |
+| URLs / e-mail | Domain only ("zappian dot com"). Scheme-URLs inside Markdown are already removed by the upstream segmenter. |
+| Code | camelCase, PascalCase (3+ humps), snake_case, kebab-case (3+ parts) split into words; paths → file name; `()` dropped. Code blocks and tables never read; one notice per answer (per session + host turn number). |
+| Units | English words; in Hinglish singular words or letters ("do ghante", "solah GB"). |
+| Vocabulary | `zp2trk` → "Z P two T R K", `ClickGo` → "Click Go", `LiveKit` → "Live Kit", `dsh` → "D S H". Picked by a Maya TTS → Maya STT round trip (2026-12-18): "Z P 2 T R K" came back as "zee p 2 trk", "zee pee two track" as "zp 2 track". `Qwen`, `Zappian`, `CPA` were left as written (no spelling transcribed better). |
+| Safety | CJK text untouched; emotion tags untouched; any internal error returns the input; ~30 µs per sentence. |
+
+Maya's own server also normalises text (`normalize` is a request field, on by default per `/health`), and it
+already reads `₹1,50,000` and `18/12/2026` correctly in English. The plugin's pass still matters for
+Hinglish number words, other TTS engines, URLs, code names and the code-block notice. Round trip of the
+Hinglish output through Maya STT (2026-12-18): "do crore pachaas lakh", "chhabbees", "pachhattar",
+"ninyaanve", "dopahar dhaai baje", "sava nau baje" all transcribed back as the intended Hindi words.
+
+Known gaps: currency ranges (`₹10-20 lakh` → "ten rupees to twenty lakh"); `hh:mm:ss` read as numbers;
+Hinglish ordinal gender ("teesra baar"); a date without a year in `dd/mm` form is not converted.
+
+## 6b. Emotion tags → Maya voice (D3, `mayaEmotion`, ADR-0007)
+
+Probe of `POST <maya-host>:8202/v1/audio/speech` (model `maya3`, 2026-12-18, sequential requests, unknown
+fields given an object value to force a validation error):
+
+| Field | Server reaction |
+|---|---|
+| `voice` | validated against the 21 registered voices (`unknown voice …` on a bad name) |
+| `language` | validated: as, bn, en, gu, hi, kn, ml, mr, or, pa, ta, te |
+| `speed` | only 1.0 (`speed control is not supported`) |
+| `temperature`, `top_p`, `top_k`, `seed`, `repetition_penalty`, `normalize` | validated (sampling / text normalisation) |
+| `instructions`, `style`, `emotion`, `description`, `voice_description`, `prompt`, `tags`, `pitch`, `volume` | accepted and ignored |
+
+Inline tags through Maya TTS → Maya STT: `<laugh>` came back as "ok greater then", `<sigh>` as "see greater
+than" (read literally), `[laugh]` and `(laughs)` were also read as words. So Maya has **no style control
+and no inline tags**; only the voice can change per request.
+
+Implemented safe subset (`src/maya-emotion.ts`, wrapper `MayaEmotionEngine` around the openai / stream
+engine, built only when the map is non-empty and the feature is active): per-sentence `voice`, `say` text in
+place of a tag, `instructions` on the HTTP path only (Maya ignores it; OpenAI `gpt-4o-mini-tts` follows it),
+`style` reserved. Real check: `laugh → "haha,"` came back as "हाँ हाँ"; `whisper → Vaidehi` and
+`break → ","` synthesised and transcribed correctly. Default map empty → engine not wrapped → no change.
+
+## 6c. Echo and noise per device (D2, `deviceTuning`)
+
+Audit of the capture path: `getUserMedia` asks for `echoCancellation: true`, `noiseSuppression: false`,
+`autoGainControl: false`, mono (upstream choice, kept: NS/AGC are non-linear and break the linear echo path
+for both the browser AEC and the plugin's NLMS canceller). After the mic opens, `echoCancellation` from
+`track.getSettings()` decides `detect` barge-in (false → manual).
+
+D2 adds device classification (`src/device-profile.ts`, browser-side, no permission prompt:
+`enumerateDevices` only, 300 ms cap) and barge-in floors: speakers 8 dB / 3 frames (0.3 s), phones
+9 dB / 4 frames (0.4 s), headsets and unknown desktops unchanged. The host only sends `deviceTuning: true` in
+`/config` and `GET /settings` when on (absent = upstream path). Classification is a heuristic on device names
+(empty before the first mic permission; Android Chrome lists no outputs). The device form ("phone") is
+always known from the user agent, so phones get the floor even without names.
+
+**Not verified here:** native AEC quality on real devices. That is the human checklist
+`docs/maya-aec-checklist.md` (11 rows: Chrome/Edge/macOS Chrome desktop, Android Chrome over Tailscale,
+dsh Desktop; headset vs speaker). The floor values are first guesses to be tuned from that checklist.
+
 ## 7. Human checkpoints
 
 | Step | Owner |
@@ -394,3 +469,4 @@ direct LAN connection is refused by design (loopback only); a phone behind the H
 same host counts as loopback, but its microphone differs from the desktop one, so enrol on the device you
 will use.
 
+| Fill in the AEC device checklist (`docs/maya-aec-checklist.md`) | human |

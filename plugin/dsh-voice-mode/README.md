@@ -424,6 +424,73 @@ speakerVerify:
 
 **路由。** `GET /voice-mode/speaker/status`（只返回状态，从不返回声纹；除非 `allowLan` 否则仅回环）、`POST /voice-mode/speaker/enroll`（`{ samples: [base64 Int16 PCM 16 kHz] × 3 }`，每段 2–8 秒）与 `POST /voice-mode/speaker/delete`（两者恒为仅回环、同源、每分钟 10 次、请求体有上限）。
 
+### 数字、日期与代码的读法（`speechNormalize`）
+
+Maya 补丁 D4。每句合成之前，把数字、金额、日期、时间、网址和代码名改写成人说话的读法；字幕仍显示原文。代码块和表格永远不读：一个回答里第一次出现时补一句「Code screen pe hai.」/「The code is on screen.」（表格则为「Table …」）。
+
+```yaml
+    speechNormalize:
+      enabled: auto      # auto = 仅在配置了 remoteAsr 时；true = 总是；false = 关
+      language: auto     # auto = 按每句自身的语言（判断不了时用你最后一条消息的语言）；或 hinglish / en
+```
+
+| 原文 | 英语 | Hinglish |
+|---|---|---|
+| `₹1,50,000` | one lakh fifty thousand rupees | ek lakh pachaas hazaar rupaye |
+| `$1,200,000` | one million two hundred thousand dollars | baarah lakh dollar |
+| `₹2.5 lakh` · `12.5%` | two point five lakh rupees · twelve point five percent | dhaai lakh rupaye · saadhe baarah percent |
+| `18/12/2026` · `2026-12-18` · `18 Dec` | eighteenth December twenty twenty-six | athaarah December do hazaar chhabbees |
+| `14:30` · `2:30 PM` · `9:15` | two thirty PM · nine fifteen | dopahar dhaai baje · sava nau baje |
+| `+91 98765 43210` · `OTP 482913` | 逐位读（英语数字） | 同左 |
+| `10-20` · `21st` | ten to twenty · twenty-first | das se bees · ikkeesvaan |
+| `https://zappian.com/pricing` · `a@zappian.com` | zappian dot com（只读域名） | 同左 |
+| `src/index.ts` · `remoteAsrOn` · `MAX_BREAK_MS` | index dot ts · remote asr on · max break ms | 同左 |
+| `500ms` · `16GB` · `63 tok/s` | five hundred milliseconds · sixteen gigabytes · sixty-three tokens per second | paanch sau millisecond · solah GB · … |
+| `zp2trk` · `ClickGo` | Z P two T R K · Click Go | 同左 |
+
+规则：英语按印度计数法（lakh、crore），除非数字按西式分组书写（`150,000`、`1,500,000`）或以美元计。含中文字符的句子原样不动。情感标签（`<laugh>`、`<break 300ms>`）原样透传。`remoteAsr` 为空且 `enabled: auto` 时行为不变（不改写、不加句）。每句约 30 µs。
+
+### Maya 上的情感标签（`mayaEmotion`）
+
+Maya 补丁 D3（ADR-0007）。Maya TTS 没有风格/情感控制：`instructions` / `style` / `emotion` 会被忽略，`<laugh>` 这类内联标签会被照字面读出，所以远程引擎一直把它们剥掉。Maya 支持的是每次请求换一个**音色**。`mayaEmotion.map` 把标签（`laugh`、`sigh`、`emphasis`、`whisper`、`break`）映射为：
+
+| 字段 | 作用 |
+|---|---|
+| `mayaEmotion.map.<tag>.voice` | 整句改用这个 Maya 音色（句中第一个有映射的标签生效）。HTTP 与 WebSocket 两条路径都生效。 |
+| `mayaEmotion.map.<tag>.say` | 在标签位置读出的文字，例如 laugh 用 `haha,`，短停顿用 `,`。没有 `say` 则标签被去掉。 |
+| `mayaEmotion.map.<tag>.instructions` | 在 HTTP 路径上作为 `instructions` 字段发送（OpenAI `gpt-4o-mini-tts` 会遵循；Maya 忽略）。 |
+| `mayaEmotion.map.<tag>.style` | 为将来支持风格控制的服务保留；目前不发送。 |
+
+```yaml
+    mayaEmotion:
+      enabled: auto              # auto = 仅在 mayaTts.stream 打开时；true = 任何 openai 引擎
+      map:
+        whisper: { voice: Vaidehi }   # 平静、温和
+        laugh: { say: 'haha,' }
+        sigh: { say: '...' }
+        break: { say: ',' }
+```
+
+默认映射为空：什么都不变（中性）。没有映射的标签保持现在的行为。服务端不认识的 `voice` 会让这一句得到 HTTP 400（随后走引擎原有的回退），音色名请取自 `GET /v1/voices`。
+
+### 按设备调整打断：耳机与外放、手机与桌面（`deviceTuning`）
+
+Maya 补丁 D2。笔记本外放或手机外放时，AI 自己的声音会漏进麦克风并打断自己。`deviceTuning` 打开时（默认 `auto` = 仅在配置了 `remoteAsr` 时），浏览器根据默认输入/输出设备名与 UA 判断设备类型，并给打断设**下限**（不会低于你自己的设置）：
+
+| 设备 | 回声门限（`echoGateDb`）至少 | 打断前人声至少 |
+|---|---|---|
+| 耳机 | 你的设置 | 你的设置 |
+| 桌面/笔记本外放 | 8 dB | 0.3 s |
+| 手机（未戴耳机） | 9 dB | 0.4 s |
+| 未知（还没有设备名） | 你的设置 | 你的设置 |
+
+```yaml
+    deviceTuning:
+      enabled: auto    # auto = 仅在配置了 remoteAsr 时；true = 总是；false = 关
+```
+
+「设置 → 语音」在打断选项下显示识别到的设备。麦克风请求不变：回声消除开，降噪与自动增益关（它们会破坏回声消除需要的线性回声路径）。麦克风授权一次之前设备名为空，Android Chrome 也不列出输出设备，所以分类只是尽力而为。**某台设备上回声消除是否真的有效，需要人工检查：** 见 `docs/maya-aec-checklist.md`（Chrome、Edge、经 Tailscale 的 Android Chrome、dsh Desktop；耳机与外放）。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

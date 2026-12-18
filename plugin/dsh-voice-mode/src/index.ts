@@ -62,6 +62,7 @@ import { VoiceRouter, VOICE_ROUTER_DEFAULTS, type VoiceRouterConfig, type RateRe
 import { ProgressTalker } from './progress-talker.ts'
 import { AsrReplacementSchema, createAsrReplacer, type AsrReplacement } from './asr-replacements.ts'
 import { SentenceSegmenter } from './segmenter.ts'
+import { SpeechNormalizer, SPEECH_NORMALIZE_DEFAULTS, type SpeechNormalizeConfig } from './speech-normalize.ts'
 import { EdgeTtsEngine, TtsQueue, listEdgeVoices, type TtsEngine } from './tts-queue.ts'
 import { redactSecrets } from './redact.ts'
 import { createSherpaVitsEngine, createSherpaKokoroEngine, TTS_MODEL_REPO, kokoroModelDir, type KokoroModel } from './tts-local.ts'
@@ -73,6 +74,8 @@ import { en } from './strings.ts'
 import { correctText } from './llm-correct.ts'
 import { OPENAI_PRESETS, OpenAiTtsEngine, presetRequiresKey } from './tts-openai.ts'
 import { MayaStreamTtsEngine, mayaStreamUrl } from './tts-maya-stream.ts'
+import { MayaEmotionEngine, MAYA_EMOTION_DEFAULTS, mayaEmotionActive, type MayaEmotionConfig } from './maya-emotion.ts'
+import { DEVICE_TUNING_DEFAULTS, deviceTuningActive, type DeviceTuningConfig } from './device-profile.ts'
 import { resolveOnlineTts } from './online-tts.ts'
 import { engineRebuildReason } from './engine-rebuild.ts'
 import { applyClearSecrets, buildSettingsGetView, mergePresetApiKeys } from './settings-view.ts'
@@ -662,6 +665,12 @@ export interface Config {
   voiceRouter: VoiceRouterConfig
   /** Maya patch A4: speaker verification (off by default; 'auto' only suggests it when allowLan is on). */
   speakerVerify: SpeakerVerifyConfig
+  /** Maya patch D4: numbers, money, dates, URLs and code identifiers spoken naturally (auto = only with remoteAsr). */
+  speechNormalize: SpeechNormalizeConfig
+  /** Maya patch D3: emotion tags → Maya voice / spoken text (auto = only with mayaTts.stream; empty map = no change). */
+  mayaEmotion: MayaEmotionConfig
+  /** Maya patch D2: stricter barge-in floors on speakers / phones (auto = only with remoteAsr). */
+  deviceTuning: DeviceTuningConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -827,6 +836,29 @@ export const SpeakerVerifySchema: z<SpeakerVerifyConfig> = z.object({
   minSegmentMs: z.number().min(0).max(10000).default(SPEAKER_VERIFY_DEFAULTS.minSegmentMs).description('Shorter segments are dropped while verification is on (too short to verify).'),
 })
 
+/** Maya patch D4: speech normalisation before TTS. */
+export const SpeechNormalizeSchema: z<SpeechNormalizeConfig> = z.object({
+  enabled: z.union([z.boolean(), z.const('auto')]).default(SPEECH_NORMALIZE_DEFAULTS.enabled).description("Read numbers, money (lakh/crore), dates, times, URLs and code names naturally; say once that code or a table is on screen. 'auto' = only when remoteAsr is configured."),
+  language: z.union([z.const('auto'), z.const('hinglish'), z.const('en')]).default(SPEECH_NORMALIZE_DEFAULTS.language).description("'auto' = language of each sentence (fallback: your last message)."),
+})
+
+/** Maya patch D3: emotion tag → { voice, say, instructions, style } (ADR-0007). */
+const MayaEmotionEntrySchema = z.object({
+  voice: z.string().description('Maya voice for the whole sentence (GET /v1/voices), e.g. Vaidehi.'),
+  say: z.string().description('Spoken in place of the tag, e.g. "haha," for laugh or "," for break. Empty = tag dropped.'),
+  instructions: z.string().description('Sent as `instructions` on the HTTP path (OpenAI gpt-4o-mini-tts honours it; Maya ignores it).'),
+  style: z.string().description('Reserved for a server with style control; not sent today.'),
+})
+export const MayaEmotionSchema: z<MayaEmotionConfig> = z.object({
+  enabled: z.union([z.boolean(), z.const('auto')]).default(MAYA_EMOTION_DEFAULTS.enabled).description("'auto' = only when mayaTts.stream is on. With an empty map nothing changes."),
+  map: z.dict(MayaEmotionEntrySchema).default({}).description('Keys: laugh, sigh, emphasis, whisper, break. Tags without an entry keep today\'s behaviour (stripped).'),
+})
+
+/** Maya patch D2: per-device barge-in floors (client side; the host only says whether they are on). */
+export const DeviceTuningSchema: z<DeviceTuningConfig> = z.object({
+  enabled: z.union([z.boolean(), z.const('auto')]).default(DEVICE_TUNING_DEFAULTS.enabled).description("Speakers: echo gate ≥ 8 dB and ≥ 0.3 s of speech before barge-in; phones: ≥ 9 dB and ≥ 0.4 s; headsets unchanged. 'auto' = only when remoteAsr is configured."),
+})
+
 /** Maya patch P2-9/P2-10: optional talker LLM (empty baseUrl = dsh llm service with the default model). */
 export const TalkerSchema: z<TalkerConfig> = z.object({
   baseUrl: z.string().default(TALKER_DEFAULTS.baseUrl).description('OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model).'),
@@ -955,6 +987,9 @@ export const Config: z<Config> = z.object({
   voiceAudit: VoiceAuditSchema,
   voiceRouter: VoiceRouterSchema,
   speakerVerify: SpeakerVerifySchema,
+  speechNormalize: SpeechNormalizeSchema,
+  mayaEmotion: MayaEmotionSchema,
+  deviceTuning: DeviceTuningSchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -1556,6 +1591,10 @@ export function apply(ctx: Context, config: Config): void {
                 return local
               },
       })
+      // Maya patch D3: emotion tags → Maya voice; only wrapped when a non-empty map is active.
+      const emo = (): MayaEmotionConfig | undefined => config.mayaEmotion
+      const emoOn = (): boolean => mayaEmotionActive(emo(), !!config.mayaTts?.stream)
+      if (emoOn()) return new MayaEmotionEngine(withMayaStream(http, resolved), emo, emoOn)
       return withMayaStream(http, resolved)
     }
     if (kind === 'kokoro') {
@@ -1591,6 +1630,7 @@ export function apply(ctx: Context, config: Config): void {
     // mode:once 在空档里提前 exitMode（麦克风熄灭、后半段回复永不朗读）。置 true 后 tts-idle
     // 只在 host 经 `agent/turn-stopping` 确认回合真正结束后才发（见下方钩子）。
     awaitTurnEnd: true,
+    speechText: (sid, text) => speechNorm.speechText(sid, text), // Maya patch D4 (identity when off)
   })
   // Maya patch: spoken tool progress through the same TTS queue (barge-in / epochs apply).
   const remoteAsrOn = (): boolean => effectiveRemoteAsr(vset, config.remoteAsr) !== null
@@ -1598,6 +1638,8 @@ export function apply(ctx: Context, config: Config): void {
   const spokenLang = (sid: string) =>
     resolveSpokenLang(config.progressSpeech?.language, spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice))
   const progress = new ProgressSpeaker(queue, () => config.progressSpeech, Date.now, remoteAsrOn, spokenLang)
+  // Maya patch D4: speech normalisation (queue hook above) + "code is on screen" once per answer.
+  const speechNorm = new SpeechNormalizer({ config: () => config.speechNormalize, remoteAsrOn, sessionLang: (sid) => resolveSpokenLang('auto', spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice)) })
   // Maya patch P0-2: announce (never decide) on-screen approvals/questions; pauses the still-working timer.
   const attention = new AttentionAnnouncer(queue, progress, () => config.attentionSpeech, remoteAsrOn, spokenLang)
   const narrator = combineNarrators(attention, progress)
@@ -1957,6 +1999,7 @@ export function apply(ctx: Context, config: Config): void {
       () => readMuted.has(sessionId) || turnGen.get(sessionId) !== gen,
       narrator,
       observer,
+      speechNorm.beginStream(sessionId, turnOfSession.get(sessionId)?.turn),
     )
   })
 
@@ -2200,6 +2243,8 @@ export function apply(ctx: Context, config: Config): void {
             // Maya patch A2/A3/A5: present only when on (payload unchanged when off).
             ...(voiceGuardOn() ? { voiceGuard: true } : {}),
             ...(router.enabled() ? { voiceRouter: true } : {}), // Maya patch C1
+            // Maya patch D2: same rule (absent when off).
+            ...(deviceTuningActive(config.deviceTuning, remoteAsrOn()) ? { deviceTuning: true } : {}),
           })
       },
     }),
@@ -2949,7 +2994,7 @@ export function apply(ctx: Context, config: Config): void {
           // 密钥字段**永不回传**（ADR-0013）：空串表示「未在此层覆盖」，由 has* 说明是否已配置。
           // 组装逻辑收敛在 settings-view.buildSettingsGetView（行数守卫见 settings-store.test.mjs）。
           const view = buildSettingsGetView(vset, config)
-          respondJson(res, 200, { managedBy: settingsScopeRef ? 'dsh' : 'plugin', ...view, ...mayaSettingsView(config.progressSpeech, config.attentionSpeech, remoteAsrOn()), ...(voiceAudit.enabled() ? { voiceAudit: true } : {}) })
+          respondJson(res, 200, { managedBy: settingsScopeRef ? 'dsh' : 'plugin', ...view, ...mayaSettingsView(config.progressSpeech, config.attentionSpeech, remoteAsrOn()), ...(voiceAudit.enabled() ? { voiceAudit: true } : {}), ...(deviceTuningActive(config.deviceTuning, remoteAsrOn()) ? { deviceTuning: true } : {}) })
           return
         }
         // 同 I2 铁律：错误响应走 respondJson，不留隐式头三段式（第三方 gzip 包装器下断链）。
@@ -3324,6 +3369,7 @@ async function* tapActiveStream(
   muted: () => boolean = () => false,
   progress?: ToolNarrator,
   observer?: StreamObserver,
+  codeNotice?: { feed(delta: string): string | null; end(): string | null },
 ): AsyncIterable<StreamChunk> {
   // Maya patch: a new model step = the previous tool returned → drop its still-working timer.
   progress?.onStepStart(sessionId)
@@ -3344,6 +3390,8 @@ async function* tapActiveStream(
     for (const s of segmenter.flush()) {
       if (speak && !muted()) say(s)
     }
+    const notice = codeNotice?.end() // Maya patch D4: table on the last, unterminated line
+    if (notice && speak && !muted()) say(notice)
   }
   try {
     for await (const chunk of inner) {
@@ -3364,6 +3412,9 @@ async function* tapActiveStream(
           }
           if (speak && !muted()) say(s)
         }
+        // Maya patch D4: a code block / table was dropped → say once that it is on screen.
+        const notice = codeNotice?.feed(chunk.text)
+        if (notice && speak && !muted()) say(notice)
       }
       // 工具调用事件：提示音（toolBeep 设置项控制播放；默认关）。
       if (chunk.type === 'tool-call-delta' && chunk.name) {

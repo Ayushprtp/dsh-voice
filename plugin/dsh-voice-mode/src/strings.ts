@@ -459,6 +459,9 @@ export const zh = {
   voiceHintChineseVoice: '提示：当前是中文音色；若主要用英文对话，建议在列表中选择英文音色（en-…）。',
   // Maya patch P0-4
   voiceHintHinglishChineseVoice: '警告：语音进度/提醒播报为 Hinglish（progressSpeech.language 为 hinglish 或 auto），中文音色读不准 Hinglish。请选择英文或印地语音色（如 en-IN-…、hi-IN-…），或把 language 设为 en。',
+  deviceHintMobile: '本设备：手机。打断更严格（回声门限至少 9 dB、至少 0.4 s 人声），以免外放回声自打断。戴耳机效果最好。',
+  deviceHintSpeaker: '本设备：外放扬声器。打断更严格（回声门限至少 8 dB、至少 0.3 s 人声）。戴耳机效果最好，或改用手动打断。',
+  deviceHintHeadset: '本设备：耳机。使用你的打断设置，不额外收紧。',
   voiceHintEnglishVoice: '提示：当前是英文音色，朗读中文回复效果不佳；中文对话建议选择中文音色（zh-…）。',
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: '远程语音识别（Maya）',
@@ -987,6 +990,9 @@ export const en: Record<keyof typeof zh, string> = {
   voiceHintChineseVoice: 'Note: this is a Chinese voice. For English replies, pick an English voice (en-…) from the list.',
   // Maya patch P0-4
   voiceHintHinglishChineseVoice: 'Warning: spoken progress/attention lines are in Hinglish (progressSpeech.language is hinglish or auto) and a Chinese voice cannot pronounce Hinglish. Pick an English or Hindi voice (e.g. en-IN-…, hi-IN-…) or set language to en.',
+  deviceHintMobile: 'This device: phone. Barge-in is stricter (echo gate at least 9 dB, at least 0.4 s of speech) so the speaker does not interrupt itself. A headset works best.',
+  deviceHintSpeaker: 'This device: speakers. Barge-in is stricter (echo gate at least 8 dB, at least 0.3 s of speech). A headset works best, or use manual barge-in.',
+  deviceHintHeadset: 'This device: headset. Your barge-in settings are used as they are.',
   voiceHintEnglishVoice: 'Note: this is an English voice and reads Chinese replies poorly. For Chinese conversations, pick a Chinese voice (zh-…).',
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: 'Remote speech recognition (Maya)',

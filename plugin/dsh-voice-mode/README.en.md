@@ -425,6 +425,73 @@ speakerVerify:
 
 **Routes.** `GET /voice-mode/speaker/status` (state only, never embeddings; loopback unless `allowLan`), `POST /voice-mode/speaker/enroll` (`{ samples: [base64 Int16 PCM 16 kHz] × 3 }`, 2–8 s each) and `POST /voice-mode/speaker/delete` (both always loopback, same origin, 10 per minute, bounded body).
 
+### Spoken numbers, dates and code (`speechNormalize`)
+
+Maya patch D4. Just before a sentence is synthesized, numbers, money, dates, times, URLs and code names are rewritten the way people say them. The caption still shows the original text. Code blocks and tables are never read: the first one in an answer adds one line, "Code screen pe hai." / "The code is on screen." (or "Table …").
+
+```yaml
+    speechNormalize:
+      enabled: auto      # auto = only when remoteAsr is set; true = always; false = off
+      language: auto     # auto = language of each sentence (fallback: your last message); or hinglish / en
+```
+
+| Written | English | Hinglish |
+|---|---|---|
+| `₹1,50,000` | one lakh fifty thousand rupees | ek lakh pachaas hazaar rupaye |
+| `$1,200,000` | one million two hundred thousand dollars | baarah lakh dollar |
+| `₹2.5 lakh` · `12.5%` | two point five lakh rupees · twelve point five percent | dhaai lakh rupaye · saadhe baarah percent |
+| `18/12/2026` · `2026-12-18` · `18 Dec` | eighteenth December twenty twenty-six | athaarah December do hazaar chhabbees |
+| `14:30` · `2:30 PM` · `9:15` | two thirty PM · nine fifteen | dopahar dhaai baje · sava nau baje |
+| `+91 98765 43210` · `OTP 482913` | plus nine one, nine eight seven six five, … (digit by digit) | same (English digits) |
+| `10-20` · `21st` | ten to twenty · twenty-first | das se bees · ikkeesvaan |
+| `https://zappian.com/pricing` · `a@zappian.com` | zappian dot com (domain only) | same |
+| `src/index.ts` · `remoteAsrOn` · `MAX_BREAK_MS` | index dot ts · remote asr on · max break ms | same |
+| `500ms` · `16GB` · `63 tok/s` | five hundred milliseconds · sixteen gigabytes · sixty-three tokens per second | paanch sau millisecond · solah GB · … |
+| `zp2trk` · `ClickGo` | Z P two T R K · Click Go | same |
+
+Rules: English uses the Indian system (lakh, crore) unless the number is written the Western way (`150,000`, `1,500,000`) or is in dollars. Sentences with Chinese characters are left alone. Emotion tags (`<laugh>`, `<break 300ms>`) pass through. With `remoteAsr` empty and `enabled: auto`, nothing changes (no rewrite, no extra line). Each sentence takes about 30 µs.
+
+### Emotion tags on Maya (`mayaEmotion`)
+
+Maya patch D3 (ADR-0007). Maya TTS has no style or emotion control: it ignores `instructions` / `style` / `emotion`, and reads inline tags such as `<laugh>` out loud, so remote engines strip them. What Maya does support is a different **voice** per request. `mayaEmotion.map` maps a tag (`laugh`, `sigh`, `emphasis`, `whisper`, `break`) to:
+
+| Field | Effect |
+|---|---|
+| `mayaEmotion.map.<tag>.voice` | The whole sentence is spoken with this Maya voice (first mapped tag in the sentence wins). HTTP and WebSocket paths. |
+| `mayaEmotion.map.<tag>.say` | Spoken in place of the tag, e.g. `haha,` for laugh, `,` for a short pause. Without `say` the tag is dropped. |
+| `mayaEmotion.map.<tag>.instructions` | Sent as `instructions` on the HTTP path (OpenAI `gpt-4o-mini-tts` follows it; Maya ignores it). |
+| `mayaEmotion.map.<tag>.style` | Reserved for a server with style control; not sent today. |
+
+```yaml
+    mayaEmotion:
+      enabled: auto              # auto = only when mayaTts.stream is on; true = any openai engine
+      map:
+        whisper: { voice: Vaidehi }   # calm, gentle
+        laugh: { say: 'haha,' }
+        sigh: { say: '...' }
+        break: { say: ',' }
+```
+
+The default map is empty: nothing changes (neutral). Tags without an entry keep today's behaviour. A `voice` that the server does not know fails that sentence with HTTP 400 (then the engine's normal fallback applies), so take names from `GET /v1/voices`.
+
+### Barge-in per device: headset vs speaker, phone vs desktop (`deviceTuning`)
+
+Maya patch D2. On a laptop speaker or a phone on speaker, the AI's own voice leaks into the mic and can interrupt it. When `deviceTuning` is on (default `auto` = only with `remoteAsr`), the browser classifies the device from the default input/output device names and the user agent, and barge-in gets stricter **floors** (never lower than your own setting):
+
+| Device | Echo gate (`echoGateDb`) at least | Speech before barge-in at least |
+|---|---|---|
+| Headset | your setting | your setting |
+| Desktop / laptop speakers | 8 dB | 0.3 s |
+| Phone (not on a headset) | 9 dB | 0.4 s |
+| Unknown (no device names yet) | your setting | your setting |
+
+```yaml
+    deviceTuning:
+      enabled: auto    # auto = only with remoteAsr; true = always; false = off
+```
+
+Settings → Voice shows the detected device under the barge-in option. The microphone request is unchanged: echo cancellation on, noise suppression and auto gain off (they would break the linear echo path the echo canceller needs). Device names are empty until the mic was allowed once, and Android Chrome does not list output devices, so the classification is a best guess. **Whether echo cancellation really works on a device is a human check:** see `docs/maya-aec-checklist.md` (Chrome, Edge, Android Chrome over Tailscale, dsh Desktop; headset and speaker).
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:
