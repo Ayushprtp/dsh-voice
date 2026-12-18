@@ -140,6 +140,7 @@ export interface RemoteAsrConfig {
   timeoutMs: number
   onFailure: 'drop' | 'local'
   failureNotice: string
+  partialIntervalMs: number
 }
 
 export declare const RemoteAsrConfig: z<RemoteAsrConfig>

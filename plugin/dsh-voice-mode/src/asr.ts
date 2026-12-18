@@ -159,6 +159,8 @@ export interface AsrEngine {
   readonly onSegment: (fn: (text: string, meta?: SegmentMeta) => void) => () => void
   /** 实时字幕（partial，仅预览）。 */
   readonly onPartial: (fn: (text: string) => void) => () => void
+  /** Maya patch P1-7: remote preview caption (host `preview` field). Caption only: never draft, never sent. */
+  readonly onPreview: (fn: (text: string) => void) => () => void
   readonly onState: (fn: (s: AsrState) => void) => () => void
   readonly onError: (fn: (msg: string) => void) => () => void
   /** Issue #15 批 7：瞬态提示通道（连败计数达阈值的识别通道异常等可自愈场景）。
@@ -216,6 +218,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
   }
   const transcriptListeners = new Set<(text: string, meta?: SegmentMeta) => void>()
   const partialListeners = new Set<(text: string) => void>()
+  const previewListeners = new Set<(text: string) => void>() // Maya patch P1-7
   // Issue #15 批 7：瞬态提示监听（onNotice）。
   const noticeListeners = new Set<(key: string) => void>()
   const levelListeners = new Set<(level: number) => void>()
@@ -561,7 +564,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
         if (res.status !== 202 && ++partialFailStreak >= 3) emit(noticeListeners, 'partialFail')
         return
       }
-      const out = (await res.json()) as { text?: string; endpoint?: boolean; isSpeech?: boolean }
+      const out = (await res.json()) as { text?: string; endpoint?: boolean; isSpeech?: boolean; preview?: string }
       if (epoch !== segmentEpoch || !active) return
       // 唤醒词门：wake 待机态下 partial 只用于匹配，命中 → 转入聆听（**不丢段**）。
       if (state === 'wake' && wakeEnabled) {
@@ -603,6 +606,8 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
       // 唤醒后（wakeConsumed）实时字幕同样剥掉词头：字幕与「实际会发出的内容」保持一致
       // （待机期的字幕不剥——那正是「它听到了什么」的诊断反馈）。
       emit(partialListeners, wakeConsumed ? stripWakePrefix(out.text ?? '', wakeWord) : (out.text ?? ''))
+      // Maya patch P1-7: preview caption has its own channel (never partialListeners / transcriptListeners).
+      if (typeof out.preview === 'string' && out.preview) emit(previewListeners, out.preview)
       // 批 5 / ADR-0008 Phase 1：backchannel 软让位。I2 保护：仅在「朗读期 + 已开口」下才判——
       //   朗读期（config.isPlaying()）= TTS 在播；speechActive = 本地检测已开口（避免用户自言自语被误让位）。
       //   partial 文本归一化后整段匹配词表，命中 → 触发 onBackchannel（client 侧 skipAudio + 1.5s hold 丢帧）。
@@ -2005,6 +2010,12 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
       partialListeners.add(fn)
       return () => {
         partialListeners.delete(fn)
+      }
+    },
+    onPreview(fn) {
+      previewListeners.add(fn)
+      return () => {
+        previewListeners.delete(fn)
       }
     },
     onState(fn) {

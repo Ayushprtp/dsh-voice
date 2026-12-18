@@ -17,6 +17,7 @@ import { Worker } from 'node:worker_threads'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createSenseWorkerClient, type SenseWorkerClient } from './sense-worker.ts'
 import { RemoteAsrGate, type RemoteAsrOptions } from './remote-asr.ts'
+import { RemoteAsrPreview } from './remote-asr-preview.ts'
 
 // sherpa-onnx 无 TS 声明，定义我们用到的极小面。
 import sherpa_onnx from 'sherpa-onnx'
@@ -119,7 +120,7 @@ export interface AsrRuntime {
     epoch?: number,
     /** 批 7N：manual 模式下用户是否按住 mic/Ctrl。auto 模式忽略。 */
     manualPressed?: boolean,
-  ): Promise<{ text: string; loading?: boolean; endpoint?: boolean; isSpeech?: boolean }>
+  ): Promise<{ text: string; loading?: boolean; endpoint?: boolean; isSpeech?: boolean; preview?: string }>
   /** 播放期打断检测通道（vadOnly）：AI 朗读中客户端常规 partial 断流，
    *  此方法只喂独立检测 VAD（不进 ASR 流、不碰端点 VAD），返回帧级 isSpeech。 */
   detect(sessionId: string, samples: Float32Array): Promise<{ isSpeech: boolean }>
@@ -244,6 +245,7 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
     return r && r.baseUrl.trim() ? r : null
   }
   const remoteGate = new RemoteAsrGate()
+  const remotePreview = new RemoteAsrPreview() // Maya patch P1-7: preview captions (off unless partialIntervalMs > 0)
   /** 设置面板实时进度：记录最近一次 asr-progress（含 VAD/SenseVoice 下载）。 */
   let lastProgress: { file: string; percent: number } | null = null
   const localBroadcast = (event: string, payload: unknown): void => {
@@ -593,7 +595,7 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
     offset = 0,
     epoch = 0,
     manualPressed = false,
-  ): Promise<{ text: string; loading?: boolean; endpoint?: boolean; isSpeech?: boolean }> => {
+  ): Promise<{ text: string; loading?: boolean; endpoint?: boolean; isSpeech?: boolean; preview?: string }> => {
     // 批 7N（ADR-0006）：manual 模式下用户必须按住 mic/Ctrl 才允许 feed 入流。
     // 外放回声不会触发 VAD 自动打断，但常规 ASR 仍会拾取回声入段——所以 manual 模式
     // 默认拒绝未按住帧（防御性服务端守卫；客户端 asr.ts:handleAudio 已先做同样守卫）。
@@ -704,6 +706,9 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
           }
         }
       }
+      // Maya patch P1-7: preview caption is a separate field, never `text` (undefined = off / none yet).
+      const preview = final ? undefined : remotePreview.tick(sessionId, epoch, seg.allSamples, activeRemoteAsr())
+      if (!final && preview !== undefined) return { text: activeRemoteAsr()?.hidePartials ? '' : text, endpoint, isSpeech, preview }
       if (!final) return { text: activeRemoteAsr()?.hidePartials ? '' : text, endpoint, isSpeech }
       if (seg.freed || recognizerDisposed) return { text: '' }
       // 并发 final 守卫：同 epoch 已在定稿 → 等待并复用其结果。
@@ -712,6 +717,7 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
       if (inflightP) return { text: await inflightP }
       // 同步摘除本段（先于 free）：否则 senseP 窗口内 reset()/dispose() 会遍历 segments
       // 对已 free 的 stream/vad 二次释放（WASM double-free Blocker）。
+      remotePreview.close(sessionId, epoch) // Maya patch P1-7: final aborts this segment's preview; none after it
       sessSegs.delete(epoch)
       if (sessSegs.size === 0) segments.delete(sessionId)
       // B4：20s 超时驱逐卡死的 SenseVoice worker，防止后续全部定稿永久头阻塞超时。
@@ -889,6 +895,7 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
     },
     reset: (sessionId) => {
       remoteGate.abort(sessionId) // Maya patch: barge-in/reset cancels in-flight remote ASR
+      remotePreview.reset(sessionId) // Maya patch P1-7
       // 清该会话全部世代的段（嵌套 Map 按 sessionId 整组回收）。
       const sessSegs = segments.get(sessionId)
       if (sessSegs) {
@@ -915,6 +922,7 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
     dispose: () => {
       clearInterval(sweepTimer)
       remoteGate.dispose() // Maya patch
+      remotePreview.dispose() // Maya patch P1-7
       dlAbort.abort(new Error('asr runtime disposed'))
       // M7①：先置位再清理——令在途的 getSenseWorker 初始化在完成前判序退出
       // （否则它会把一个 dispose 不知道的 Worker 赋值回 senseWorker，线程泄漏）。
@@ -1185,6 +1193,7 @@ export function handleAsrRequest(
         const body: Record<string, unknown> = { text: out.text }
         if (out.endpoint) body.endpoint = true
         if (out.isSpeech !== undefined) body.isSpeech = out.isSpeech
+        if (out.preview !== undefined) body.preview = out.preview // Maya patch P1-7: caption only
         respondJson(res, 200, body)
       })
       .catch((e: unknown) => {

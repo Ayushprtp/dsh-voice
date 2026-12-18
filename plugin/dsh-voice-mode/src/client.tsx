@@ -171,6 +171,8 @@ interface VoiceUiState {
   telemetry: Partial<Record<TelemetryStage, number>> | null
   /** 唤醒词（空 = 关）：wake 待机态状态条展示用。 */
   wakeWord: string
+  /** Maya patch P1-7: remote preview caption while speaking (status bar only; cleared with every partial update). */
+  preview?: string
 }
 
 /**
@@ -1412,6 +1414,8 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
   // 恒 false → ECHO_TAIL_MS 400ms 回声尾音宽限（isPlaying 门）从未生效，
   // 句播完瞬间的残响漏入 ASR。提取为命名函数后两方同源，降沿只此一处记录。
   const setUi = (patch: Partial<VoiceUiState>): void => {
+    // Maya patch P1-7: any partial update (incl. clears on final/discard/exit) also clears the preview caption.
+    if (ui.preview && 'partial' in patch && !('preview' in patch)) ui.preview = ''
     // 会话切换时清空上一会话的字幕回看历史，避免跨会话串台。
     const curSid = activeSessionId ?? focusedSessionId
     if (curSid && captionSessionId && curSid !== captionSessionId) {
@@ -3870,6 +3874,11 @@ export function MicButton({
           // 写草稿失败不阻断——预览仍在状态条
         }
       })
+      // Maya patch P1-7: preview caption → status bar only. Never setDraft / autoSend / submit (captions only).
+      engine.onPreview?.((text) => {
+        if (engineRef.current !== engine || onceRef.current) return
+        bus.setUi({ preview: text })
+      })
       engine.onSegment((text, meta) => {
         // 定稿进草稿（可编辑 Q13）。发送语义：累积模式——连续多段拼成一条消息，
         // 静音到「发送阈值」（断句后额外等固定 AUTO_SEND_EXTRA_MS=1200ms，批 5 与 silenceMs 解耦）或按住 Ctrl / hold 松手才发，
@@ -5283,7 +5292,7 @@ export function VoiceStatusBar({ bus, sessionId }: StatusBarProps): React.ReactE
           ? `${t('loadingModel')} ${b.ui.model.file} ${b.ui.model.percent}%`
           : stateText
         : b.ui.holding
-          ? b.ui.partial || stateText
+          ? b.ui.preview || b.ui.partial || stateText
           : b.ui.notice
             ? b.ui.notice
             : b.ui.idleWarn
@@ -5292,8 +5301,8 @@ export function VoiceStatusBar({ bus, sessionId }: StatusBarProps): React.ReactE
                 ? stateText
                 : b.ui.state === 'wake' && b.ui.partial
                   ? `${stateText} · ${b.ui.partial}`
-                  : b.ui.partial
-                    ? b.ui.partial
+                  : b.ui.preview || b.ui.partial
+                    ? b.ui.preview || b.ui.partial
                     : b.ui.ttsNotice
                       ? b.ui.ttsNotice
                       : stateText
