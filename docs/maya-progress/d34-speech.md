@@ -62,3 +62,14 @@ constraints.
 **NOT done (needs a human):** real-device AEC verification on Chrome, Edge, Android Chrome over Tailscale
 HTTPS and dsh Desktop with headset and speaker — fill in the checklist. The floor values (8/9 dB,
 0.3/0.4 s) are first guesses until then.
+
+## Check results (after D4 + D3 + D2, 2026-12-19)
+
+| Check | Result |
+|---|---|
+| Host typecheck / client typecheck | pass / pass |
+| Full suite, Node 22.23.2 | 138/138 files pass |
+| Full suite, Node 24.24.0 | 138/138 files pass |
+| lib drift | 6 artifacts match the rebuild |
+| Doc anchors | exact baseline (DRIFT 0/0, undecidable 110/110) |
+| Dual typecheck (12 dsh versions) | 12/12 host + 12/12 client; no package.json / lockfile change |
