@@ -93,6 +93,7 @@ export interface Config {
   mimoTts: MimoTtsConfig
   remoteAsr: RemoteAsrConfig
   progressSpeech: ProgressSpeechConfig
+  attentionSpeech: AttentionSpeechConfig
   allowLan: boolean
   asrReplacements: AsrReplacement[]
   allowCustomModelHost: boolean
@@ -145,7 +146,7 @@ export declare const RemoteAsrConfig: z<RemoteAsrConfig>
 
 /** Maya patch: spoken progress while tools run. */
 export interface ProgressSpeechConfig {
-  enabled: boolean
+  enabled: boolean | 'auto'
   startTemplate: string
   stillTemplate: string
   stillAfterMs: number
@@ -156,3 +157,13 @@ export interface ProgressSpeechConfig {
 }
 
 export declare const ProgressSpeechSchema: z<ProgressSpeechConfig>
+
+/** Maya patch P0-2: announce on-screen approvals/questions by voice (never decides). */
+export interface AttentionSpeechConfig {
+  enabled: boolean | 'auto'
+  approvalTemplate: string
+  questionTemplate: string
+  questionTools: string[]
+}
+
+export declare const AttentionSpeechSchema: z<AttentionSpeechConfig>

@@ -29,7 +29,7 @@ await t('label: MCP prefixes and separators become spoken words', () => {
 
 await t('start line spoken once per tool per step (argument deltas deduped)', () => {
   const sink = mkSink(); let now = 100000
-  const p = new ProgressSpeaker(sink, () => ({ ...PROGRESS_DEFAULTS, stillAfterMs: 0 }), () => now)
+  const p = new ProgressSpeaker(sink, () => ({ ...PROGRESS_DEFAULTS, enabled: true, stillAfterMs: 0 }), () => now)
   p.onStepStart('s1')
   p.onToolCall('s1', 'web_search', () => true)
   p.onToolCall('s1', 'web_search', () => true)
@@ -39,7 +39,7 @@ await t('start line spoken once per tool per step (argument deltas deduped)', ()
 
 await t('silent tools, canSpeak=false, disabled and maxPerTurn are respected', () => {
   const sink = mkSink(); let now = 0
-  let cfg = { ...PROGRESS_DEFAULTS, stillAfterMs: 0, minGapMs: 0, maxPerTurn: 2 }
+  let cfg = { ...PROGRESS_DEFAULTS, enabled: true, stillAfterMs: 0, minGapMs: 0, maxPerTurn: 2 }
   const p = new ProgressSpeaker(sink, () => cfg, () => now)
   p.onToolCall('s', 'read_file', () => true) // silent
   p.onToolCall('s', 'grep_code', () => true) // silent
@@ -57,7 +57,7 @@ await t('silent tools, canSpeak=false, disabled and maxPerTurn are respected', (
 
 await t('minGapMs spaces lines; a new turn resets the budget', () => {
   const sink = mkSink(); let now = 1000
-  const p = new ProgressSpeaker(sink, () => ({ ...PROGRESS_DEFAULTS, stillAfterMs: 0, minGapMs: 5000 }), () => now)
+  const p = new ProgressSpeaker(sink, () => ({ ...PROGRESS_DEFAULTS, enabled: true, stillAfterMs: 0, minGapMs: 5000 }), () => now)
   p.onToolCall('s', 'alpha', () => true)
   now += 1000; p.onStepStart('s'); p.onToolCall('s', 'beta', () => true) // too soon
   now += 6000; p.onStepStart('s'); p.onToolCall('s', 'gamma', () => true)
@@ -65,9 +65,29 @@ await t('minGapMs spaces lines; a new turn resets the budget', () => {
   p.dispose()
 })
 
+await t("rule 1: default 'auto' stays silent unless remote ASR is configured", () => {
+  const sink = mkSink(); let remote = false
+  const p = new ProgressSpeaker(sink, () => undefined, () => 1e9, () => remote)
+  p.onToolCall('s', 'web_search', () => true)
+  assert.equal(sink.lines.length, 0)
+  remote = true; p.onStepStart('s')
+  p.onToolCall('s', 'web_search', () => true)
+  assert.equal(sink.lines.length, 1)
+  p.dispose()
+})
+
+await t('pauseStill drops the pending still-working line (agent waits on the user)', async () => {
+  const sink = mkSink()
+  const p = new ProgressSpeaker(sink, () => ({ ...PROGRESS_DEFAULTS, enabled: true, stillAfterMs: 40, minGapMs: 0 }))
+  p.onToolCall('s', 'deploy_app', () => true); p.pauseStill('s')
+  await sleep(90)
+  assert.equal(sink.lines.length, 1)
+  p.dispose()
+})
+
 await t('still-working line fires once if the tool is slow', async () => {
   const sink = mkSink()
-  const p = new ProgressSpeaker(sink, () => ({ ...PROGRESS_DEFAULTS, stillAfterMs: 40, minGapMs: 0 }))
+  const p = new ProgressSpeaker(sink, () => ({ ...PROGRESS_DEFAULTS, enabled: true, stillAfterMs: 40, minGapMs: 0 }))
   p.onToolCall('s', 'build_report', () => true)
   await sleep(90)
   assert.deepEqual(sink.lines.map((l) => l[1]), ['Ek second, build report kar raha hoon.', 'Abhi bhi build report chal raha hai, thoda ruko.'])
@@ -76,7 +96,7 @@ await t('still-working line fires once if the tool is slow', async () => {
 
 await t('still-working timer is cancelled by next step, turn end and barge-in', async () => {
   const sink = mkSink()
-  const p = new ProgressSpeaker(sink, () => ({ ...PROGRESS_DEFAULTS, stillAfterMs: 40, minGapMs: 0 }))
+  const p = new ProgressSpeaker(sink, () => ({ ...PROGRESS_DEFAULTS, enabled: true, stillAfterMs: 40, minGapMs: 0 }))
   p.onToolCall('a', 'x_tool', () => true); p.onStepStart('a')
   p.onToolCall('b', 'y_tool', () => true); p.onTurnEnd('b')
   p.onToolCall('c', 'z_tool', () => true); p.cancel('c')
@@ -87,9 +107,10 @@ await t('still-working timer is cancelled by next step, turn end and barge-in', 
 
 await t('wiring: index.ts hooks the speaker into stream tap, turn end, error and every queue.cancel', () => {
   const src = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8')
-  assert.match(src, /new ProgressSpeaker\(queue, \(\) => config\.progressSpeech\)/)
+  assert.match(src, /new ProgressSpeaker\(queue, \(\) => config\.progressSpeech, Date\.now, remoteAsrOn\)/)
   assert.match(src, /progress\?\.onStepStart\(sessionId\)/)
   assert.match(src, /progress\?\.onToolCall\(sessionId, chunk\.name, \(\) => speak && !muted\(\)\)/)
+  assert.match(src, /progress\?: ToolNarrator/)
   assert.match(src, /'agent\/turn-stopping', \(\{ agent \}\) => \{\n\s*progress\.onTurnEnd\(agent\.id\)/)
   assert.match(src, /'agent\/error', \(\{ agent \}\) => \{\n\s*progress\.onTurnEnd\(agent\.id\)/)
   const cancels = (src.match(/queue\.cancel\(sessionId\)\n\s*progress\.cancel\(sessionId\)/g) || []).length

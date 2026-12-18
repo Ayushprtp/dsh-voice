@@ -40,6 +40,8 @@ declare module '@deepseek-ai/cordis' {
     'agent/error'(payload: { agent: { id: string } }): void
     /** 每个 step 开始前的水位（waterfall，必须透传 next）；turn 为该 step 所属回合号。 */
     'agent/pre-step'(payload: { agent: { id: string }; turn: number; step: number }, next: () => Promise<unknown>): Promise<unknown>
+    /** Maya patch P0-2: durable session event stream (emit-only; observing it can never decide anything). */
+    'session/event'(session: { id: string }, event: { type: string; data?: unknown }): void
   }
 }
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -47,7 +49,8 @@ import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 import { rm } from 'node:fs/promises'
 import { createAsrRuntime, handleAsrRequest } from './asr-host.ts'
-import { ProgressSpeaker, PROGRESS_DEFAULTS, type ProgressSpeechConfig } from './progress-speech.ts'
+import { ProgressSpeaker, PROGRESS_DEFAULTS, type ProgressSpeechConfig, type ToolNarrator } from './progress-speech.ts'
+import { AttentionAnnouncer, ATTENTION_DEFAULTS, combineNarrators, type AttentionSpeechConfig } from './attention-speech.ts'
 import { AsrReplacementSchema, createAsrReplacer, type AsrReplacement } from './asr-replacements.ts'
 import { SentenceSegmenter } from './segmenter.ts'
 import { EdgeTtsEngine, TtsQueue, listEdgeVoices, type TtsEngine } from './tts-queue.ts'
@@ -601,6 +604,8 @@ export interface Config {
   remoteAsr: RemoteAsrConfig
   /** Maya patch: spoken progress lines while the agent runs tools. */
   progressSpeech: ProgressSpeechConfig
+  /** Maya patch P0-2: announce on-screen approvals/questions by voice (never decides them). */
+  attentionSpeech: AttentionSpeechConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -649,7 +654,7 @@ export const RemoteAsrConfig: z<RemoteAsrConfig> = z.object({
 
 /** Maya patch: spoken tool-progress lines ("Ek second, … kar raha hoon"). */
 export const ProgressSpeechSchema: z<ProgressSpeechConfig> = z.object({
-  enabled: z.boolean().default(PROGRESS_DEFAULTS.enabled).description('Speak a short line when the agent starts a tool, and once more if it is still running.'),
+  enabled: z.union([z.boolean(), z.const('auto')]).default(PROGRESS_DEFAULTS.enabled).description("Speak a short line when the agent starts a tool, and once more if it is still running. 'auto' = only when remoteAsr is configured."),
   startTemplate: z.string().default(PROGRESS_DEFAULTS.startTemplate).description('Spoken when a tool starts; {tool} = spoken tool label.'),
   stillTemplate: z.string().default(PROGRESS_DEFAULTS.stillTemplate).description('Spoken once if the tool is still running after stillAfterMs.'),
   stillAfterMs: z.number().min(0).max(300000).default(PROGRESS_DEFAULTS.stillAfterMs).description('0 = never say the still-working line.'),
@@ -657,6 +662,14 @@ export const ProgressSpeechSchema: z<ProgressSpeechConfig> = z.object({
   maxPerTurn: z.number().min(0).max(50).default(PROGRESS_DEFAULTS.maxPerTurn),
   silentTools: z.array(z.string()).default(PROGRESS_DEFAULTS.silentTools).description('Tool-name substrings that are never announced.'),
   labels: z.dict(z.string()).default({}).description('Tool-name substring → spoken label, e.g. { splitwise: "Splitwise check" }.'),
+})
+
+/** Maya patch P0-2: spoken notice when the agent waits on an on-screen approval or question. */
+export const AttentionSpeechSchema: z<AttentionSpeechConfig> = z.object({
+  enabled: z.union([z.boolean(), z.const('auto')]).default(ATTENTION_DEFAULTS.enabled).description("Announce on-screen approvals/questions by voice. 'auto' = only when remoteAsr is configured. Voice never approves or denies."),
+  approvalTemplate: z.string().default(ATTENTION_DEFAULTS.approvalTemplate).description('Spoken once per approval request; {tool} = spoken tool label.'),
+  questionTemplate: z.string().default(ATTENTION_DEFAULTS.questionTemplate).description('Spoken when the agent asks the user a question on screen.'),
+  questionTools: z.array(z.string()).default(ATTENTION_DEFAULTS.questionTools).description('Tool-name substrings treated as "asking the user".'),
 })
 
 export interface OpenAiTtsConfig {
@@ -764,6 +777,7 @@ export const Config: z<Config> = z.object({
   senseVoice: z.boolean().default(true),
   remoteAsr: RemoteAsrConfig,
   progressSpeech: ProgressSpeechSchema,
+  attentionSpeech: AttentionSpeechSchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -1319,7 +1333,16 @@ export function apply(ctx: Context, config: Config): void {
     awaitTurnEnd: true,
   })
   // Maya patch: spoken tool progress through the same TTS queue (barge-in / epochs apply).
-  const progress = new ProgressSpeaker(queue, () => config.progressSpeech)
+  const remoteAsrOn = (): boolean => !!config.remoteAsr?.baseUrl?.trim()
+  const progress = new ProgressSpeaker(queue, () => config.progressSpeech, Date.now, remoteAsrOn)
+  // Maya patch P0-2: announce (never decide) on-screen approvals/questions; pauses the still-working timer.
+  const attention = new AttentionAnnouncer(queue, progress, () => config.attentionSpeech, remoteAsrOn)
+  const narrator = combineNarrators(attention, progress)
+  ctx.on('session/event', (session, event) => {
+    const sid = session?.id
+    if (!sid || sid !== activeVoiceSession) return
+    attention.onSessionEvent(sid, event, () => vset.readAloud !== 'off' && !readMuted.has(sid))
+  })
   // fork 修复：启动时把当前设置的音色/语速应用到引擎——
   // 此前引擎默认硬编码为素映雪，朗读直到"设置变化"才更新（重启后朗读一直女声的根因）。
   /** 云朗读鉴权状态（仅供 UI 提示，不改变引擎行为）：是否需要 key、当前是否已有 key。 */
@@ -1556,7 +1579,7 @@ export function apply(ctx: Context, config: Config): void {
       },
       vset.readAloud !== 'off',
       () => readMuted.has(sessionId) || turnGen.get(sessionId) !== gen,
-      progress,
+      narrator,
     )
   })
 
@@ -1578,6 +1601,7 @@ export function apply(ctx: Context, config: Config): void {
   // 留在关闭态（tts-idle 永不到，once 模式退 10s 兜底），比多发一条坏得多。
   ctx.on('agent/turn-stopping', ({ agent }) => {
     progress.onTurnEnd(agent.id)
+    attention.onTurnEnd(agent.id)
     queue.noteTurnEnd(agent.id)
   })
 
@@ -1593,6 +1617,7 @@ export function apply(ctx: Context, config: Config): void {
   // 且下一个正常回合的 noteTurnEnd 会自愈）。详见回报给主会话的跨域建议。
   ctx.on('agent/error', ({ agent }) => {
     progress.onTurnEnd(agent.id)
+    attention.onTurnEnd(agent.id)
     queue.noteTurnEnd(agent.id)
   })
 
@@ -2706,7 +2731,7 @@ async function* tapActiveStream(
   onTurn: (state: 'listening' | 'agent-speaking') => void,
   speak = true,
   muted: () => boolean = () => false,
-  progress?: ProgressSpeaker,
+  progress?: ToolNarrator,
 ): AsyncIterable<StreamChunk> {
   // Maya patch: a new model step = the previous tool returned → drop its still-working timer.
   progress?.onStepStart(sessionId)

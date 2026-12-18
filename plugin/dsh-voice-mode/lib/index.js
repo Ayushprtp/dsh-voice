@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "29c8ed4";
+globalThis.__DSHVM_BUILD_TAG__ = "2d0f1c4";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -2648,7 +2648,7 @@ function handleAsrRequest(asr, activeSessionId, req, res) {
 
 // src/progress-speech.ts
 var PROGRESS_DEFAULTS = {
-  enabled: true,
+  enabled: "auto",
   startTemplate: "Ek second, {tool} kar raha hoon.",
   stillTemplate: "Abhi bhi {tool} chal raha hai, thoda ruko.",
   stillAfterMs: 2e4,
@@ -2671,10 +2671,12 @@ var ProgressSpeaker = class {
   config;
   now;
   // Plain fields (no TS parameter properties): some tests load src/ through Node's strip-only TypeScript mode.
-  constructor(sink, config, now = Date.now) {
+  autoOn;
+  constructor(sink, config, now = Date.now, autoOn = () => false) {
     this.sink = sink;
     this.config = config;
     this.now = now;
+    this.autoOn = autoOn;
   }
   cfg() {
     return { ...PROGRESS_DEFAULTS, ...this.config() ?? {} };
@@ -2703,7 +2705,8 @@ var ProgressSpeaker = class {
   /** The model emitted a tool call (may be called repeatedly for the same call's deltas). */
   onToolCall(sessionId, toolName, canSpeak) {
     const c = this.cfg();
-    if (!c.enabled || !toolName) return;
+    const on = c.enabled === true || c.enabled === "auto" && this.autoOn();
+    if (!on || !toolName) return;
     const s = this.state(sessionId);
     if (s.stepTools.has(toolName)) return;
     s.stepTools.add(toolName);
@@ -2729,6 +2732,11 @@ var ProgressSpeaker = class {
       s.still.unref?.();
     }
   }
+  /** P0-2: the agent is waiting on the user (approval/question on screen): drop the pending "still working" line. */
+  pauseStill(sessionId) {
+    const s = this.sessions.get(sessionId);
+    if (s) this.clearStill(s);
+  }
   /** The turn finished (or errored): stop timers and reset the per-turn budget. */
   onTurnEnd(sessionId) {
     const s = this.sessions.get(sessionId);
@@ -2745,6 +2753,83 @@ var ProgressSpeaker = class {
     this.sessions.clear();
   }
 };
+
+// src/attention-speech.ts
+var ATTENTION_DEFAULTS = {
+  enabled: "auto",
+  approvalTemplate: "Screen pe approval chahiye: {tool}.",
+  questionTemplate: "Screen pe ek sawaal hai, jawab wahin dijiye.",
+  questionTools: ["ask_user_question", "ask_user"]
+};
+var AttentionAnnouncer = class {
+  sink;
+  progress;
+  config;
+  active;
+  /** approval ids already announced, per session (an `approval/asked` is announced exactly once). */
+  announced = /* @__PURE__ */ new Map();
+  /** question tool already announced in the current step, per session (tool-call deltas repeat). */
+  askedThisStep = /* @__PURE__ */ new Set();
+  constructor(sink, progress, config, autoOn) {
+    this.sink = sink;
+    this.progress = progress;
+    this.config = config;
+    this.active = () => {
+      const e = this.cfg().enabled;
+      return e === true || e === "auto" && autoOn();
+    };
+  }
+  cfg() {
+    return { ...ATTENTION_DEFAULTS, ...this.config() ?? {} };
+  }
+  /** Durable session event of the active voice session. Announces `approval/asked`; never decides. */
+  onSessionEvent(sessionId, event, canSpeak) {
+    if (event.type !== "approval/asked" || !this.active()) return;
+    const d = event.data ?? {};
+    const id = typeof d.id === "string" ? d.id : "";
+    let seen = this.announced.get(sessionId);
+    if (!seen) {
+      seen = /* @__PURE__ */ new Set();
+      this.announced.set(sessionId, seen);
+    }
+    if (id && seen.has(id)) return;
+    if (id) seen.add(id);
+    this.progress.pauseStill(sessionId);
+    if (!canSpeak()) return;
+    const tool = typeof d.toolName === "string" && d.toolName ? spokenToolLabel(d.toolName) : "ek kaam";
+    this.sink.enqueue(sessionId, this.cfg().approvalTemplate.replaceAll("{tool}", tool));
+  }
+  /** Tool call seen on the tapped stream. Returns true when it was a question tool (caller skips progress). */
+  onToolCall(sessionId, toolName, canSpeak) {
+    if (!this.active() || !toolName) return false;
+    const lower = toolName.toLowerCase();
+    if (!this.cfg().questionTools.some((q) => q && lower.includes(q.toLowerCase()))) return false;
+    if (this.askedThisStep.has(sessionId)) return true;
+    this.askedThisStep.add(sessionId);
+    this.progress.pauseStill(sessionId);
+    if (canSpeak()) this.sink.enqueue(sessionId, this.cfg().questionTemplate);
+    return true;
+  }
+  onStepStart(sessionId) {
+    this.askedThisStep.delete(sessionId);
+  }
+  onTurnEnd(sessionId) {
+    this.askedThisStep.delete(sessionId);
+    this.announced.delete(sessionId);
+  }
+};
+function combineNarrators(attention, progress) {
+  return {
+    onStepStart(sessionId) {
+      attention.onStepStart(sessionId);
+      progress.onStepStart(sessionId);
+    },
+    onToolCall(sessionId, toolName, canSpeak) {
+      if (attention.onToolCall(sessionId, toolName, canSpeak)) return;
+      progress.onToolCall(sessionId, toolName, canSpeak);
+    }
+  };
+}
 
 // src/asr-replacements.ts
 import z from "@deepseek-ai/schemastery";
@@ -5411,7 +5496,7 @@ var RemoteAsrConfig = z2.object({
   failureNotice: z2.string().default("Speech recognition is unavailable right now.").description("Spoken once per failure streak (empty = status bar only).")
 });
 var ProgressSpeechSchema = z2.object({
-  enabled: z2.boolean().default(PROGRESS_DEFAULTS.enabled).description("Speak a short line when the agent starts a tool, and once more if it is still running."),
+  enabled: z2.union([z2.boolean(), z2.const("auto")]).default(PROGRESS_DEFAULTS.enabled).description("Speak a short line when the agent starts a tool, and once more if it is still running. 'auto' = only when remoteAsr is configured."),
   startTemplate: z2.string().default(PROGRESS_DEFAULTS.startTemplate).description("Spoken when a tool starts; {tool} = spoken tool label."),
   stillTemplate: z2.string().default(PROGRESS_DEFAULTS.stillTemplate).description("Spoken once if the tool is still running after stillAfterMs."),
   stillAfterMs: z2.number().min(0).max(3e5).default(PROGRESS_DEFAULTS.stillAfterMs).description("0 = never say the still-working line."),
@@ -5419,6 +5504,12 @@ var ProgressSpeechSchema = z2.object({
   maxPerTurn: z2.number().min(0).max(50).default(PROGRESS_DEFAULTS.maxPerTurn),
   silentTools: z2.array(z2.string()).default(PROGRESS_DEFAULTS.silentTools).description("Tool-name substrings that are never announced."),
   labels: z2.dict(z2.string()).default({}).description('Tool-name substring \u2192 spoken label, e.g. { splitwise: "Splitwise check" }.')
+});
+var AttentionSpeechSchema = z2.object({
+  enabled: z2.union([z2.boolean(), z2.const("auto")]).default(ATTENTION_DEFAULTS.enabled).description("Announce on-screen approvals/questions by voice. 'auto' = only when remoteAsr is configured. Voice never approves or denies."),
+  approvalTemplate: z2.string().default(ATTENTION_DEFAULTS.approvalTemplate).description("Spoken once per approval request; {tool} = spoken tool label."),
+  questionTemplate: z2.string().default(ATTENTION_DEFAULTS.questionTemplate).description("Spoken when the agent asks the user a question on screen."),
+  questionTools: z2.array(z2.string()).default(ATTENTION_DEFAULTS.questionTools).description('Tool-name substrings treated as "asking the user".')
 });
 var OpenAiTtsConfig = z2.object({
   baseUrl: z2.string().default("").description("API base URL, e.g. https://api.openai.com/v1, https://openrouter.ai/api/v1 or a self-hosted server."),
@@ -5486,6 +5577,7 @@ var Config = z2.object({
   senseVoice: z2.boolean().default(true),
   remoteAsr: RemoteAsrConfig,
   progressSpeech: ProgressSpeechSchema,
+  attentionSpeech: AttentionSpeechSchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -5885,7 +5977,15 @@ function apply(ctx, config) {
     // 只在 host 经 `agent/turn-stopping` 确认回合真正结束后才发（见下方钩子）。
     awaitTurnEnd: true
   });
-  const progress = new ProgressSpeaker(queue, () => config.progressSpeech);
+  const remoteAsrOn = () => !!config.remoteAsr?.baseUrl?.trim();
+  const progress = new ProgressSpeaker(queue, () => config.progressSpeech, Date.now, remoteAsrOn);
+  const attention = new AttentionAnnouncer(queue, progress, () => config.attentionSpeech, remoteAsrOn);
+  const narrator = combineNarrators(attention, progress);
+  ctx.on("session/event", (session, event) => {
+    const sid = session?.id;
+    if (!sid || sid !== activeVoiceSession) return;
+    attention.onSessionEvent(sid, event, () => vset.readAloud !== "off" && !readMuted.has(sid));
+  });
   const ttsKeyState = () => {
     const st = queue.status();
     if (st.engine === "mimo") return { keyRequired: true, keyPresent: st.keyPresent === true };
@@ -6039,15 +6139,17 @@ function apply(ctx, config) {
       },
       vset.readAloud !== "off",
       () => readMuted.has(sessionId) || turnGen.get(sessionId) !== gen,
-      progress
+      narrator
     );
   });
   ctx.on("agent/turn-stopping", ({ agent }) => {
     progress.onTurnEnd(agent.id);
+    attention.onTurnEnd(agent.id);
     queue.noteTurnEnd(agent.id);
   });
   ctx.on("agent/error", ({ agent }) => {
     progress.onTurnEnd(agent.id);
+    attention.onTurnEnd(agent.id);
     queue.noteTurnEnd(agent.id);
   });
   ctx.on("agent/pre-step", ({ agent, turn, step }, next) => {
@@ -6941,6 +7043,7 @@ function ttsDebug(line) {
   console.error(`[dsh-voice-mode][tts-debug] ${Date.now()} ${line}`);
 }
 export {
+  AttentionSpeechSchema,
   Config,
   MimoTtsConfig,
   OpenAiTtsConfig,

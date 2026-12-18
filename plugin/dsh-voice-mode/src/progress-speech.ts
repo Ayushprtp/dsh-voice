@@ -16,7 +16,8 @@
  */
 
 export interface ProgressSpeechConfig {
-  enabled: boolean
+  /** true / false, or 'auto' = on only when remote ASR is configured (keeps upstream behaviour unchanged, rule 1). */
+  enabled: boolean | 'auto'
   /** `{tool}` is replaced by the spoken tool label. */
   startTemplate: string
   stillTemplate: string
@@ -31,7 +32,7 @@ export interface ProgressSpeechConfig {
 }
 
 export const PROGRESS_DEFAULTS: ProgressSpeechConfig = {
-  enabled: true,
+  enabled: 'auto',
   startTemplate: 'Ek second, {tool} kar raha hoon.',
   stillTemplate: 'Abhi bhi {tool} chal raha hai, thoda ruko.',
   stillAfterMs: 20000,
@@ -55,6 +56,12 @@ export function spokenToolLabel(name: string, labels: Record<string, string> = {
   return (words.slice(0, 4).join(' ') || 'kaam').trim()
 }
 
+/** The narrator hook used by the stream tap (implemented by ProgressSpeaker and combined narrators). */
+export interface ToolNarrator {
+  onStepStart(sessionId: string): void
+  onToolCall(sessionId: string, toolName: string, canSpeak: () => boolean): void
+}
+
 export interface ProgressSink {
   enqueue(sessionId: string, text: string): void
 }
@@ -66,17 +73,26 @@ interface SessionState {
   still: ReturnType<typeof setTimeout> | null
 }
 
-export class ProgressSpeaker {
+export class ProgressSpeaker implements ToolNarrator {
   private readonly sessions = new Map<string, SessionState>()
   private readonly sink: ProgressSink
-  private readonly config: () => ProgressSpeechConfig | undefined
+  private readonly config: () => Partial<ProgressSpeechConfig> | undefined
   private readonly now: () => number
 
   // Plain fields (no TS parameter properties): some tests load src/ through Node's strip-only TypeScript mode.
-  constructor(sink: ProgressSink, config: () => ProgressSpeechConfig | undefined, now: () => number = Date.now) {
+  private readonly autoOn: () => boolean
+
+  constructor(
+    sink: ProgressSink,
+    config: () => Partial<ProgressSpeechConfig> | undefined,
+    now: () => number = Date.now,
+    /** Resolves `enabled: 'auto'` (true when remote ASR is configured). Default: off. */
+    autoOn: () => boolean = () => false,
+  ) {
     this.sink = sink
     this.config = config
     this.now = now
+    this.autoOn = autoOn
   }
 
   private cfg(): ProgressSpeechConfig {
@@ -110,7 +126,8 @@ export class ProgressSpeaker {
   /** The model emitted a tool call (may be called repeatedly for the same call's deltas). */
   onToolCall(sessionId: string, toolName: string, canSpeak: () => boolean): void {
     const c = this.cfg()
-    if (!c.enabled || !toolName) return
+    const on = c.enabled === true || (c.enabled === 'auto' && this.autoOn())
+    if (!on || !toolName) return
     const s = this.state(sessionId)
     if (s.stepTools.has(toolName)) return // argument deltas of the same call
     s.stepTools.add(toolName)
@@ -135,6 +152,12 @@ export class ProgressSpeaker {
       }, c.stillAfterMs)
       ;(s.still as { unref?: () => void }).unref?.()
     }
+  }
+
+  /** P0-2: the agent is waiting on the user (approval/question on screen): drop the pending "still working" line. */
+  pauseStill(sessionId: string): void {
+    const s = this.sessions.get(sessionId)
+    if (s) this.clearStill(s)
   }
 
   /** The turn finished (or errored): stop timers and reset the per-turn budget. */

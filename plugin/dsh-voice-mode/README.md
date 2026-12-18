@@ -212,11 +212,15 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
       onFailure: drop            # drop | local
       failureNotice: '语音识别暂时不可用。'
     progressSpeech:
-      enabled: true
+      enabled: auto              # auto = 配置 remoteAsr 时开启
       startTemplate: '稍等，正在执行 {tool}。'
       stillTemplate: '{tool} 仍在进行中。'
       stillAfterMs: 20000
       labels: { splitwise: Splitwise 查询 }
+    attentionSpeech:
+      enabled: auto
+      approvalTemplate: '屏幕上需要审批：{tool}。'
+      questionTemplate: '屏幕上有一个问题，请在屏幕上回答。'
 ```
 
 | 配置项 | 默认 | 说明 |
@@ -224,7 +228,8 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
 | `remoteAsr.baseUrl` | `''` | 服务地址。每句定稿以 16 kHz WAV POST 到 `{baseUrl}/audio/transcriptions`。为空 = 内置 SenseVoice（无变化）。仅 http(s)，拒绝重定向。 |
 | `remoteAsr.onFailure` | `drop` | 服务失败或超时时：`drop` 丢弃该句（不发送给智能体），状态条显示「Maya ASR 不可用」，每个失败连段只朗读一次 `failureNotice`；`local` 使用内置识别文本（只懂中/英）。 |
 | `remoteAsr.hidePartials` | `true` | 隐藏内置中/英实时预览，只显示并发送远程定稿文本。 |
-| `progressSpeech.*` | 开启 | 工具开始时朗读一句，超过 `stillAfterMs` 仍在运行再提示一次；`silentTools` 中的工具不播报；下一步/回合结束/出错/打断即清除。 |
+| `attentionSpeech.*` | `auto` | 智能体等待**屏幕上**的审批（`approvalTemplate`，`{tool}` 为工具名）或提问（`questionTemplate`）时朗读一句，并暂停「仍在进行」计时。语音**绝不**批准或拒绝：请在屏幕上确认。 |
+| `progressSpeech.*` | `auto` | 工具开始时朗读一句，超过 `stillAfterMs` 仍在运行再提示一次；`silentTools` 中的工具不播报；下一步/回合结束/出错/打断即清除。 |
 
 空/空白结果视为「无语音」而非错误；打断会取消在途请求且不计失败。**隐私：** 配置 `remoteAsr` 后音频会离开本机发往 `baseUrl`，请使用自己控制的局域网服务，并留意插件自身路由的 `allowLan`。
 
