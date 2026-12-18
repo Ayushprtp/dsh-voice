@@ -124,3 +124,4 @@ test/slot-resilience.test.mjs
 test/progress-speech.test.mjs
 test/remote-asr.test.mjs
 test/attention-speech.test.mjs
+test/remote-asr-settings.test.mjs

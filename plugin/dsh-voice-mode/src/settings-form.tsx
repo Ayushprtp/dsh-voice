@@ -31,6 +31,7 @@ import { resolvePresetVoice } from './voice-resolution.ts'
 import { computePendingFields } from './effective-pending.ts'
 import { REPLACEMENTS_MAX_PAYLOAD_BYTES, replacementsPayloadBytes } from './asr-replacements.ts'
 import { formatShortcutForDisplay } from './mic-gesture.ts'
+import { RemoteAsrTestButton, RemoteAsrUrlField } from './remote-asr-settings-form.tsx'
 
 const IS_MAC_UI = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')
 
@@ -2660,6 +2661,9 @@ export function VoiceSettingsCard({
     mimoApiKey: boolean
     openaiApiKeys: Record<string, boolean>
     fromConfig: { openaiApiKey: boolean; mimoApiKey: boolean; openaiApiKeys: Record<string, boolean> }
+    // Maya patch P0-3: remote ASR key presence (booleans only).
+    remoteAsrApiKey?: boolean
+    remoteAsrApiKeyFromConfig?: boolean
 }>({ openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {}, fromConfig: { openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {} } })
   /** 只收布尔表：GET 永不回 key 明文；非对象/数组直接丢弃（防旧宿主形状漂移）。 */
   const boolMap = (v: unknown): Record<string, boolean> => {
@@ -2673,8 +2677,8 @@ export function VoiceSettingsCard({
       .then((res) =>
         res.ok
           ? (res.json() as Promise<{
-              keys?: { openaiApiKey?: boolean; mimoApiKey?: boolean; openaiApiKeys?: Record<string, boolean> }
-              keysFromConfig?: { openaiApiKey?: boolean; mimoApiKey?: boolean; openaiApiKeys?: Record<string, boolean> }
+              keys?: { openaiApiKey?: boolean; mimoApiKey?: boolean; openaiApiKeys?: Record<string, boolean>; remoteAsrApiKey?: boolean }
+              keysFromConfig?: { openaiApiKey?: boolean; mimoApiKey?: boolean; openaiApiKeys?: Record<string, boolean>; remoteAsrApiKey?: boolean }
             }>)
           : null,
       )
@@ -2689,6 +2693,8 @@ export function VoiceSettingsCard({
               mimoApiKey: Boolean(data.keysFromConfig?.mimoApiKey),
               openaiApiKeys: boolMap(data.keysFromConfig?.openaiApiKeys),
             },
+            remoteAsrApiKey: Boolean(data.keys.remoteAsrApiKey),
+            remoteAsrApiKeyFromConfig: Boolean(data.keysFromConfig?.remoteAsrApiKey),
           })
         }
       })
@@ -3204,6 +3210,47 @@ export function VoiceSettingsCard({
                 </Row>
                 <Row name="llmCorrect" desc={tr('descLlmCorrect')}>
                   <CheckRow field="llmCorrect" checked={value.llmCorrect === true} score={scope} />
+                </Row>
+                {/* Maya patch P0-3: remote ASR (settings > bundle remoteAsr; the key stays on the host). */}
+                <GroupTitle>{tr('secRemoteAsr')}</GroupTitle>
+                <Row name="remoteAsrBaseUrl" desc={tr('descRemoteAsrBaseUrl')}>
+                  <RemoteAsrUrlField score={scope} field="remoteAsrBaseUrl" value={value.remoteAsrBaseUrl ?? ''} inputStyle={inputStyle} placeholder="http://192.168.1.239:8201/v1" />
+                  <RemoteAsrTestButton disabled={!String(value.remoteAsrBaseUrl ?? '').trim()} />
+                </Row>
+                <Row name="remoteAsrModel" desc={tr('descRemoteAsrModel')}>
+                  <TextField score={scope} field="remoteAsrModel" value={value.remoteAsrModel ?? ''} placeholder="maya-transcribe" />
+                </Row>
+                <Row name="remoteAsrLanguage" desc={tr('descRemoteAsrLanguage')}>
+                  <TextField score={scope} field="remoteAsrLanguage" value={value.remoteAsrLanguage ?? ''} placeholder="hi" />
+                </Row>
+                <Row name="remoteAsrApiKey" desc={tr('descRemoteAsrApiKey')}>
+                  <SecretField
+                    score={scope}
+                    field="remoteAsrApiKey"
+                    saved={secretKeys.remoteAsrApiKey === true}
+                    configOnly={secretKeys.remoteAsrApiKeyFromConfig === true}
+                    onChanged={refreshSecretKeys}
+                  />
+                </Row>
+                <Row name="remoteAsrTimeoutMs" desc={tr('descRemoteAsrTimeoutMs')}>
+                  <NumberField score={scope} field="remoteAsrTimeoutMs" value={value.remoteAsrTimeoutMs ?? 15000} min={1000} max={60000} step={500} />
+                </Row>
+                <Row name="remoteAsrOnFailure" desc={tr('descRemoteAsrOnFailure')}>
+                  <SegGroup
+                    score={scope}
+                    field="remoteAsrOnFailure"
+                    value={value.remoteAsrOnFailure ?? 'drop'}
+                    options={[
+                      { v: 'drop', label: tr('remoteAsrOnFailureDrop') },
+                      { v: 'local', label: tr('remoteAsrOnFailureLocal') },
+                    ]}
+                  />
+                </Row>
+                <Row name="remoteAsrHidePartials" desc={tr('descRemoteAsrHidePartials')}>
+                  <CheckRow field="remoteAsrHidePartials" checked={value.remoteAsrHidePartials !== false} score={scope} />
+                </Row>
+                <Row name="remoteAsrFailureNotice" desc={tr('descRemoteAsrFailureNotice')}>
+                  <TextField score={scope} field="remoteAsrFailureNotice" value={value.remoteAsrFailureNotice ?? ''} />
                 </Row>
                 <GroupTitle>{tr('segTuning')}</GroupTitle>
                 <Row name="echoGateDb" desc={tr('descEchoGate')}>

@@ -116,6 +116,14 @@ dsh plugin --profile web add .
 | `yieldMs` | `1500` | 短应答让位等待窗口毫秒数（`500`–`3000`），窗口结束未继续说话则恢复朗读 |
 | `bargeInSalvage` | `true` | 打断语音抢救：确认打断时将语音起点前 250ms 起的预录音频并入新识别段，防止起音被吞 |
 | `llmCorrect` | `false` | 发送前大模型轻量纠错（复用宿主已配置模型修正同音错字与标点，失败或超时自动回退原文） |
+| `remoteAsrBaseUrl` | 跟随 `remoteAsr.baseUrl` | Maya：远程语音识别地址（仅 http(s)、不带用户名密码）；留空 = 关闭远程识别；面板「测试连接」可验证；**即时生效** |
+| `remoteAsrModel` | 跟随 `remoteAsr.model` | Maya：发给识别服务的模型名；**即时生效** |
+| `remoteAsrLanguage` | 跟随 `remoteAsr.language` | Maya：语言提示（如 `hi`），留空 = 服务端默认；**即时生效** |
+| `remoteAsrApiKey` | 空（回落配置） | Maya：远程识别 Bearer 密钥（仅以 `0600` 权限存宿主侧，接口永不回传明文）；**即时生效** |
+| `remoteAsrTimeoutMs` | 跟随 `remoteAsr.timeoutMs` | Maya：每段识别超时（`1000`–`60000` 毫秒）；**即时生效** |
+| `remoteAsrOnFailure` | 跟随 `remoteAsr.onFailure` | Maya：失败时 `drop` 丢弃该句 / `local` 用内置识别文字；**即时生效** |
+| `remoteAsrHidePartials` | 跟随 `remoteAsr.hidePartials` | Maya：隐藏内置识别的实时中间结果；**即时生效** |
+| `remoteAsrFailureNotice` | 跟随 `remoteAsr.failureNotice` | Maya：每次连续失败朗读一次的提示（留空 = 只在状态条提示）；**即时生效** |
 
 **生效时机分四档**：① 即时生效（快捷键、交互模式、朗读范围、自动发送、字幕与状态条开关、朗读引擎/预设/密钥/音色/语速、纠错词表、口语化提示词、模型镜像）② 下次识别生效（SenseVoice 定稿重译、逆文本归一化）③ 下一段话生效（静音停顿阈值）④ 下次进入语音模式生效（打断灵敏度/方式、回声门控、自动恢复、唤醒词、工具提示音、字幕字号/宽度、让位与打断抢救、LLM 纠错、空闲超时）。未立即生效的修改会在面板顶部提示其**当前生效值**。
 
@@ -232,6 +240,12 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
 | `progressSpeech.*` | `auto` | 工具开始时朗读一句，超过 `stillAfterMs` 仍在运行再提示一次；`silentTools` 中的工具不播报；下一步/回合结束/出错/打断即清除。 |
 
 空/空白结果视为「无语音」而非错误；打断会取消在途请求且不计失败。**隐私：** 配置 `remoteAsr` 后音频会离开本机发往 `baseUrl`，请使用自己控制的局域网服务，并留意插件自身路由的 `allowLan`。
+
+**设置面板（P0-3）。** 设置 → 语音模式 → 高级 →「远程语音识别（Maya）」提供同样的字段（`remoteAsrBaseUrl`、`remoteAsrModel`、`remoteAsrLanguage`、`remoteAsrApiKey`、`remoteAsrTimeoutMs`、`remoteAsrOnFailure`、`remoteAsrHidePartials`、`remoteAsrFailureNotice`）。面板显示当前生效值：YAML 的 `remoteAsr` 是基线，面板修改优先且即时生效（无需重启）。在面板里清空地址会关闭远程识别，即使 YAML 里配了地址。密钥与 `openaiApiKey` 同样处理：只存宿主 `0600` 设置文件，`GET /voice-mode/settings` 与 `/config` 永不回传（只回 `keys.remoteAsrApiKey: true/false`），可用「清除」按钮清除（`clearSecrets: ["remoteAsrApiKey"]`）；面板密钥留空时回落 `remoteAsr.apiKey`。地址在表单里校验一次，宿主再校验一次（仅 http(s)、不带用户名密码；非法值返回 HTTP 400）。
+
+**测试连接。** 按钮调用 `POST /voice-mode/remote-asr/test`。宿主把 0.5 秒静音以 WAV 发到**已保存**的地址，返回 `{ ok, ms, status, error? }`（`error` 取值：`not_configured`、`invalid_url`、`http_error`、`timeout`、`refused`、`redirect`、`network`、`bad_response`）。该路由不接受浏览器传来的地址或密钥，永不返回密钥，拒绝重定向，并与其它 `/voice-mode/*` 路由使用相同的守卫（除非 `allowLan` 否则只允许回环、同源校验、每分钟 10 次限流）。
+
+**局域网与 `allowLan`。** 识别请求由宿主进程发出，所以在默认 `allowLan: false` 下也能使用 `http://192.168.1.239:8201/v1` 这样的局域网地址。`allowLan` 只控制哪些机器能访问插件自身的 HTTP 路由（语音界面），不限制宿主把音频发往哪里。即使 `allowLan: true`，写设置也只允许回环。
 
 ### 识别纠错词表（`asrReplacements`）
 

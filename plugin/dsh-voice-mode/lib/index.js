@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "2d0f1c4";
+globalThis.__DSHVM_BUILD_TAG__ = "b5e2ca2";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -1434,6 +1434,56 @@ var RemoteAsrGate = class {
     this.failing.clear();
   }
 };
+function probeWav(ms = 500) {
+  return encodeWav16k([new Float32Array(Math.round(16e3 * ms / 1e3))]);
+}
+async function probeRemoteAsr(o, now = Date.now) {
+  const t0 = now();
+  const done = (r) => ({ ...r, ms: Math.max(0, now() - t0) });
+  if (!o || !o.baseUrl.trim()) return done({ ok: false, status: 0, error: "not_configured" });
+  let url;
+  try {
+    url = transcriptionsUrl(o.baseUrl);
+  } catch {
+    return done({ ok: false, status: 0, error: "invalid_url" });
+  }
+  const wav = probeWav();
+  const bytes = new Uint8Array(new ArrayBuffer(wav.length));
+  bytes.set(wav);
+  const form = new FormData();
+  form.append("file", new Blob([bytes], { type: "audio/wav" }), "probe.wav");
+  if (o.model) form.append("model", o.model);
+  if (o.language) form.append("language", o.language);
+  form.append("response_format", "json");
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      body: form,
+      redirect: "error",
+      headers: o.apiKey ? { authorization: `Bearer ${o.apiKey}` } : void 0,
+      signal: AbortSignal.timeout(o.timeoutMs)
+    });
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => void 0);
+      return done({ ok: false, status: res.status, error: "http_error" });
+    }
+    try {
+      const j = await res.json();
+      if (j === null || typeof j !== "object") return done({ ok: false, status: res.status, error: "bad_response" });
+    } catch {
+      return done({ ok: false, status: res.status, error: "bad_response" });
+    }
+    return done({ ok: true, status: res.status });
+  } catch (e) {
+    const err = e;
+    if (err?.name === "TimeoutError" || err?.name === "AbortError") return done({ ok: false, status: 0, error: "timeout" });
+    const code = typeof err?.cause?.code === "string" ? err.cause.code : "";
+    const msg = typeof err?.cause?.message === "string" ? err.cause.message : "";
+    if (/redirect/i.test(msg)) return done({ ok: false, status: 0, error: "redirect" });
+    if (code === "ECONNREFUSED") return done({ ok: false, status: 0, error: "refused", detail: code });
+    return done({ ok: false, status: 0, error: "network", .../^[A-Z0-9_]{2,40}$/.test(code) ? { detail: code } : {} });
+  }
+}
 
 // src/asr-host.ts
 import sherpa_onnx from "sherpa-onnx";
@@ -4350,7 +4400,41 @@ var en = {
   previewEngine: "Preview failed: engine not ready (local model downloading, init failed, or worker crashed) \u2014 retry later or check TTS status in settings",
   previewText: "Preview failed: the engine produced empty audio (voice and language may not match) \u2014 pick another voice",
   voiceHintChineseVoice: "Note: this is a Chinese voice. For English replies, pick an English voice (en-\u2026) from the list.",
-  voiceHintEnglishVoice: "Note: this is an English voice and reads Chinese replies poorly. For Chinese conversations, pick a Chinese voice (zh-\u2026)."
+  voiceHintEnglishVoice: "Note: this is an English voice and reads Chinese replies poorly. For Chinese conversations, pick a Chinese voice (zh-\u2026).",
+  // Maya patch P0-3: remote ASR in Settings → Voice Mode.
+  secRemoteAsr: "Remote speech recognition (Maya)",
+  remoteAsrBaseUrlLabel: "Remote ASR endpoint (base URL)",
+  descRemoteAsrBaseUrl: "OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.1.239:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan. Empty = remote ASR off, built-in recognition is used",
+  remoteAsrModelLabel: "Remote ASR model",
+  descRemoteAsrModel: "Model name sent to the ASR server (default maya-transcribe)",
+  remoteAsrLanguageLabel: "Remote ASR language",
+  descRemoteAsrLanguage: "Optional language hint (e.g. hi). Empty = server default",
+  remoteAsrApiKeyLabel: "Remote ASR API key",
+  descRemoteAsrApiKey: "Bearer key; leave empty for servers without auth. Stored on the host only (0600 settings file) and never sent back to the browser. Empty = use remoteAsr.apiKey from the profile",
+  remoteAsrTimeoutMsLabel: "Remote ASR timeout (ms)",
+  descRemoteAsrTimeoutMs: "Per-segment recognition timeout (1000\u201360000 ms, default 15000)",
+  remoteAsrOnFailureLabel: "When remote ASR fails",
+  descRemoteAsrOnFailure: "Drop = the sentence is not sent and you are told once (default, recommended); Built-in = use the built-in zh/en recogniser text instead (Hindi becomes gibberish)",
+  remoteAsrOnFailureDrop: "Drop",
+  remoteAsrOnFailureLocal: "Built-in",
+  remoteAsrHidePartialsLabel: "Hide live captions",
+  descRemoteAsrHidePartials: "Show only the remote final text and hide the live partials of the built-in recogniser (it only knows zh/en; Hindi partials are noise)",
+  remoteAsrFailureNoticeLabel: "Failure notice",
+  descRemoteAsrFailureNotice: "Spoken once per failure streak (empty = status bar only)",
+  remoteAsrUrlInvalid: "Invalid URL: use http(s)://host[:port]/path without user:password",
+  remoteAsrTest: "Test connection",
+  remoteAsrTesting: "Testing\u2026",
+  remoteAsrTestOk: "Connected \xB7 {ms} ms",
+  remoteAsrTestFailed: "Connection failed: {reason}",
+  remoteAsrTestNotConfigured: "no remote ASR endpoint is set",
+  remoteAsrTestInvalidUrl: "invalid URL",
+  remoteAsrTestHttp: "the server answered HTTP {status}",
+  remoteAsrTestTimeout: "timed out",
+  remoteAsrTestRefused: "connection refused (server not running or wrong port)",
+  remoteAsrTestRedirect: "the server asked for a redirect (refused for safety)",
+  remoteAsrTestNetwork: "network error",
+  remoteAsrTestBadResponse: "the response is not valid JSON",
+  remoteAsrTestRateLimited: "too many tests, retry in a minute"
 };
 
 // src/llm-correct.ts
@@ -4765,15 +4849,16 @@ function engineRebuildReason(prev, next, engineKind, activeKokoroModel) {
 }
 
 // src/settings-view.ts
-var SECRET_SETTING_KEYS = ["openaiApiKey", "mimoApiKey", "openaiApiKeys"];
+var SECRET_SETTING_KEYS = ["openaiApiKey", "mimoApiKey", "openaiApiKeys", "remoteAsrApiKey"];
 function publicSettingsView(vset, presence, fromConfig) {
   return {
-    value: { ...vset, openaiApiKey: "", mimoApiKey: "", openaiApiKeys: {} },
-    keys: { openaiApiKey: Boolean(presence.openaiApiKey), mimoApiKey: Boolean(presence.mimoApiKey), openaiApiKeys: boolMap(presence.openaiApiKeys) },
+    value: { ...vset, openaiApiKey: "", mimoApiKey: "", openaiApiKeys: {}, remoteAsrApiKey: "" },
+    keys: { openaiApiKey: Boolean(presence.openaiApiKey), mimoApiKey: Boolean(presence.mimoApiKey), openaiApiKeys: boolMap(presence.openaiApiKeys), remoteAsrApiKey: Boolean(presence.remoteAsrApiKey) },
     keysFromConfig: {
       openaiApiKey: Boolean(fromConfig?.openaiApiKey),
       mimoApiKey: Boolean(fromConfig?.mimoApiKey),
-      openaiApiKeys: boolMap(fromConfig?.openaiApiKeys)
+      openaiApiKeys: boolMap(fromConfig?.openaiApiKeys),
+      remoteAsrApiKey: Boolean(fromConfig?.remoteAsrApiKey)
     }
   };
 }
@@ -4849,9 +4934,10 @@ function buildSettingsGetView(vset, config) {
     {
       openaiApiKey: hasSecret(vset.openaiApiKey, config.openaiTts?.apiKey),
       mimoApiKey: hasSecret(vset.mimoApiKey, config.mimoTts?.apiKey),
-      openaiApiKeys: presetKeys.presence
+      openaiApiKeys: presetKeys.presence,
+      remoteAsrApiKey: hasSecret(vset.remoteAsrApiKey, config.remoteAsr?.apiKey)
     },
-    { openaiApiKey: cfgKey, mimoApiKey: cfgMimo, openaiApiKeys: presetKeys.fromConfig }
+    { openaiApiKey: cfgKey, mimoApiKey: cfgMimo, openaiApiKeys: presetKeys.fromConfig, remoteAsrApiKey: hasSecret(config.remoteAsr?.apiKey) }
   );
 }
 
@@ -5287,6 +5373,78 @@ function readLegacyVoiceSettings(dir, keys) {
   return {};
 }
 
+// src/remote-asr-settings.ts
+var REMOTE_ASR_SETTING_DEFAULTS = {
+  remoteAsrBaseUrl: "",
+  remoteAsrModel: "maya-transcribe",
+  remoteAsrLanguage: "",
+  remoteAsrApiKey: "",
+  remoteAsrTimeoutMs: 15e3,
+  remoteAsrOnFailure: "drop",
+  remoteAsrHidePartials: true,
+  remoteAsrFailureNotice: "Speech recognition is unavailable right now."
+};
+var REMOTE_ASR_TIMEOUT_MIN = 1e3;
+var REMOTE_ASR_TIMEOUT_MAX = 6e4;
+var REMOTE_ASR_URL_PATTERN = /^\s*(?:https?:\/\/[^\s/?#@]+(?:[/?#]\S*)?)?\s*$/i;
+function remoteAsrSettingsFromConfig(cfg) {
+  const d = REMOTE_ASR_SETTING_DEFAULTS;
+  const c = cfg ?? {};
+  return {
+    remoteAsrBaseUrl: typeof c.baseUrl === "string" ? c.baseUrl : d.remoteAsrBaseUrl,
+    remoteAsrModel: typeof c.model === "string" ? c.model : d.remoteAsrModel,
+    remoteAsrLanguage: typeof c.language === "string" ? c.language : d.remoteAsrLanguage,
+    remoteAsrApiKey: "",
+    remoteAsrTimeoutMs: typeof c.timeoutMs === "number" ? c.timeoutMs : d.remoteAsrTimeoutMs,
+    remoteAsrOnFailure: c.onFailure === "local" || c.onFailure === "drop" ? c.onFailure : d.remoteAsrOnFailure,
+    remoteAsrHidePartials: typeof c.hidePartials === "boolean" ? c.hidePartials : d.remoteAsrHidePartials,
+    remoteAsrFailureNotice: typeof c.failureNotice === "string" ? c.failureNotice : d.remoteAsrFailureNotice
+  };
+}
+function effectiveRemoteAsr(s, cfg) {
+  const base = remoteAsrSettingsFromConfig(cfg);
+  const v = s ?? {};
+  const str = (x, fb) => typeof x === "string" ? x : fb;
+  const baseUrl = str(v.remoteAsrBaseUrl, base.remoteAsrBaseUrl).trim();
+  if (!baseUrl) return null;
+  const timeout = typeof v.remoteAsrTimeoutMs === "number" && Number.isFinite(v.remoteAsrTimeoutMs) ? v.remoteAsrTimeoutMs : base.remoteAsrTimeoutMs;
+  const key = str(v.remoteAsrApiKey, "").trim() || str(cfg?.apiKey, "").trim();
+  return {
+    baseUrl,
+    model: str(v.remoteAsrModel, base.remoteAsrModel).trim(),
+    language: str(v.remoteAsrLanguage, base.remoteAsrLanguage).trim(),
+    apiKey: key,
+    hidePartials: typeof v.remoteAsrHidePartials === "boolean" ? v.remoteAsrHidePartials : base.remoteAsrHidePartials,
+    timeoutMs: Math.min(REMOTE_ASR_TIMEOUT_MAX, Math.max(REMOTE_ASR_TIMEOUT_MIN, timeout)),
+    onFailure: v.remoteAsrOnFailure === "local" || v.remoteAsrOnFailure === "drop" ? v.remoteAsrOnFailure : base.remoteAsrOnFailure,
+    failureNotice: str(v.remoteAsrFailureNotice, base.remoteAsrFailureNotice)
+  };
+}
+
+// src/remote-asr-route.ts
+var REMOTE_ASR_TEST_PATH = "/remote-asr/test";
+function remoteAsrTestHandler(d) {
+  const probe = d.probe ?? ((o) => probeRemoteAsr(o));
+  return (req, res) => {
+    if (d.denyNonLoopback(req, res)) return;
+    if (req.method !== "POST") {
+      res.setHeader("allow", "POST");
+      d.respond(res, 405, { code: "method_not_allowed", error: "POST required" });
+      return;
+    }
+    if (d.denyCrossOrigin(req, res)) return;
+    if (!d.allow(req)) {
+      d.respond(res, 429, { code: "rate_limited", error: "too many connection tests, retry in a minute" });
+      return;
+    }
+    req.resume();
+    void probe(d.options()).then(
+      (r) => d.respond(res, 200, { ok: r.ok, ms: r.ms, status: r.status, ...r.error ? { error: r.error } : {}, ...r.detail ? { detail: r.detail } : {} }),
+      () => d.respond(res, 500, { ok: false, ms: 0, status: 0, error: "internal" })
+    );
+  };
+}
+
 // src/index.ts
 var BUILD_TAG = (() => {
   const v = globalThis.__DSHVM_BUILD_TAG__;
@@ -5369,7 +5527,9 @@ var VOICE_SETTINGS_DEFAULTS = {
   // P1-3：纠错词表默认空（与 Config 层 asrReplacements 默认 [] 对齐）。
   asrReplacements: [],
   // 批 G 任务 3：让位窗口默认 1500ms（与改造前批 5 行为字节等价；用户可调 500-3000ms）。
-  yieldMs: 1500
+  yieldMs: 1500,
+  // Maya patch P0-3: remote ASR panel fields (defaults = bundle RemoteAsrConfig defaults; empty URL = upstream).
+  ...REMOTE_ASR_SETTING_DEFAULTS
 };
 var DESC = {
   ttsEngine: en.descTtsEngine,
@@ -5481,7 +5641,16 @@ function createVoiceSettingsSchema(defs) {
     ),
     yieldMs: z2.number().min(500).max(3e3).default(d.yieldMs).description(
       DESC.yieldMs
-    )
+    ),
+    // Maya patch P0-3: remote ASR in the Settings panel (settings > bundle remoteAsr; key is host-only).
+    remoteAsrBaseUrl: z2.string().max(2048).pattern(REMOTE_ASR_URL_PATTERN).default(d.remoteAsrBaseUrl).description(en.descRemoteAsrBaseUrl),
+    remoteAsrModel: z2.string().max(200).default(d.remoteAsrModel).description(en.descRemoteAsrModel),
+    remoteAsrLanguage: z2.string().max(32).default(d.remoteAsrLanguage).description(en.descRemoteAsrLanguage),
+    remoteAsrApiKey: z2.string().role("secret").default(d.remoteAsrApiKey).description(en.descRemoteAsrApiKey),
+    remoteAsrTimeoutMs: z2.number().min(1e3).max(6e4).default(d.remoteAsrTimeoutMs).description(en.descRemoteAsrTimeoutMs),
+    remoteAsrOnFailure: z2.union([z2.const("drop"), z2.const("local")]).default(d.remoteAsrOnFailure).description(en.descRemoteAsrOnFailure),
+    remoteAsrHidePartials: z2.boolean().default(d.remoteAsrHidePartials).description(en.descRemoteAsrHidePartials),
+    remoteAsrFailureNotice: z2.string().max(300).default(d.remoteAsrFailureNotice).description(en.descRemoteAsrFailureNotice)
   });
 }
 var VoiceSettingsSchema = createVoiceSettingsSchema();
@@ -5665,7 +5834,9 @@ function voiceSettingsFromConfig(config) {
     openaiModel: "",
     openaiApiKey: "",
     openaiApiKeys: {},
-    mimoApiKey: ""
+    mimoApiKey: "",
+    // Maya patch P0-3: bundle remoteAsr is the baseline of the panel fields (key excluded: host-only fallback).
+    ...remoteAsrSettingsFromConfig(config.remoteAsr)
   };
 }
 function apply(ctx, config) {
@@ -5848,11 +6019,11 @@ function apply(ctx, config) {
     modelHost: () => vset.modelHost,
     // P4：SenseVoice 定稿重译开关（实时读取，关闭则不下载/不创建模型）。
     senseVoice: () => vset.senseVoice,
-    // Maya patch: remote ASR (bundle config; empty baseUrl keeps the original behaviour).
-    remoteAsr: () => config.remoteAsr ?? null,
+    // Maya patch: remote ASR (P0-3: settings > bundle config; empty baseUrl keeps the original behaviour).
+    remoteAsr: () => effectiveRemoteAsr(vset, config.remoteAsr),
     // P0-1: tell the voice user once per failure streak (never auto-send a dropped segment).
     onRemoteAsrFailure: (sid, streakStart) => {
-      const notice = config.remoteAsr?.failureNotice?.trim();
+      const notice = effectiveRemoteAsr(vset, config.remoteAsr)?.failureNotice?.trim();
       if (streakStart && notice && sid === activeVoiceSession && vset.readAloud !== "off") queue.enqueue(sid, notice);
     },
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
@@ -5977,7 +6148,7 @@ function apply(ctx, config) {
     // 只在 host 经 `agent/turn-stopping` 确认回合真正结束后才发（见下方钩子）。
     awaitTurnEnd: true
   });
-  const remoteAsrOn = () => !!config.remoteAsr?.baseUrl?.trim();
+  const remoteAsrOn = () => effectiveRemoteAsr(vset, config.remoteAsr) !== null;
   const progress = new ProgressSpeaker(queue, () => config.progressSpeech, Date.now, remoteAsrOn);
   const attention = new AttentionAnnouncer(queue, progress, () => config.attentionSpeech, remoteAsrOn);
   const narrator = combineNarrators(attention, progress);
@@ -6181,6 +6352,19 @@ function apply(ctx, config) {
         if (denyNonLoopback(req, res)) return;
         respondJson2(res, 200, { presets: OPENAI_PRESETS });
       }
+    })
+  );
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: "exact",
+      path: `${base}${REMOTE_ASR_TEST_PATH}`,
+      handler: remoteAsrTestHandler({
+        denyNonLoopback,
+        denyCrossOrigin,
+        allow: (req) => limiter.hit(`remote-asr-test:${clientKey(req)}`, 10, 6e4),
+        options: () => effectiveRemoteAsr(vset, config.remoteAsr),
+        respond: respondJson2
+      })
     })
   );
   ctx.effect(
@@ -6757,7 +6941,7 @@ function apply(ctx, config) {
           const clearAllMap = Array.isArray(rawClear) && rawClear.includes("openaiApiKeys");
           try {
             const next = await persistSettings(rest, clearAllMap);
-            const out = { ...next, openaiApiKey: "", mimoApiKey: "", openaiApiKeys: {} };
+            const out = { ...next, openaiApiKey: "", mimoApiKey: "", openaiApiKeys: {}, remoteAsrApiKey: "" };
             respondJson2(res, 200, { ok: true, managedBy: "plugin", value: out });
           } catch (e) {
             const isValidation = e instanceof Error && e.name === "ValidationError";

@@ -92,6 +92,7 @@ DSH 语音双工插件：进入语音模式 → 流式识别入草稿 → 静音
 | senseVoice | true | 是否启用 SenseVoice 定稿通道（关则只用流式 zipformer） |
 | wakeWord | '' | 唤醒词（留空关闭，只在 toggle 模式下使用） |
 | toolBeep | false | 工具调用提示音（AI 调工具时轻响，避免误以为卡住） |
+| remoteAsrBaseUrl / remoteAsrModel / remoteAsrLanguage / remoteAsrApiKey / remoteAsrTimeoutMs / remoteAsrOnFailure / remoteAsrHidePartials / remoteAsrFailureNotice | 跟随 `remoteAsr` 配置 | Maya patch P0-3：设置面板里的远程 ASR 字段，设置层 > 配置文件 `remoteAsr`；`remoteAsrApiKey` 仅存宿主 0600、GET 不回传，留空回落 `remoteAsr.apiKey`；地址为空 = 上游行为 |
 
 **生效时机四档**（Issue #15 批 6）：① 即时（引擎/音色/语速/口语化提示词/模型镜像）② 下次识别（定稿重译/ITN）③ 下一段话（silenceMs 端点）④ 下次进入语音模式（其余，含上表大部分）。设置卡片顶部显示「已保存未生效」项及当前生效值（与运行态 boot 快照比对）。**自动发送附加等待固定 1200ms**（批 5，与 silenceMs 解耦——调低断句阈值不再压缩发送窗）。
 
