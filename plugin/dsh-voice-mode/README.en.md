@@ -492,6 +492,37 @@ Maya patch D2. On a laptop speaker or a phone on speaker, the AI's own voice lea
 
 Settings → Voice shows the detected device under the barge-in option. The microphone request is unchanged: echo cancellation on, noise suppression and auto gain off (they would break the linear echo path the echo canceller needs). Device names are empty until the mic was allowed once, and Android Chrome does not list output devices, so the classification is a best guess. **Whether echo cancellation really works on a device is a human check:** see `docs/maya-aec-checklist.md` (Chrome, Edge, Android Chrome over Tailscale, dsh Desktop; headset and speaker).
 
+### Circuit breaker for Maya services (`serviceHealth`)
+
+Maya patch B4. When a remote voice service fails `failuresToTrip` times in a row (default 3), it is marked **down** for `downForMs` (default 30 s). While it is down, the plugin does not wait for a timeout on every request: remote ASR follows `remoteAsr.onFailure` at once (`drop` = the segment is dropped, `local` = SenseVoice/zipformer text), the openai TTS engine uses its local `fallback` (Kokoro/VITS) at once, and the Maya stream uses `/audio/speech`. One short notice is spoken per outage (Hinglish, English, or Chinese for a Chinese voice and speaker); the P0-1 failure notice of the remote ASR shares the same slot, so a Maya outage is announced once. A cheap background probe (0.5 s of silence for STT, `GET /voices` for TTS, `GET /models` for the talker; with jitter) runs only while a voice session is active; when it succeeds, the service is back and "Maya wapas aa gaya." / "Maya is back." is spoken. Without a probe, the next real request after `downForMs` is a trial.
+
+```yaml
+    serviceHealth:
+      enabled: auto          # auto = only when remoteAsr is configured; true / false
+      failuresToTrip: 3
+      downForMs: 30000
+      probe: true
+      recoveryNotice: true
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `serviceHealth.enabled` | `auto` | `auto` = on only when `remoteAsr` is configured. With no remote service configured nothing changes: no probes, no new spoken lines. |
+| `serviceHealth.failuresToTrip` | `3` | Consecutive failures that mark a service down (1–20). |
+| `serviceHealth.downForMs` | `30000` | How long a service stays down before it is tried again (1 s – 10 min). |
+| `serviceHealth.probe` | `true` | Probe a down service in the background, only while a voice session is active. |
+| `serviceHealth.recoveryNotice` | `true` | Speak a short line when the service is back (only after an outage was announced). |
+
+Services tracked: `maya-stt`, `maya-tts-http`, `maya-tts-ws`, `talker` (the talker is silent: its callers already speak a template). Aborts and barge-ins never count as failures.
+
+### Diagnostics page (Maya B3)
+
+**Settings → Voice Mode → Advanced → Diagnostics** (shown only when remote ASR is configured) lists the health of each service (`maya-stt`, `maya-tts-http`, `maya-tts-ws`, `talker`: state, failures in a row, trips, last error), latency p50/p95 per stage (P1-5), which local models are downloaded (zipformer2, Silero VAD, SenseVoice, VITS, Kokoro), stats from optional providers (e.g. policy decision counts, when such a feature is installed), and the plugin version/build, Node and dsh versions. **Copy diagnostics** puts a markdown summary and the JSON on the clipboard for bug reports. Everything is redacted twice (host and browser): keys and tokens, URL credentials and query strings, and any transcript text (what the user said is never included). The data comes from `GET /voice-mode/diagnostics` (loopback unless `allowLan`, same origin, 30 requests/min); the route makes no network call of its own.
+
+### Soak test (Maya B5)
+
+`node --expose-gc scripts/soak.mjs --minutes 120` runs a simulated 2-hour voice session in one process against local stub servers (STT, TTS HTTP, TTS WebSocket, talker LLM): ≥ 200 turns with tool calls, status questions, approval announcements, random barge-ins, WebSocket drops mid-sentence and STT/TTS outages that trip the circuit breaker. It passes when nothing crashes, no promise rejection is unhandled, heap growth after forced GC stays under 50 MB, every turn's speech queue drains, and after dispose no plugin timer or socket is left. `test/soak-short.test.mjs` runs a 45-second version in the test suite. The real host pieces run (`apply()`, TTS queue, OpenAI-compatible + Maya stream engines, local fallback, progress/attention/status/summary speech, breaker, routes); only zipformer/VAD is replaced (native models), by the same remote-ASR final path asr-host uses.
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:
@@ -531,6 +562,7 @@ Rules starting or ending with ASCII letters/digits match whole words only (`sina
 | `POST /voice-mode/voice-policy` | Maya A2/A3: check a voice prompt before auto-send (hold or pass; never sends) |
 | `POST /voice-mode/voice-policy/decision` | Maya A5: audit record of an on-screen Send / Edit / Cancel click |
 | `GET /voice-mode/voice-audit` | Maya A5: voice log entries of the last `days` days |
+| `GET /voice-mode/diagnostics` | Maya patch B3: redacted diagnostics (service health, latency p50/p95, model cache, versions); `{active:false}` when remote ASR is not configured |
 
 ---
 

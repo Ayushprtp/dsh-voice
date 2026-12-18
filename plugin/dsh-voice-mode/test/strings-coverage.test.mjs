@@ -283,6 +283,7 @@ const CJK_EXEMPT = {
   'prompts.ts': '中文提示词（发往模型的固定文案）',
   'tts-vits-worker.ts': '替换串里的中文顿号',
   'fixture-recorder.ts': '开发者录制工具（中文标注）',
+  'health-lines.ts': 'Maya B4 朗读用的故障/恢复提示句（发往 TTS 的固定文案，同 prompts.ts）',
 }
 t('其余源文件默认零中文字面量（豁免仅限数据/提示词/开发者工具）', () => {
   const files = readdirSync(join(root, 'src')).filter((f) => /\.tsx?$/.test(f))

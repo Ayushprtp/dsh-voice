@@ -145,3 +145,6 @@ test/speaker-verify.test.mjs
 test/speech-normalize.test.mjs
 test/maya-emotion.test.mjs
 test/device-profile.test.mjs
+test/service-health.test.mjs
+test/diagnostics.test.mjs
+test/soak-short.test.mjs

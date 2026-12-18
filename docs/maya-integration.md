@@ -109,10 +109,65 @@ checks the saved URL) and **Test connection** reports `host_not_allowed` without
 | Stream breaks mid-sentence | sentence ends early (no repeat) | n/a |
 | Maya rejects `speed` (default rate 1.1) | engine retries without `speed` once, then never sends it | n/a |
 | Talker slow or down | template line is spoken instead | n/a |
+| Any Maya service fails 3× in a row (B4) | one spoken outage notice; then no per-request timeouts: ASR drops (or local), TTS local fallback / HTTP; "Maya wapas aa gaya" on recovery | nothing while STT is down (`drop`) |
 | Approval or question on screen | spoken announcement | **voice never approves or denies** |
 | Host not in `allowedHosts` | `host_not_allowed` in Settings / Test connection; remote ASR notice | **nothing** (no request is made) |
 | Router LLM slow, busy or down | nothing extra | the utterance (routed as `task`, the normal path) |
 | Chat talker slow or down | a fixed "sorry" line | nothing (the user can repeat it as a task) |
+
+### 4.1 Circuit breaker (B4, `serviceHealth`)
+
+`ServiceHealth` (`src/service-health.ts`) tracks `maya-stt`, `maya-tts-http`, `maya-tts-ws` and `talker`.
+Each real request is reported (aborts and barge-ins are not failures). `failuresToTrip` consecutive
+failures (default 3) mark the service down for `downForMs` (default 30 s):
+
+- **STT down**: `asr-host` skips the request (`remoteAsrDown` hook) and applies `remoteAsr.onFailure` at
+  once (drop, or local text). No timeout per utterance.
+- **TTS HTTP down**: `OpenAiTtsEngine` goes straight to its local `fallback` (Kokoro/VITS).
+  With `fallback: none` the sentence fails at once and is skipped, as before.
+- **TTS WebSocket down**: `MayaStreamTtsEngine` uses `/audio/speech` at once.
+- **Talker down**: the template is spoken (no LLM call).
+
+Notices: one spoken line per outage for the whole Maya group (STT + TTS). The P0-1 remote ASR failure
+notice claims the same slot (`claimNotice`), so the user hears one line, not one per path. Recovery line
+("Maya wapas aa gaya." / "Maya is back." / Chinese) only after an announced outage, and only with
+`recoveryNotice: true`. Lines go through the TTS queue to the active voice session only.
+
+Probes: only while a voice session is active and the breaker is active; first probe at 50–90 % of
+`downForMs` (jitter), then again after each failed probe. STT = the P0-3 0.5 s silence probe;
+TTS = `GET {base}/voices` (the stream URL is mapped back to http(s)); talker = `GET {talker.baseUrl}/models`
+(no probe when the talker is dsh's own llm service). A probe is "up" on any HTTP status below 500.
+Without a probe the service is half-open after `downForMs`: the next real request is a trial.
+
+Rule 2: `enabled: 'auto'` (default) = on only when remote ASR is configured. With every remote field
+empty, `ServiceHealth` is a no-op: no probes, no timers, no new spoken lines.
+
+### 4.2 Diagnostics (B3)
+
+Settings → Voice Mode → Advanced → **Diagnostics** appears only when remote ASR is configured. It reads
+`GET /voice-mode/diagnostics` (loopback unless `allowLan`, same origin, 30/min; `{ active: false }` when no
+remote service is configured) and shows: `ServiceHealth.snapshot()` per service (state, failures in a row,
+trips, last error), latency p50/p95 per stage (P1-5 summary, durations only), local model cache
+(zipformer2, VAD, SenseVoice, VITS, Kokoro int8/fp32 downloaded or not), optional providers' snapshots and
+plugin/Node/dsh versions. Other features add stats by pushing `{ name, snapshot() }` into
+`diagnosticsProviders` in `index.ts` (integration point for policy / audit / router counts).
+
+"Copy diagnostics" = markdown summary + JSON. Redaction runs on the host and again in the browser:
+`redactSecrets`, URL credentials / query strings / fragments stripped, secret-like keys and transcript-like
+keys (`…text`, `…heard`, `…sent`, `…transcript`, `…prompt`, …) replaced by `[redacted]`, home dir → `~`.
+
+### 4.3 Soak test (B5)
+
+`node --expose-gc plugin/dsh-voice-mode/scripts/soak.mjs --minutes 120` (CI: `test/soak-short.test.mjs`,
+45 s). In-process, local stubs only (never the shared Maya services). Real pieces: `apply()`, `TtsQueue`,
+`OpenAiTtsEngine` wrapped in `MayaStreamTtsEngine`, the local fallback chain, progress / attention / status /
+turn-summary speech, the talker, `ServiceHealth` with probes, `/toggle`, `/cancel`, `/status-query`,
+`/diagnostics`. Remote ASR uses the real `RemoteAsrGate` + `timedRemoteRun` with the asr-host option hooks;
+zipformer/VAD is not run (native models). Outages: STT 6 of every 25 turns; the whole TTS server for 100 s per
+cycle (runs ≥ 3 min; the engines rest 30 s after a failure, so 3 real failures take about a minute);
+WebSocket-only errors and talker errors now and then; 4 % of streamed sentences lose the socket mid-sentence.
+Pass: no crash or unhandled rejection, heap growth (forced GC) < 50 MB, no stuck turn (`tts-idle` after every
+turn end), no plugin timer and no socket left after dispose. Result of the full run: Full 2-hour run (Node 24): see docs/maya-progress/b345-health.md.
 
 ## 5. Privacy and trust boundary
 

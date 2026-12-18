@@ -491,6 +491,37 @@ Maya 补丁 D2。笔记本外放或手机外放时，AI 自己的声音会漏进
 
 「设置 → 语音」在打断选项下显示识别到的设备。麦克风请求不变：回声消除开，降噪与自动增益关（它们会破坏回声消除需要的线性回声路径）。麦克风授权一次之前设备名为空，Android Chrome 也不列出输出设备，所以分类只是尽力而为。**某台设备上回声消除是否真的有效，需要人工检查：** 见 `docs/maya-aec-checklist.md`（Chrome、Edge、经 Tailscale 的 Android Chrome、dsh Desktop；耳机与外放）。
 
+### Maya 服务熔断（`serviceHealth`）
+
+Maya 补丁 B4。远程语音服务连续失败 `failuresToTrip` 次（默认 3）即标记为**不可用** `downForMs`（默认 30 秒）。不可用期间不再每句等超时：远程识别立即按 `remoteAsr.onFailure` 处理（`drop` 丢弃该句、`local` 用本地识别文本），openai 朗读引擎立即改用本地 `fallback`（Kokoro/VITS），Maya 流式朗读改走 `/audio/speech`。每次故障只朗读一句提示（Hinglish、英语；中文音色且用户说中文时为中文），P0-1 的远程识别失败提示与之共用同一名额，同一次 Maya 故障只播报一次。仅在语音会话进行中于后台做低成本探测（STT 发 0.5 秒静音、TTS `GET /voices`、talker `GET /models`，带抖动），探测成功即恢复并朗读「Maya wapas aa gaya.」/「Maya is back.」；无探测时 `downForMs` 之后的下一次真实请求作为试探。
+
+```yaml
+    serviceHealth:
+      enabled: auto          # auto = 仅配置 remoteAsr 时开启；true / false
+      failuresToTrip: 3
+      downForMs: 30000
+      probe: true
+      recoveryNotice: true
+```
+
+| 配置项 | 默认 | 说明 |
+|---|---|---|
+| `serviceHealth.enabled` | `auto` | `auto` = 仅配置 `remoteAsr` 时开启。未配置任何远程服务时行为不变：不探测、不新增播报。 |
+| `serviceHealth.failuresToTrip` | `3` | 连续失败多少次判定不可用（1–20）。 |
+| `serviceHealth.downForMs` | `30000` | 不可用持续多久后再试（1 秒 – 10 分钟）。 |
+| `serviceHealth.probe` | `true` | 后台探测不可用的服务（仅语音会话进行中）。 |
+| `serviceHealth.recoveryNotice` | `true` | 服务恢复时朗读一句（仅在已播报过故障时）。 |
+
+跟踪的服务：`maya-stt`、`maya-tts-http`、`maya-tts-ws`、`talker`（talker 故障不播报：调用方本就会改读模板）。打断与中止从不计为失败。
+
+### 诊断页（Maya B3）
+
+**设置 → 语音模式 → 高级 → 诊断**（仅在配置了远程识别时显示）列出各服务健康（`maya-stt`、`maya-tts-http`、`maya-tts-ws`、`talker`：状态、连续失败、熔断次数、最近错误）、各阶段延迟 p50/p95（P1-5）、本地模型下载情况（zipformer2、Silero VAD、SenseVoice、VITS、Kokoro）、可选统计提供方（如安装了策略功能时的判定计数）以及插件版本/构建、Node 与 dsh 版本。**复制诊断**把 markdown 摘要与 JSON 复制到剪贴板，便于报告问题。宿主与浏览器各脱敏一次：密钥与令牌、URL 凭据与查询串、任何转写文本（从不包含用户说的话）。数据来自 `GET /voice-mode/diagnostics`（除非 `allowLan` 否则仅回环、同源、每分钟 30 次）；该路由自身不发起任何网络请求。
+
+### 浸泡测试（Maya B5）
+
+`node --expose-gc scripts/soak.mjs --minutes 120` 在单进程内对本地桩服务（STT、TTS HTTP、TTS WebSocket、talker LLM）模拟 2 小时语音会话：≥ 200 个回合，含工具调用、状态提问、审批播报、随机打断、句中 WebSocket 断开，以及触发熔断的 STT/TTS 故障。通过条件：无崩溃、无未处理的 Promise 拒绝、强制 GC 后堆增长 < 50 MB、每个回合朗读队列都排空、卸载后无遗留插件定时器与套接字。`test/soak-short.test.mjs` 在测试套件中跑 45 秒版本（`spawnSync` 子进程，`--minutes 0.75`）。运行的是真实宿主组件（`apply()`、朗读队列、OpenAI 兼容 + Maya 流式引擎、本地回退、进度/审批/状态/总结播报、熔断、路由）；仅 zipformer/VAD（原生模型）被替换为 asr-host 同款的远程识别定稿路径。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：
@@ -530,6 +561,7 @@ Maya 补丁 D2。笔记本外放或手机外放时，AI 自己的声音会漏进
 | `POST /voice-mode/voice-policy` | Maya A2/A3：自动发送前检查语音指令（暂停或放行；从不发送） |
 | `POST /voice-mode/voice-policy/decision` | Maya A5：记录屏幕上「发送 / 编辑 / 取消」点击 |
 | `GET /voice-mode/voice-audit` | Maya A5：最近 `days` 天的语音日志 |
+| `GET /voice-mode/diagnostics` | Maya 补丁 B3：脱敏诊断（服务健康、延迟 p50/p95、模型缓存、版本）；未配置远程识别时只回 `{active:false}` |
 
 ---
 

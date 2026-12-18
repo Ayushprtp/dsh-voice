@@ -40,6 +40,8 @@ export interface OpenAiTtsOptions {
   /** 测试注入。 */
   fetchImpl?: typeof fetch
   now?: () => number
+  /** Maya patch B4: circuit breaker port (down = skip the remote call; each remote attempt is reported). */
+  health?: { isDown(): boolean; report(ok: boolean, error?: unknown): void }
 }
 
 const MIME: Record<OpenAiResponseFormat, string> = { mp3: 'audio/mpeg', wav: 'audio/wav' }
@@ -174,16 +176,18 @@ export class OpenAiTtsEngine implements TtsEngine {
     if (this.closed) throw new OpenAiTtsError('openai_closed', 'remote TTS engine closed')
     const input = stripEmotionTags(text).replace(/\s+/g, ' ').trim()
     if (input === '') return { buf: Buffer.alloc(0), mime: this.lastMime }
-    if (this.now() >= this.downUntil) {
+    if (this.now() >= this.downUntil && !this.options.health?.isDown()) {
       try {
         const res = await this.remote(input, options)
         this.lastError = undefined
+        this.options.health?.report(true) // Maya patch B4
         return res
       } catch (e) {
         if (this.closed) throw new OpenAiTtsError('openai_closed', 'remote TTS engine closed')
         if ((e as Error).name === 'AbortError' && !(e instanceof OpenAiTtsError)) throw e
         const err = e instanceof OpenAiTtsError ? e : new OpenAiTtsError('openai_unreachable', String(e))
         this.lastError = err
+        this.options.health?.report(false, err) // Maya patch B4
         this.downUntil = this.now() + this.cooldownMs
         if (!this.options.fallback) throw err
         console.warn(`[dsh-voice-mode] remote TTS failed, using the local fallback for ${this.cooldownMs} ms: ${redactSecrets(err)}`)

@@ -87,6 +87,10 @@ export interface AsrRuntimeOptions {
   remoteAsr?: () => RemoteAsrOptions | null
   /** Maya patch: remote ASR failed for a segment (onFailure 'drop' or 'local'); streakStart = first failure of a streak. */
   onRemoteAsrFailure?: (sessionId: string, streakStart: boolean, policy: RemoteAsrOptions['onFailure']) => void
+  /** Maya patch B4: circuit breaker says the remote ASR is down → skip the request, apply onFailure at once. */
+  remoteAsrDown?: () => boolean
+  /** Maya patch B4: outcome of each real remote ASR request (aborts are not reported). */
+  onRemoteAsrOutcome?: (ok: boolean, error?: unknown) => void
   /** Maya patch P1-5: passive timing of each remote ASR request (ms, status). Never changes the result. */
   onRemoteAsrTiming?: (sessionId: string, ms: number, status: 'ok' | 'aborted' | 'failed') => void
   /** 断句静音阈值（getter 实时读设置，毫秒）：驱动端点 VAD 的 minSilenceDuration。 */
@@ -252,7 +256,7 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
     const r = options.remoteAsr?.()
     return r && r.baseUrl.trim() ? r : null
   }
-  const remoteGate = new RemoteAsrGate()
+  const remoteGate = new RemoteAsrGate(undefined, () => options.remoteAsrDown?.() === true) // Maya patch B4: breaker
   const remotePreview = new RemoteAsrPreview() // Maya patch P1-7: preview captions (off unless partialIntervalMs > 0)
   /** 设置面板实时进度：记录最近一次 asr-progress（含 VAD/SenseVoice 下载）。 */
   let lastProgress: { file: string; percent: number } | null = null
@@ -751,9 +755,10 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
         // Maya patch: remote result is tagged — '' = no speech (never falls back), DROP = discard the segment.
         const senseP = all.length > 0 && remote
           ? timedRemoteRun(remoteGate, sessionId, all, remote, options.onRemoteAsrTiming /* P1-5 passive timing */).then((r): string | null => {
+              if (r.status === 'ok' || (r.status === 'failed' && !r.skipped)) options.onRemoteAsrOutcome?.(r.status === 'ok', r.status === 'failed' ? r.error : undefined) // Maya patch B4
               if (r.status === 'ok') return r.text === '' ? REMOTE_EMPTY : r.text
               if (r.status === 'aborted') return REMOTE_EMPTY
-              console.warn('[dsh-voice-mode] remote ASR (Maya patch) failed (' + remote.onFailure + '): ' + redactSecrets(r.error))
+              if (!r.skipped) console.warn('[dsh-voice-mode] remote ASR (Maya patch) failed (' + remote.onFailure + '): ' + redactSecrets(r.error))
               broadcast?.('asr-notice', { code: 'remote_asr_unavailable', sessionId })
               options.onRemoteAsrFailure?.(sessionId, r.streakStart, remote.onFailure)
               return remote.onFailure === 'local' ? null : REMOTE_EMPTY

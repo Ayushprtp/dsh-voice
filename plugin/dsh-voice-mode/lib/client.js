@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "1a53306";
+globalThis.__DSHVM_BUILD_TAG__ = "01e98ae";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -41,7 +41,7 @@ __export(client_exports, {
 });
 module.exports = __toCommonJS(client_exports);
 var React2 = __toESM(require("react"), 1);
-var import_react6 = require("react");
+var import_react7 = require("react");
 
 // src/resample.ts
 function resampleLinear(src, srcRate, dstRate) {
@@ -2514,6 +2514,26 @@ var zh = {
   routerRefused: "\u4E0D\u80FD\u53D1\u9001\u5230\u5F52\u6863\u6216\u5B50\u4EE3\u7406\u4F1A\u8BDD\uFF1A{title}",
   routerNoApi: "\u5F53\u524D dsh \u7248\u672C\u4E0D\u652F\u6301\u8FD9\u4E2A\u4F1A\u8BDD\u64CD\u4F5C",
   routerOpened: "\u5DF2\u5207\u6362\u5230\u4F1A\u8BDD\uFF1A{title}",
+  secDiagnostics: "\u8BCA\u65AD",
+  diagRefresh: "\u5237\u65B0",
+  diagLoading: "\u52A0\u8F7D\u4E2D\u2026",
+  diagUnavailable: "\u8BCA\u65AD\u4FE1\u606F\u4E0D\u53EF\u7528",
+  diagServices: "\u670D\u52A1\u72B6\u6001",
+  diagBreakerOff: "\u7194\u65AD\u672A\u542F\u7528",
+  diagColService: "\u670D\u52A1",
+  diagColState: "\u72B6\u6001",
+  diagColFails: "\u8FDE\u7EED\u5931\u8D25",
+  diagColTrips: "\u7194\u65AD\u6B21\u6570",
+  diagColLastError: "\u6700\u8FD1\u9519\u8BEF",
+  diagStateUp: "\u6B63\u5E38",
+  diagStateDown: "\u4E0D\u53EF\u7528",
+  diagStateHalfOpen: "\u8BD5\u63A2\u4E2D",
+  diagLatency: "\u5EF6\u8FDF p50 / p95\uFF08{turns} \u4E2A\u56DE\u5408\uFF09",
+  diagModels: "\u672C\u5730\u6A21\u578B\u7F13\u5B58",
+  diagDownloaded: "\u5DF2\u4E0B\u8F7D",
+  diagMissing: "\u672A\u4E0B\u8F7D",
+  diagProviders: "\u7B56\u7565\u4E0E\u7EDF\u8BA1",
+  diagVersions: "\u7248\u672C",
   partialFail: "\u5B9E\u65F6\u5B57\u5E55\u6682\u65F6\u4E0D\u53EF\u7528\uFF08\u8BC6\u522B\u901A\u9053\u5F02\u5E38\uFF0C\u91CD\u8BD5\u4E2D\uFF09",
   detectFail: "\u6253\u65AD\u68C0\u6D4B\u6682\u65F6\u4E0D\u53EF\u7528\uFF08\u68C0\u6D4B\u901A\u9053\u5F02\u5E38\uFF0C\u91CD\u8BD5\u4E2D\uFF09",
   sseReconnect: "\u72B6\u6001\u540C\u6B65\u65AD\u8FDE\uFF0C\u91CD\u8FDE\u4E2D\u2026",
@@ -3055,6 +3075,26 @@ var en = {
   routerRefused: "Cannot use an archived or subagent session: {title}",
   routerNoApi: "This dsh version does not support that session action",
   routerOpened: "Switched to session: {title}",
+  secDiagnostics: "Diagnostics",
+  diagRefresh: "Refresh",
+  diagLoading: "Loading\u2026",
+  diagUnavailable: "Diagnostics unavailable",
+  diagServices: "Services",
+  diagBreakerOff: "circuit breaker off",
+  diagColService: "Service",
+  diagColState: "State",
+  diagColFails: "Fails in a row",
+  diagColTrips: "Trips",
+  diagColLastError: "Last error",
+  diagStateUp: "up",
+  diagStateDown: "down",
+  diagStateHalfOpen: "trial",
+  diagLatency: "Latency p50 / p95 ({turns} turns)",
+  diagModels: "Local model cache",
+  diagDownloaded: "downloaded",
+  diagMissing: "not downloaded",
+  diagProviders: "Policy and stats",
+  diagVersions: "Versions",
   partialFail: "Live captions temporarily unavailable (recognition channel error, retrying)",
   detectFail: "Break-in detection temporarily unavailable (detect channel error, retrying)",
   sseReconnect: "State sync disconnected, reconnecting\u2026",
@@ -3903,7 +3943,7 @@ function focusFailureAction(status, attempt) {
   return attempt === 1 ? "retry-later" : "report-once";
 }
 async function reportFocus(o) {
-  const wait = o.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const wait = o.wait ?? ((ms2) => new Promise((r) => setTimeout(r, ms2)));
   const warn = o.warn ?? (() => {
   });
   const retryMs = o.retryMs ?? 800;
@@ -4122,7 +4162,7 @@ function subscribeRuntimeBoot(fn) {
 
 // src/settings-form.tsx
 var React = __toESM(require("react"), 1);
-var import_react5 = require("react");
+var import_react6 = require("react");
 
 // src/spoken-language.ts
 function isChineseEdgeOrKokoroVoice(engine, voice) {
@@ -4437,13 +4477,13 @@ var Time;
     return date2 ? new Date(date2) : /* @__PURE__ */ new Date();
   }
   Time2.parseDate = parseDate;
-  function format(ms) {
-    const abs = Math.abs(ms);
-    if (abs >= Time2.day - Time2.hour / 2) return Math.round(ms / Time2.day) + "d";
-    else if (abs >= Time2.hour - Time2.minute / 2) return Math.round(ms / Time2.hour) + "h";
-    else if (abs >= Time2.minute - Time2.second / 2) return Math.round(ms / Time2.minute) + "m";
-    else if (abs >= Time2.second) return Math.round(ms / Time2.second) + "s";
-    return ms + "ms";
+  function format(ms2) {
+    const abs = Math.abs(ms2);
+    if (abs >= Time2.day - Time2.hour / 2) return Math.round(ms2 / Time2.day) + "d";
+    else if (abs >= Time2.hour - Time2.minute / 2) return Math.round(ms2 / Time2.hour) + "h";
+    else if (abs >= Time2.minute - Time2.second / 2) return Math.round(ms2 / Time2.minute) + "m";
+    else if (abs >= Time2.second) return Math.round(ms2 / Time2.second) + "s";
+    return ms2 + "ms";
   }
   Time2.format = format;
   function toDigits(source, length = 2) {
@@ -5301,7 +5341,7 @@ function VoiceAuditView() {
       setState({ entries: j.entries, retentionDays: typeof j.retentionDays === "number" ? j.retentionDays : 14 });
     }).catch(() => setState("error"));
   };
-  const cell = { padding: "2px 6px", verticalAlign: "top", borderBottom: "1px solid var(--dsw-alias-border-l2, rgba(0,0,0,0.1))" };
+  const cell2 = { padding: "2px 6px", verticalAlign: "top", borderBottom: "1px solid var(--dsw-alias-border-l2, rgba(0,0,0,0.1))" };
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { "data-dshvm": "voice-audit", style: { display: "flex", flexDirection: "column", gap: 6, padding: "4px 0 8px" }, children: [
     /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center" }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
@@ -5337,13 +5377,13 @@ function VoiceAuditView() {
     open && state !== null && typeof state === "object" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary, #57606a)" }, children: t("voiceLogNote", { n: String(state.retentionDays) }) }),
       state.entries.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { fontSize: 12 }, children: s.empty }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { maxHeight: 320, overflow: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("table", { style: { fontSize: 11.5, borderCollapse: "collapse", width: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("tbody", { children: state.entries.map((e, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("tr", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("td", { style: { ...cell, whiteSpace: "nowrap" }, children: new Date(e.t).toLocaleString() }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("td", { style: { ...cell, whiteSpace: "nowrap", fontWeight: 600 }, children: e.action }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("td", { style: cell, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("td", { style: { ...cell2, whiteSpace: "nowrap" }, children: new Date(e.t).toLocaleString() }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("td", { style: { ...cell2, whiteSpace: "nowrap", fontWeight: 600 }, children: e.action }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("td", { style: cell2, children: [
           e.heard,
           e.sent !== null && e.sent !== e.heard ? ` \u2192 ${e.sent}` : ""
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("td", { style: { ...cell, color: "var(--dsw-alias-label-tertiary, #57606a)" }, children: [e.policy, e.reason].filter(Boolean).join(" \xB7 ") })
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("td", { style: { ...cell2, color: "var(--dsw-alias-label-tertiary, #57606a)" }, children: [e.policy, e.reason].filter(Boolean).join(" \xB7 ") })
       ] }, `${e.t}-${i}`)) }) }) })
     ] })
   ] });
@@ -5387,8 +5427,8 @@ function enrollErrorText(reason, status) {
 function enrollPhrase(n) {
   return n === 1 ? t("speakerPhrase1") : n === 2 ? t("speakerPhrase2") : t("speakerPhrase3");
 }
-async function recordPcm16k(ms, signal, onTick) {
-  const need = Math.round(ms / 1e3 * RATE);
+async function recordPcm16k(ms2, signal, onTick) {
+  const need = Math.round(ms2 / 1e3 * RATE);
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
   const ctx = new AudioContext();
   const chunks = [];
@@ -5402,7 +5442,7 @@ async function recordPcm16k(ms, signal, onTick) {
         if (have >= need) return;
         chunks.push(c);
         have += c.length;
-        onTick(Math.max(0, ms - have / RATE * 1e3));
+        onTick(Math.max(0, ms2 - have / RATE * 1e3));
         if (have >= need) resolve2();
       };
       signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
@@ -5557,8 +5597,272 @@ function SpeakerSection({ GroupTitle: GroupTitle2 }) {
   ] });
 }
 
-// src/settings-form.tsx
+// src/diagnostics-view.tsx
+var import_react5 = require("react");
+
+// src/diagnostics.ts
+var SECRET_KEY = /(^|_|-)?(api[-_]?key|apikey|key|token|secret|password|passwd|authorization|auth|cookie|bearer)s?$/i;
+var TEXT_KEY = /(text|texts|transcript|transcripts|heard|sent|caption|captions|prompt|prompts|partial|partials|utterance|utterances|message|messages|content|draft|drafts|preview|said|question|questions|answer|answers)$/i;
+var REDACTED = "[redacted]";
+function stripUrlParts(s) {
+  return s.replace(/\b([a-z][a-z0-9+.-]*:\/\/)([^\s"'<>]*)/gi, (_m, scheme, rest) => {
+    let r = rest.replace(/^[^/@\s]*@/, "");
+    const cut = r.search(/[?#]/);
+    if (cut >= 0) r = r.slice(0, cut);
+    return scheme + r;
+  });
+}
+function redactDiagnosticString(s, home) {
+  let out = redactSecrets(stripUrlParts(s));
+  if (home && home.length > 1) out = out.split(home).join("~");
+  return out;
+}
+function redactDiagnostics(value, home) {
+  const walk = (v, depth) => {
+    if (depth > 8) return "[depth]";
+    if (typeof v === "string") return redactDiagnosticString(v, home);
+    if (typeof v === "number" || typeof v === "boolean" || v === null || v === void 0) return v;
+    if (typeof v === "bigint") return String(v);
+    if (Array.isArray(v)) return v.slice(0, 200).map((x) => walk(x, depth + 1));
+    if (typeof v === "object") {
+      const out = {};
+      let n = 0;
+      for (const [k, x] of Object.entries(v)) {
+        if (++n > 200) break;
+        if (SECRET_KEY.test(k) && typeof x !== "boolean" && typeof x !== "number") out[k] = x === "" || x === null || x === void 0 ? x : REDACTED;
+        else if (TEXT_KEY.test(k) && typeof x !== "boolean" && typeof x !== "number" && x !== null && x !== void 0) out[k] = REDACTED;
+        else out[k] = walk(x, depth + 1);
+      }
+      return out;
+    }
+    return void 0;
+  };
+  return walk(value, 0);
+}
+function ms(v) {
+  return typeof v === "number" && Number.isFinite(v) ? `${Math.round(v)} ms` : "-";
+}
+function diagnosticsMarkdown(raw, home) {
+  const d = redactDiagnostics(raw, home);
+  const lines = [];
+  lines.push("## dsh-voice-mode diagnostics");
+  lines.push("");
+  lines.push(`- generated: ${d.generatedAt}`);
+  lines.push(`- plugin: ${d.plugin?.name ?? "dsh-voice-mode"} ${d.plugin?.version ?? "?"} (build ${d.plugin?.buildTag ?? "?"})`);
+  lines.push(`- node: ${d.runtime?.node ?? "?"} \xB7 dsh: ${d.runtime?.dsh ?? "unknown"} \xB7 ${d.runtime?.platform ?? ""}`);
+  const svc = d.services;
+  if (svc && svc.services) {
+    lines.push("");
+    lines.push(`### Services (breaker ${svc.active ? "on" : "off"})`);
+    lines.push("");
+    lines.push("| service | state | fails in a row | trips | last error |");
+    lines.push("|---|---|---|---|---|");
+    for (const [name2, s] of Object.entries(svc.services)) {
+      lines.push(`| ${name2} | ${s.state ?? "?"} | ${s.consecutiveFailures ?? 0} | ${s.trips ?? 0} | ${(s.lastError ?? "").replace(/\|/g, "/")} |`);
+    }
+  }
+  const lat = d.latency;
+  if (lat && lat.summary) {
+    lines.push("");
+    lines.push(`### Latency (${lat.summary.turns ?? 0} turns)`);
+    lines.push("");
+    lines.push("| stage | n | p50 | p95 |");
+    lines.push("|---|---|---|---|");
+    for (const [stage, s] of Object.entries(lat.summary.stages ?? {})) {
+      lines.push(`| ${stage} | ${s.all?.n ?? 0} | ${ms(s.all?.p50)} | ${ms(s.all?.p95)} |`);
+    }
+    if (lat.remoteAsrCalls) lines.push(`| remote ASR calls | ${lat.remoteAsrCalls.n ?? 0} | ${ms(lat.remoteAsrCalls.p50)} | ${ms(lat.remoteAsrCalls.p95)} |`);
+  }
+  lines.push("");
+  lines.push("```json");
+  lines.push(JSON.stringify(d, null, 2));
+  lines.push("```");
+  return lines.join("\n");
+}
+
+// src/diagnostics-view.tsx
 var import_jsx_runtime4 = require("react/jsx-runtime");
+var BASE_PATH4 = "/voice-mode";
+var termColor3 = "var(--dsw-alias-label-tertiary)";
+var errorColor3 = "var(--dsw-alias-state-error-primary)";
+var okColor3 = "var(--dsw-alias-state-success-primary)";
+var fmtMs = (v) => typeof v === "number" && Number.isFinite(v) ? `${Math.round(v)} ms` : "-";
+function stateText(s) {
+  if (s === "up") return t("diagStateUp");
+  if (s === "down") return t("diagStateDown");
+  if (s === "half-open") return t("diagStateHalfOpen");
+  return s ?? "-";
+}
+var cell = { padding: "2px 8px 2px 0", fontSize: 12, verticalAlign: "top" };
+var head = { ...cell, color: termColor3, fontWeight: 600, textAlign: "left" };
+function SubTitle({ children }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { fontSize: 12, fontWeight: 600, padding: "8px 0 2px" }, children });
+}
+function DiagnosticsBody({ d }) {
+  const svc = d.services;
+  const lat = d.latency;
+  const models = d.models;
+  const have = (v) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { color: v ? okColor3 : termColor3 }, children: v ? t("diagDownloaded") : t("diagMissing") });
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { "data-dshvm-diagnostics": "body", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(SubTitle, { children: [
+      t("diagServices"),
+      svc && svc.active === false ? ` \xB7 ${t("diagBreakerOff")}` : ""
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("table", { style: { borderCollapse: "collapse" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("tr", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("th", { style: head, children: t("diagColService") }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("th", { style: head, children: t("diagColState") }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("th", { style: head, children: t("diagColFails") }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("th", { style: head, children: t("diagColTrips") }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("th", { style: head, children: t("diagColLastError") })
+      ] }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("tbody", { children: Object.entries(svc?.services ?? {}).map(([name2, s]) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("tr", { "data-dshvm-diag-service": name2, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: name2 }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: { ...cell, color: s.state === "up" ? okColor3 : errorColor3 }, children: stateText(s.state) }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: s.consecutiveFailures ?? 0 }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: s.trips ?? 0 }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: { ...cell, color: termColor3, wordBreak: "break-word" }, children: s.lastError ?? "" })
+      ] }, name2)) })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(SubTitle, { children: t("diagLatency").replace("{turns}", String(lat?.summary?.turns ?? 0)) }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("table", { style: { borderCollapse: "collapse" }, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("tbody", { children: [
+      Object.entries(lat?.summary?.stages ?? {}).map(([stage, s]) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("tr", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: stage }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: fmtMs(s.all?.p50) }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: fmtMs(s.all?.p95) }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("td", { style: { ...cell, color: termColor3 }, children: [
+          "n=",
+          s.all?.n ?? 0
+        ] })
+      ] }, stage)),
+      lat?.remoteAsrCalls ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("tr", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: "remoteAsrCalls" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: fmtMs(lat.remoteAsrCalls.p50) }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: fmtMs(lat.remoteAsrCalls.p95) }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("td", { style: { ...cell, color: termColor3 }, children: [
+          "n=",
+          lat.remoteAsrCalls.n ?? 0
+        ] })
+      ] }) : null
+    ] }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(SubTitle, { children: t("diagModels") }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("table", { style: { borderCollapse: "collapse" }, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("tbody", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("tr", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: "zipformer2" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: have(models?.asr?.ready) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("tr", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: "silero-vad" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: have(models?.vad?.ready) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("tr", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: "SenseVoice" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: have(models?.sense?.ready) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("tr", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: "VITS" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: have(models?.tts?.vits) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("tr", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: "Kokoro int8" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: have(models?.tts?.kokoroInt8) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("tr", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: "Kokoro fp32" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("td", { style: cell, children: have(models?.tts?.kokoroFp32) })
+      ] })
+    ] }) }),
+    Object.keys(d.providers ?? {}).length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(SubTitle, { children: t("diagProviders") }),
+      Object.entries(d.providers).map(([name2, snap]) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { fontSize: 12 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontWeight: 600 }, children: name2 }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { color: termColor3 }, children: [
+          " ",
+          JSON.stringify(snap)
+        ] })
+      ] }, name2))
+    ] }) : null,
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(SubTitle, { children: t("diagVersions") }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { fontSize: 12, color: termColor3 }, children: [
+      "dsh-voice-mode ",
+      d.plugin?.version ?? "?",
+      " (",
+      d.plugin?.buildTag ?? "?",
+      ") \xB7 Node ",
+      d.runtime?.node ?? "?",
+      " \xB7 dsh ",
+      d.runtime?.dsh ?? "?",
+      " \xB7 ",
+      d.runtime?.platform ?? ""
+    ] })
+  ] });
+}
+function DiagnosticsSection({ enabled }) {
+  const [data, setData] = (0, import_react5.useState)(null);
+  const [state, setState] = (0, import_react5.useState)("idle");
+  const [copy, setCopy] = (0, import_react5.useState)("");
+  const mounted = (0, import_react5.useRef)(true);
+  (0, import_react5.useEffect)(
+    () => () => {
+      mounted.current = false;
+    },
+    []
+  );
+  const load = () => {
+    setState("loading");
+    void (async () => {
+      try {
+        const res = await fetch(location.origin + BASE_PATH4 + "/diagnostics", { signal: AbortSignal.timeout(1e4) });
+        const j = await res.json().catch(() => null);
+        if (!mounted.current) return;
+        if (!res.ok || !j) throw new Error("bad response");
+        setData(j);
+        setState("idle");
+      } catch {
+        if (mounted.current) setState("error");
+      }
+    })();
+  };
+  (0, import_react5.useEffect)(() => {
+    if (enabled) load();
+  }, [enabled]);
+  if (!enabled) return null;
+  if (data && data.active === false) return null;
+  const doCopy = () => {
+    if (!data) return;
+    const text = diagnosticsMarkdown(data);
+    void (async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        if (mounted.current) setCopy("ok");
+      } catch {
+        if (mounted.current) setCopy("fail");
+      }
+    })();
+  };
+  const btn2 = {
+    font: "inherit",
+    cursor: "pointer",
+    color: "var(--dsw-alias-label-primary)",
+    background: "var(--dsw-alias-bg-layer-2)",
+    border: "1px solid var(--dsw-alias-border-l2)",
+    borderRadius: 6,
+    padding: "4px 10px",
+    fontSize: 12,
+    lineHeight: "16px"
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { "data-dshvm-diagnostics": "section", style: { padding: "4px 0 8px" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", style: btn2, onClick: load, disabled: state === "loading", "data-dshvm-diag-refresh": "1", children: state === "loading" ? t("diagLoading") : t("diagRefresh") }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", style: btn2, onClick: doCopy, disabled: !data, "data-dshvm-diag-copy": "1", children: t("diagCopy") }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { role: "status", "aria-live": "polite", style: { fontSize: 11.5, color: copy === "fail" || state === "error" ? errorColor3 : termColor3 }, children: state === "error" ? t("diagUnavailable") : copy === "ok" ? t("diagCopied") : copy === "fail" ? t("diagCopyFailed") : "" })
+    ] }),
+    data ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(DiagnosticsBody, { d: data }) : null
+  ] });
+}
+
+// src/settings-form.tsx
+var import_jsx_runtime5 = require("react/jsx-runtime");
 function presetVoiceLabel(full) {
   const i = full.lastIndexOf(":");
   return i >= 0 ? full.slice(i + 1) || full : full;
@@ -5572,7 +5876,7 @@ var t2 = {
   term: "var(--dsw-alias-label-tertiary)",
   brand: "var(--dsw-alias-brand-primary)"
 };
-var BASE_PATH4 = "/voice-mode";
+var BASE_PATH5 = "/voice-mode";
 var LIVE_CLIENT_FIELDS = /* @__PURE__ */ new Set(["mode", "autoSend"]);
 function notifySettingsChanged(field, ok) {
   if (ok === false || !LIVE_CLIENT_FIELDS.has(field)) return;
@@ -5787,8 +6091,8 @@ function CheckRow({
   checked,
   score
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: "dshvm-switch", "data-checked": checked ? "1" : "0", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { className: "dshvm-switch", "data-checked": checked ? "1" : "0", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "input",
       {
         className: "dshvm-switch-input",
@@ -5801,7 +6105,7 @@ function CheckRow({
         }
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dshvm-switch-track", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dshvm-switch-thumb" }) })
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshvm-switch-track", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshvm-switch-thumb" }) })
   ] });
 }
 var ENGINE_DEFAULT_VOICE = {
@@ -5831,11 +6135,11 @@ function NumberField({
   max,
   step
 }) {
-  const [draft, setDraft] = (0, import_react5.useState)(String(value ?? ""));
-  const [hint, setHint2] = (0, import_react5.useState)(null);
-  const [invalid, setInvalid] = (0, import_react5.useState)(false);
-  const selfClampedRef = (0, import_react5.useRef)(null);
-  (0, import_react5.useEffect)(() => {
+  const [draft, setDraft] = (0, import_react6.useState)(String(value ?? ""));
+  const [hint, setHint2] = (0, import_react6.useState)(null);
+  const [invalid, setInvalid] = (0, import_react6.useState)(false);
+  const selfClampedRef = (0, import_react6.useRef)(null);
+  (0, import_react6.useEffect)(() => {
     const nextStr = String(value ?? "");
     setDraft((d) => d === nextStr ? d : nextStr);
     if (selfClampedRef.current !== null && selfClampedRef.current === nextStr) {
@@ -5883,8 +6187,8 @@ function NumberField({
     background: "color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent)"
   } : inputStyle;
   const hintId = `${field}-number-hint`;
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "inline-flex", flexDirection: "column", gap: 3, flexShrink: 0 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "inline-flex", flexDirection: "column", gap: 3, flexShrink: 0 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "input",
       {
         style: invalidStyle,
@@ -5907,7 +6211,7 @@ function NumberField({
         }
       }
     ),
-    hint && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    hint && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "span",
       {
         id: hintId,
@@ -5930,14 +6234,14 @@ function TextField({
   placeholder,
   type = "text"
 }) {
-  const [draft, setDraft] = (0, import_react5.useState)(String(value ?? ""));
-  (0, import_react5.useEffect)(() => {
+  const [draft, setDraft] = (0, import_react6.useState)(String(value ?? ""));
+  (0, import_react6.useEffect)(() => {
     setDraft((d) => d === String(value ?? "") ? d : String(value ?? ""));
   }, [value]);
   const commit = () => {
     void score.set(field, draft);
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
     "input",
     {
       style: inputStyle,
@@ -5961,10 +6265,10 @@ function SecretField({
   configOnly = false,
   onChanged
 }) {
-  const [draft, setDraft] = (0, import_react5.useState)("");
-  const [busy, setBusy] = (0, import_react5.useState)(false);
-  const [note, setNote] = (0, import_react5.useState)(null);
-  const [failed, setFailed] = (0, import_react5.useState)(false);
+  const [draft, setDraft] = (0, import_react6.useState)("");
+  const [busy, setBusy] = (0, import_react6.useState)(false);
+  const [note, setNote] = (0, import_react6.useState)(null);
+  const [failed, setFailed] = (0, import_react6.useState)(false);
   const commit = () => {
     const value = draft.trim();
     if (!value || busy) return;
@@ -5985,7 +6289,7 @@ function SecretField({
     setBusy(true);
     void (async () => {
       try {
-        const res = await fetch(location.origin + BASE_PATH4 + "/settings", {
+        const res = await fetch(location.origin + BASE_PATH5 + "/settings", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ clearSecrets: [field] }),
@@ -6016,8 +6320,8 @@ function SecretField({
       }
     })();
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "input",
       {
         style: inputStyle,
@@ -6033,7 +6337,7 @@ function SecretField({
         }
       }
     ),
-    saved && (!configOnly || note === "saved") ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    saved && (!configOnly || note === "saved") ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "button",
       {
         type: "button",
@@ -6054,7 +6358,7 @@ function SecretField({
         children: busy ? t("secretClearing") : t("secretClear")
       }
     ) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "span",
       {
         role: "status",
@@ -6074,11 +6378,11 @@ function PresetKeyField({
   requiresKey,
   onChanged
 }) {
-  const [draft, setDraft] = (0, import_react5.useState)("");
-  const [busy, setBusy] = (0, import_react5.useState)(false);
-  const [note, setNote] = (0, import_react5.useState)(null);
-  const [failed, setFailed] = (0, import_react5.useState)(false);
-  (0, import_react5.useEffect)(() => {
+  const [draft, setDraft] = (0, import_react6.useState)("");
+  const [busy, setBusy] = (0, import_react6.useState)(false);
+  const [note, setNote] = (0, import_react6.useState)(null);
+  const [failed, setFailed] = (0, import_react6.useState)(false);
+  (0, import_react6.useEffect)(() => {
     setDraft("");
     setNote(null);
     setFailed(false);
@@ -6104,7 +6408,7 @@ function PresetKeyField({
     setBusy(true);
     void (async () => {
       try {
-        const res = await fetch(location.origin + BASE_PATH4 + "/settings", {
+        const res = await fetch(location.origin + BASE_PATH5 + "/settings", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ openaiApiKeys: { [presetId]: "" } }),
@@ -6140,8 +6444,8 @@ function PresetKeyField({
     })();
   };
   const canClearPanelKey = saved && (!fromConfig || note === "saved");
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap", width: "100%" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap", width: "100%" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "input",
       {
         style: { ...inputStyle, maxWidth: 320 },
@@ -6160,7 +6464,7 @@ function PresetKeyField({
         }
       }
     ),
-    canClearPanelKey ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    canClearPanelKey ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "button",
       {
         type: "button",
@@ -6181,7 +6485,7 @@ function PresetKeyField({
         children: busy ? t("secretClearing") : t("secretClear")
       }
     ) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "span",
       {
         role: "status",
@@ -6201,10 +6505,10 @@ function ShortcutField({
   field,
   value
 }) {
-  const [draft, setDraft] = (0, import_react5.useState)(String(value ?? ""));
-  const [recording, setRecording] = (0, import_react5.useState)(false);
-  const [err, setErr] = (0, import_react5.useState)("");
-  (0, import_react5.useEffect)(() => {
+  const [draft, setDraft] = (0, import_react6.useState)(String(value ?? ""));
+  const [recording, setRecording] = (0, import_react6.useState)(false);
+  const [err, setErr] = (0, import_react6.useState)("");
+  (0, import_react6.useEffect)(() => {
     setDraft((d) => d === String(value ?? "") ? d : String(value ?? ""));
   }, [value]);
   const notify = () => {
@@ -6219,7 +6523,7 @@ function ShortcutField({
   const commit = () => {
     saveAndNotify(draft.trim());
   };
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     if (!recording) return;
     const onBlur = () => {
       setRecording(false);
@@ -6275,9 +6579,9 @@ function ShortcutField({
       window.removeEventListener("blur", onBlur);
     };
   }, [recording, score, field]);
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "inline-flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "inline-flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
         "input",
         {
           style: {
@@ -6300,7 +6604,7 @@ function ShortcutField({
           }
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
         "button",
         {
           type: "button",
@@ -6322,7 +6626,7 @@ function ShortcutField({
           children: recording ? t("shortcutCancel") : t("shortcutRecord")
         }
       ),
-      IS_MAC_UI && draft.trim() ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      IS_MAC_UI && draft.trim() ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
         "kbd",
         {
           style: {
@@ -6339,7 +6643,7 @@ function ShortcutField({
         }
       ) : null
     ] }),
-    err || recording ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    err || recording ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "span",
       {
         role: "status",
@@ -6360,9 +6664,9 @@ function SelectField({
 }) {
   const cur = String(value ?? "");
   const inOptions = options.some((o) => o.v === cur);
-  const [forceCustom, setForceCustom] = (0, import_react5.useState)(false);
-  const [custom, setCustom] = (0, import_react5.useState)(inOptions ? "" : cur);
-  (0, import_react5.useEffect)(() => {
+  const [forceCustom, setForceCustom] = (0, import_react6.useState)(false);
+  const [custom, setCustom] = (0, import_react6.useState)(inOptions ? "" : cur);
+  (0, import_react6.useEffect)(() => {
     if (inOptions) setForceCustom(false);
     else setCustom(cur);
   }, [cur]);
@@ -6382,8 +6686,8 @@ function SelectField({
     backgroundSize: "12px 12px",
     paddingRight: 32
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "flex", flexDirection: "column", gap: 6, width: "100%", maxWidth: 420, alignItems: "stretch" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "flex", flexDirection: "column", gap: 6, width: "100%", maxWidth: 420, alignItems: "stretch" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
       "select",
       {
         style: selectStyle,
@@ -6400,15 +6704,15 @@ function SelectField({
           }
         },
         children: [
-          options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("option", { value: o.v, children: o.label }, o.v)),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("option", { value: "__custom__", children: [
+          options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("option", { value: o.v, children: o.label }, o.v)),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("option", { value: "__custom__", children: [
             t("custom"),
             "\u2026"
           ] })
         ]
       }
     ),
-    showCustomInput && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    showCustomInput && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "input",
       {
         style: inputStyle,
@@ -6456,9 +6760,9 @@ function VoiceSelect({
   const withDefault = showCustom && cur.trim() !== "" && !baseOpts.some((o) => o.v === cur) ? [{ v: cur, label: t("voiceCurrentOption").replace("{name}", cur) }, ...baseOpts] : baseOpts;
   const inOptions = withDefault.some((o) => o.v === cur);
   const idx = withDefault.findIndex((o) => o.v === cur);
-  const [forceCustom, setForceCustom] = (0, import_react5.useState)(false);
-  const [custom, setCustom] = (0, import_react5.useState)(inOptions ? "" : cur);
-  (0, import_react5.useEffect)(() => {
+  const [forceCustom, setForceCustom] = (0, import_react6.useState)(false);
+  const [custom, setCustom] = (0, import_react6.useState)(inOptions ? "" : cur);
+  (0, import_react6.useEffect)(() => {
     if (inOptions) setForceCustom(false);
     else setCustom(cur);
   }, [cur]);
@@ -6495,10 +6799,10 @@ function VoiceSelect({
   const currentValueLabel = inOptions && !forceCustom ? withDefault[idx].label : custom || placeholder || "";
   const showCustomInput = showCustom && (!inOptions || forceCustom);
   const selectValue = showCustomInput ? "__custom__" : inOptions ? cur : withDefault[0]?.v ?? "";
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "flex", flexDirection: "column", gap: 6, width: "100%", maxWidth: "100%", alignItems: "stretch" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "flex", gap: 6, alignItems: "center" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", "aria-label": t("voicePrev"), onClick: () => move(-1), style: stepBtn, children: "\u2039" }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "flex", flexDirection: "column", gap: 6, width: "100%", maxWidth: "100%", alignItems: "stretch" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "flex", gap: 6, alignItems: "center" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", "aria-label": t("voicePrev"), onClick: () => move(-1), style: stepBtn, children: "\u2039" }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
         "select",
         {
           style: selectStyle,
@@ -6515,17 +6819,17 @@ function VoiceSelect({
             }
           },
           children: [
-            withDefault.map((o) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("option", { value: o.v, children: o.label }, o.v)),
-            showCustom && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("option", { value: "__custom__", children: [
+            withDefault.map((o) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("option", { value: o.v, children: o.label }, o.v)),
+            showCustom && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("option", { value: "__custom__", children: [
               t("custom"),
               "\u2026"
             ] })
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", "aria-label": t("voiceNext"), onClick: () => move(1), style: stepBtn, children: "\u203A" })
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", "aria-label": t("voiceNext"), onClick: () => move(1), style: stepBtn, children: "\u203A" })
     ] }),
-    showCustomInput && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    showCustomInput && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "input",
       {
         style: inputStyle,
@@ -6543,11 +6847,11 @@ function VoiceSelect({
   ] });
 }
 function VoicePreviewButton({ voice, rate, allowEmptyVoice = false }) {
-  const [busy, setBusy] = (0, import_react5.useState)(false);
-  const [note, setNote] = (0, import_react5.useState)(null);
-  const audioRef = (0, import_react5.useRef)(null);
-  const abortRef = (0, import_react5.useRef)(null);
-  const mountedRef = (0, import_react5.useRef)(true);
+  const [busy, setBusy] = (0, import_react6.useState)(false);
+  const [note, setNote] = (0, import_react6.useState)(null);
+  const audioRef = (0, import_react6.useRef)(null);
+  const abortRef = (0, import_react6.useRef)(null);
+  const mountedRef = (0, import_react6.useRef)(true);
   const status = useModelsStatus();
   const stTts = status?.tts;
   const localReady = stTts ? isCloudEngine(stTts.engine) ? true : !!stTts.local?.ready : null;
@@ -6583,7 +6887,7 @@ function VoicePreviewButton({ voice, rate, allowEmptyVoice = false }) {
     audioRef.current = audio;
     void (async () => {
       try {
-        const res = await fetch(`${BASE_PATH4}/preview`, {
+        const res = await fetch(`${BASE_PATH5}/preview`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ voice: v, rate }),
@@ -6633,7 +6937,7 @@ function VoicePreviewButton({ voice, rate, allowEmptyVoice = false }) {
       }
     })();
   };
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -6663,8 +6967,8 @@ function VoicePreviewButton({ voice, rate, allowEmptyVoice = false }) {
   };
   const btnDisabledStyle = disabledByModel ? { ...btnStyle, opacity: 0.5, cursor: "default" } : btnStyle;
   const btnTitle = disabledByModel ? t("previewModelMissing") : t("previewBtnTitle");
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
       "button",
       {
         type: "button",
@@ -6674,13 +6978,13 @@ function VoicePreviewButton({ voice, rate, allowEmptyVoice = false }) {
         title: btnTitle,
         "aria-describedby": disabledByModel ? "dshvm-preview-hint" : void 0,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("svg", { viewBox: "0 0 16 16", width: 11, height: 11, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { fill: "currentColor", d: "M4 3l9 5-9 5z" }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("svg", { viewBox: "0 0 16 16", width: 11, height: 11, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { fill: "currentColor", d: "M4 3l9 5-9 5z" }) }),
           busy ? t("synthesizing") : t("preview")
         ]
       }
     ),
-    disabledByModel ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { id: "dshvm-preview-hint", style: { fontSize: 11, color: t2.term }, children: t("previewModelMissing") }) : null,
-    note && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { color: "var(--dsw-alias-state-error-primary)", fontSize: 12, lineHeight: "18px" }, children: note })
+    disabledByModel ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { id: "dshvm-preview-hint", style: { fontSize: 11, color: t2.term }, children: t("previewModelMissing") }) : null,
+    note && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { color: "var(--dsw-alias-state-error-primary)", fontSize: 12, lineHeight: "18px" }, children: note })
   ] });
 }
 function SelfTestSection({
@@ -6689,14 +6993,14 @@ function SelfTestSection({
   engine,
   onSwitchLocal
 }) {
-  const [busy, setBusy] = (0, import_react5.useState)(false);
-  const [synth, setSynth] = (0, import_react5.useState)(null);
-  const [synthMs, setSynthMs] = (0, import_react5.useState)(0);
-  const [play, setPlay] = (0, import_react5.useState)(null);
-  const [note, setNote] = (0, import_react5.useState)(null);
-  const audioRef = (0, import_react5.useRef)(null);
-  const abortRef = (0, import_react5.useRef)(null);
-  const mountedRef = (0, import_react5.useRef)(true);
+  const [busy, setBusy] = (0, import_react6.useState)(false);
+  const [synth, setSynth] = (0, import_react6.useState)(null);
+  const [synthMs, setSynthMs] = (0, import_react6.useState)(0);
+  const [play, setPlay] = (0, import_react6.useState)(null);
+  const [note, setNote] = (0, import_react6.useState)(null);
+  const audioRef = (0, import_react6.useRef)(null);
+  const abortRef = (0, import_react6.useRef)(null);
+  const mountedRef = (0, import_react6.useRef)(true);
   const run = () => {
     if (busy) return;
     const v = voice.trim();
@@ -6723,7 +7027,7 @@ function SelfTestSection({
     audioRef.current = audio;
     void (async () => {
       try {
-        const res = await fetch(`${BASE_PATH4}/preview`, {
+        const res = await fetch(`${BASE_PATH5}/preview`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ voice: v, rate }),
@@ -6798,7 +7102,7 @@ function SelfTestSection({
       }
     })();
   };
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -6811,7 +7115,7 @@ function SelfTestSection({
       }
     };
   }, []);
-  const chip = (st) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  const chip = (st) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
     "span",
     {
       style: {
@@ -6822,7 +7126,7 @@ function SelfTestSection({
       children: st === "ok" ? t("selftestOk") : st === null ? "\u2013" : st === "autoplay" ? t("selftestAutoplay") : t("selftestFail")
     }
   );
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
     "span",
     {
       role: "group",
@@ -6830,7 +7134,7 @@ function SelfTestSection({
       title: t("selftestHint"),
       style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, padding: "2px 0 6px" },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
           "button",
           {
             type: "button",
@@ -6856,20 +7160,20 @@ function SelfTestSection({
             children: busy ? t("selftestRunning") : t("selftestRun")
           }
         ),
-        synth !== null || play !== null ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+        synth !== null || play !== null ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
           "span",
           {
             role: "status",
             "aria-live": "polite",
             style: { display: "inline-flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 11, color: t2.term },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
                 t("selftestSynth"),
                 " ",
                 chip(synth),
                 synth === "ok" ? ` ${synthMs} ${t("unitMs")}` : ""
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
                 t("selftestPlay"),
                 " ",
                 chip(play)
@@ -6877,7 +7181,7 @@ function SelfTestSection({
             ]
           }
         ) : null,
-        synth === "fail" && isCloudEngine(engine) ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        synth === "fail" && isCloudEngine(engine) ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
           "button",
           {
             type: "button",
@@ -6896,7 +7200,7 @@ function SelfTestSection({
             children: t("switchToLocalTts")
           }
         ) : null,
-        note ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { role: "status", style: { color: "var(--dsw-alias-state-error-primary)", fontSize: 12, lineHeight: "18px", flexBasis: "100%" }, children: note }) : null
+        note ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { role: "status", style: { color: "var(--dsw-alias-state-error-primary)", fontSize: 12, lineHeight: "18px", flexBasis: "100%" }, children: note }) : null
       ]
     }
   );
@@ -6922,14 +7226,14 @@ function ReplacementsSection({
   const parsed = rules === void 0 ? [] : normalizeRules(rules);
   const unreadable = parsed === null;
   const list = parsed ?? [];
-  const [fromText, setFromText] = (0, import_react5.useState)("");
-  const [toText, setToText] = (0, import_react5.useState)("");
-  const [note, setNote] = (0, import_react5.useState)(null);
-  const fileRef = (0, import_react5.useRef)(null);
+  const [fromText, setFromText] = (0, import_react6.useState)("");
+  const [toText, setToText] = (0, import_react6.useState)("");
+  const [note, setNote] = (0, import_react6.useState)(null);
+  const fileRef = (0, import_react6.useRef)(null);
   const status = useModelsStatus();
   const rawHits = status?.replacements?.hits?.filter((n) => typeof n === "number") ?? [];
   const hits = rawHits.length === list.length ? rawHits : [];
-  const [busy, setBusy] = (0, import_react5.useState)(false);
+  const [busy, setBusy] = (0, import_react6.useState)(false);
   const commit = async (next) => {
     if (busy) return false;
     setBusy(true);
@@ -7014,12 +7318,12 @@ function ReplacementsSection({
     fontSize: 12,
     lineHeight: "18px"
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "flex", flexDirection: "column", gap: 8, alignItems: "stretch", padding: "4px 0 10px", minWidth: 0 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "flex", flexDirection: "column", gap: 2 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 13, color: t2.label, fontWeight: 600 }, children: t("replTitle") }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 12, color: t2.term, lineHeight: "18px" }, children: t("descAsrReplacements") })
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "flex", flexDirection: "column", gap: 8, alignItems: "stretch", padding: "4px 0 10px", minWidth: 0 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "flex", flexDirection: "column", gap: 2 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 13, color: t2.label, fontWeight: 600 }, children: t("replTitle") }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 12, color: t2.term, lineHeight: "18px" }, children: t("descAsrReplacements") })
     ] }),
-    unreadable ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { role: "alert", style: { fontSize: 12, color: "var(--dsw-alias-state-error-primary)" }, children: t("replUnreadable") }) : list.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 12, color: t2.term, padding: "2px 0" }, children: t("replEmpty") }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: list.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+    unreadable ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { role: "alert", style: { fontSize: 12, color: "var(--dsw-alias-state-error-primary)" }, children: t("replUnreadable") }) : list.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 12, color: t2.term, padding: "2px 0" }, children: t("replEmpty") }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: list.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
       "span",
       {
         style: {
@@ -7035,14 +7339,14 @@ function ReplacementsSection({
           background: "var(--dsw-alias-bg-layer-2)"
         },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { flex: 1, minWidth: 0, wordBreak: "break-word" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { flex: 1, minWidth: 0, wordBreak: "break-word" }, children: [
             r.from.join(" / "),
             " ",
             "\u2192",
             " ",
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("strong", { children: r.to })
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("strong", { children: r.to })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
             "span",
             {
               style: {
@@ -7059,7 +7363,7 @@ function ReplacementsSection({
               ]
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "button",
             {
               type: "button",
@@ -7074,8 +7378,8 @@ function ReplacementsSection({
       },
       i
     )) }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
         "input",
         {
           value: fromText,
@@ -7085,7 +7389,7 @@ function ReplacementsSection({
           style: { ...inputStyle, width: "auto", flex: "1 1 160px", fontSize: 12.5, padding: "5px 10px", maxWidth: 240 }
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
         "input",
         {
           value: toText,
@@ -7098,12 +7402,12 @@ function ReplacementsSection({
           style: { ...inputStyle, width: "auto", flex: "1 1 110px", fontSize: 12.5, padding: "5px 10px", maxWidth: 160 }
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", onClick: add, disabled: busy, style: { ...btnStyle, minHeight: 34, padding: "5px 12px" }, children: t("replAdd") })
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", onClick: add, disabled: busy, style: { ...btnStyle, minHeight: 34, padding: "5px 12px" }, children: t("replAdd") })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", onClick: exportFile, style: btnStyle, children: t("replExport") }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", onClick: () => fileRef.current?.click(), disabled: busy, style: btnStyle, children: t("replImport") }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", onClick: exportFile, style: btnStyle, children: t("replExport") }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", onClick: () => fileRef.current?.click(), disabled: busy, style: btnStyle, children: t("replImport") }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
         "input",
         {
           ref: fileRef,
@@ -7117,7 +7421,7 @@ function ReplacementsSection({
         }
       )
     ] }),
-    note && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { color: "var(--dsw-alias-state-error-primary)", fontSize: 12, lineHeight: "18px" }, children: note })
+    note && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { color: "var(--dsw-alias-state-error-primary)", fontSize: 12, lineHeight: "18px" }, children: note })
   ] });
 }
 var modelsStatusSubs = /* @__PURE__ */ new Set();
@@ -7130,7 +7434,7 @@ async function pollModelsStatusOnce() {
   if (modelsStatusInflight) return;
   modelsStatusInflight = true;
   try {
-    const res = await fetch(location.origin + BASE_PATH4 + "/models/status", { signal: AbortSignal.timeout(8e3) });
+    const res = await fetch(location.origin + BASE_PATH5 + "/models/status", { signal: AbortSignal.timeout(8e3) });
     if (!res.ok) return;
     const text = await res.text();
     if (text === modelsStatusRaw && modelsStatusLast !== null) return;
@@ -7158,8 +7462,8 @@ function subscribeModelsStatus(fn) {
   };
 }
 function useModelsStatus() {
-  const [st, setSt] = (0, import_react5.useState)(modelsStatusLast);
-  (0, import_react5.useEffect)(() => subscribeModelsStatus(setSt), []);
+  const [st, setSt] = (0, import_react6.useState)(modelsStatusLast);
+  (0, import_react6.useEffect)(() => subscribeModelsStatus(setSt), []);
   return st;
 }
 var PRESET_LABEL = {
@@ -7195,19 +7499,19 @@ function OpenAiPresetSection({
       hostLabel = data.baseUrl;
     }
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "flex", flexDirection: "column", gap: 6, alignItems: "stretch", width: "100%", maxWidth: 420 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "flex", flexDirection: "column", gap: 6, alignItems: "stretch", width: "100%", maxWidth: 420 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "select",
       {
         value: cur,
         "aria-label": t("openaiPresetLabel"),
         onChange: (e) => onSwitch(e.target.value),
         style: selectBaseStyle,
-        children: options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("option", { value: o.v, children: o.label }, o.v))
+        children: options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("option", { value: o.v, children: o.label }, o.v))
       }
     ),
-    data ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "inline-flex", flexWrap: "wrap", gap: 6, alignItems: "center" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    data ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "inline-flex", flexWrap: "wrap", gap: 6, alignItems: "center" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
         "span",
         {
           style: {
@@ -7221,7 +7525,7 @@ function OpenAiPresetSection({
           children: hostLabel
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
         "span",
         {
           style: {
@@ -7236,10 +7540,10 @@ function OpenAiPresetSection({
         }
       )
     ] }) : null,
-    !presets ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { fontSize: 11.5, color: t2.term }, children: [
+    !presets ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { fontSize: 11.5, color: t2.term }, children: [
       t("presetDataMissing"),
       " ",
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
         "button",
         {
           type: "button",
@@ -7249,16 +7553,16 @@ function OpenAiPresetSection({
         }
       )
     ] }) : null,
-    PRESET_NOTE[cur] ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 11.5, color: t2.term, lineHeight: "17px" }, children: PRESET_NOTE[cur]() }) : null,
-    cur === CUSTOM ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 11.5, color: t2.term, lineHeight: "17px" }, children: t("presetCustomHint") }) : null
+    PRESET_NOTE[cur] ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 11.5, color: t2.term, lineHeight: "17px" }, children: PRESET_NOTE[cur]() }) : null,
+    cur === CUSTOM ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 11.5, color: t2.term, lineHeight: "17px" }, children: t("presetCustomHint") }) : null
   ] });
 }
 function useHostPresets() {
-  const [presets, setPresets] = (0, import_react5.useState)(null);
-  const [nonce, setNonce] = (0, import_react5.useState)(0);
-  (0, import_react5.useEffect)(() => {
+  const [presets, setPresets] = (0, import_react6.useState)(null);
+  const [nonce, setNonce] = (0, import_react6.useState)(0);
+  (0, import_react6.useEffect)(() => {
     let alive = true;
-    void fetch(location.origin + BASE_PATH4 + "/presets").then((res) => res.ok ? res.json() : null).then((data) => {
+    void fetch(location.origin + BASE_PATH5 + "/presets").then((res) => res.ok ? res.json() : null).then((data) => {
       if (alive && data?.presets) setPresets(data.presets);
     }).catch(() => void 0);
     return () => {
@@ -7269,13 +7573,13 @@ function useHostPresets() {
 }
 function Row({ name: name2, desc, children }) {
   const label = t(`${name2}Label`);
-  const [showDesc, setShowDesc] = (0, import_react5.useState)(false);
+  const [showDesc, setShowDesc] = (0, import_react6.useState)(false);
   const descId = `dshvm-desc-${name2}`;
   const hasDesc = desc.length > 0;
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: setRow, "data-dshvm-row": name2, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: setLabel, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: label }),
-      hasDesc ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: setRow, "data-dshvm-row": name2, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: setLabel, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: label }),
+      hasDesc ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
         "button",
         {
           type: "button",
@@ -7306,8 +7610,8 @@ function Row({ name: name2, desc, children }) {
         }
       ) : null
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { minWidth: 0, display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }, children }),
-    showDesc && hasDesc ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { id: descId, style: { ...setHint, gridColumn: "1 / -1", minWidth: 0 }, children: desc }) : null
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { minWidth: 0, display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }, children }),
+    showDesc && hasDesc ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { id: descId, style: { ...setHint, gridColumn: "1 / -1", minWidth: 0 }, children: desc }) : null
   ] });
 }
 var NEXT_ENTRY_FMT = {
@@ -7334,7 +7638,7 @@ function EffectivePending({ effective, value, ready }) {
     const eff = fmt ? fmt(effMap[f.key]) : String(effMap[f.key]);
     return t("effectiveItem").replace("{label}", t(f.label)).replace("{value}", eff);
   }).join(t("effectiveItemSep"));
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
     "div",
     {
       "data-dshvm-settings": "effective-pending",
@@ -7364,7 +7668,7 @@ function SegmentTabs({ active, onChange }) {
     const next = tabs[((i + delta) % tabs.length + tabs.length) % tabs.length];
     onChange(next.k);
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
     "div",
     {
       role: "tablist",
@@ -7381,7 +7685,7 @@ function SegmentTabs({ active, onChange }) {
       },
       children: tabs.map((tb) => {
         const on = tb.k === active;
-        return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
           "button",
           {
             type: "button",
@@ -7416,7 +7720,7 @@ function SegmentTabs({ active, onChange }) {
   );
 }
 function GroupTitle({ children, first }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
     "div",
     {
       style: {
@@ -7439,7 +7743,7 @@ function SegGroup({
   options,
   onSelect
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { role: "group", "aria-label": t(`${field}Label`), style: setSeg, children: options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { role: "group", "aria-label": t(`${field}Label`), style: setSeg, children: options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
     "button",
     {
       type: "button",
@@ -7479,10 +7783,10 @@ function engineDownText(errorCode, engine) {
 var fmtMB = (b) => b >= 1048576 ? `${(b / 1048576).toFixed(0)}MB` : b > 0 ? `${Math.round(b / 1024)}KB` : "\u2013";
 function EngineStatusInline({ onSwitchLocal }) {
   const st = useModelsStatus();
-  const [acting, setActing] = (0, import_react5.useState)(null);
-  const [actError, setActError] = (0, import_react5.useState)(null);
+  const [acting, setActing] = (0, import_react6.useState)(null);
+  const [actError, setActError] = (0, import_react6.useState)(null);
   const tts = st?.tts;
-  if (!tts) return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_jsx_runtime4.Fragment, {});
+  if (!tts) return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_jsx_runtime5.Fragment, {});
   const engineName = ENGINE_NAME[tts.engine]();
   const isLocal = !!tts.local;
   const localReady = isLocal ? !!tts.local?.ready : false;
@@ -7507,7 +7811,7 @@ function EngineStatusInline({ onSwitchLocal }) {
   const act = (kind) => {
     setActing(kind);
     setActError(null);
-    void fetch(location.origin + BASE_PATH4 + (kind === "clean" ? "/models/clean" : "/models/download"), {
+    void fetch(location.origin + BASE_PATH5 + (kind === "clean" ? "/models/clean" : "/models/download"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ engine: tts.engine }),
@@ -7517,9 +7821,9 @@ function EngineStatusInline({ onSwitchLocal }) {
     }).catch(() => setActError(t("modelActionFailed"))).finally(() => setTimeout(() => setActing(null), 1500));
   };
   const action = localReady ? "clean" : "download";
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, padding: "2px 0 10px" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 12, color: t2.term }, children: engineName }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, padding: "2px 0 10px" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 12, color: t2.term }, children: engineName }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "span",
       {
         title: t("dataFlowHint"),
@@ -7533,14 +7837,14 @@ function EngineStatusInline({ onSwitchLocal }) {
         children: engineBadge(tts.engine)
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 12, fontWeight: 600, color: statusColor }, children: tts.keyRequired && tts.keyPresent === false ? t("engineMissingKey") : tts.error ? t("engineUnavailableShort") : statusText }),
-    tts.loading && tts.progress?.file && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { fontSize: 12, color: t2.term }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 12, fontWeight: 600, color: statusColor }, children: tts.keyRequired && tts.keyPresent === false ? t("engineMissingKey") : tts.error ? t("engineUnavailableShort") : statusText }),
+    tts.loading && tts.progress?.file && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { fontSize: 12, color: t2.term }, children: [
       tts.progress.file,
       " ",
       tts.progress.percent,
       "%"
     ] }),
-    isLocal && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    isLocal && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "button",
       {
         type: "button",
@@ -7561,10 +7865,10 @@ function EngineStatusInline({ onSwitchLocal }) {
         children: acting ? acting === "clean" ? t("ttsDeleting") : t("ttsDownloading") : action === "clean" ? t("ttsDelete") : t("ttsDownload")
       }
     ),
-    actError ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { role: "status", "aria-live": "polite", style: { fontSize: 11, color: "var(--dsw-alias-state-error-primary)", flexBasis: "100%" }, children: actError }) : null,
-    tts.error && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-state-error-primary)", flexBasis: "100%" }, children: tts.keyRequired && tts.keyPresent === false ? t("errApiKeyMissingHint") : tts.errorCode === "kokoro_needs_node" ? t("errKokoroNeedsNode") : tts.errorCode === "mimo_not_configured" ? t("errMimoKeyMissing") : tts.errorCode === "openai_not_configured" ? t("errOpenaiConfigMissing") : isThirdPartyEngine(tts.engine) ? t("errRemoteTts") : t("engineError") }),
-      !isLocal && onSwitchLocal ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    actError ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { role: "status", "aria-live": "polite", style: { fontSize: 11, color: "var(--dsw-alias-state-error-primary)", flexBasis: "100%" }, children: actError }) : null,
+    tts.error && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-state-error-primary)", flexBasis: "100%" }, children: tts.keyRequired && tts.keyPresent === false ? t("errApiKeyMissingHint") : tts.errorCode === "kokoro_needs_node" ? t("errKokoroNeedsNode") : tts.errorCode === "mimo_not_configured" ? t("errMimoKeyMissing") : tts.errorCode === "openai_not_configured" ? t("errOpenaiConfigMissing") : isThirdPartyEngine(tts.engine) ? t("errRemoteTts") : t("engineError") }),
+      !isLocal && onSwitchLocal ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
         "button",
         {
           type: "button",
@@ -7587,10 +7891,10 @@ function EngineStatusInline({ onSwitchLocal }) {
 }
 function ModelStatusView() {
   const st = useModelsStatus();
-  const [retrying, setRetrying] = (0, import_react5.useState)(null);
-  const [actionError, setActionError] = (0, import_react5.useState)(null);
+  const [retrying, setRetrying] = (0, import_react6.useState)(null);
+  const [actionError, setActionError] = (0, import_react6.useState)(null);
   const postModelAction = (path, body) => {
-    void fetch(`${location.origin}${BASE_PATH4}${path}`, {
+    void fetch(`${location.origin}${BASE_PATH5}${path}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -7605,16 +7909,16 @@ function ModelStatusView() {
     postModelAction("/models/retry", { kind });
     setTimeout(() => setRetrying(null), 2e3);
   };
-  const mkRow = (label, info, key, progressFor) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, padding: "6px 0" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { width: 92, flexShrink: 0, fontSize: 12, color: t2.label }, children: label }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { flex: 1, minWidth: 0 }, children: info.disabledText ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 12, color: t2.term }, children: info.disabledText }) : info.ready ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-state-success-primary)", fontWeight: 600 }, children: t("modelsReady") }) : progressFor && progressFor.file ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { fontSize: 12, color: t2.term }, children: [
+  const mkRow = (label, info, key, progressFor) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, padding: "6px 0" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { width: 92, flexShrink: 0, fontSize: 12, color: t2.label }, children: label }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { flex: 1, minWidth: 0 }, children: info.disabledText ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 12, color: t2.term }, children: info.disabledText }) : info.ready ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-state-success-primary)", fontWeight: 600 }, children: t("modelsReady") }) : progressFor && progressFor.file ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { fontSize: 12, color: t2.term }, children: [
       t("modelsDownloading").replace("{file}", progressFor.file).replace("{percent}", String(progressFor.percent)),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { display: "block", height: 4, borderRadius: 99, background: t2.border, marginTop: 4, overflow: "hidden" }, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { display: "block", height: "100%", width: `${progressFor.percent}%`, background: "var(--dsw-alias-brand-primary)", transition: "width .3s" } }) })
-    ] }) : info.failLatchMs !== void 0 && info.failLatchMs > 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-state-error-primary)" }, children: t("modelsFail").replace("{sec}", String(Math.ceil(info.failLatchMs / 1e3))) }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { fontSize: 12, color: t2.term }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { display: "block", height: 4, borderRadius: 99, background: t2.border, marginTop: 4, overflow: "hidden" }, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { display: "block", height: "100%", width: `${progressFor.percent}%`, background: "var(--dsw-alias-brand-primary)", transition: "width .3s" } }) })
+    ] }) : info.failLatchMs !== void 0 && info.failLatchMs > 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-state-error-primary)" }, children: t("modelsFail").replace("{sec}", String(Math.ceil(info.failLatchMs / 1e3))) }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { fontSize: 12, color: t2.term }, children: [
       fmtMB(info.size),
       t("modelsMissing")
     ] }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "button",
       {
         type: "button",
@@ -7638,7 +7942,7 @@ function ModelStatusView() {
     )
   ] });
   const anyDownloading = !!st?.progress;
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
     "div",
     {
       style: {
@@ -7649,9 +7953,9 @@ function ModelStatusView() {
         background: "var(--dsw-alias-bg-layer-2)"
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, paddingBottom: 6 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 13, fontWeight: 600, color: t2.label }, children: t("modelsTitle") }),
-          anyDownloading && st?.progress && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { fontSize: 12, color: t2.term }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, paddingBottom: 6 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 13, fontWeight: 600, color: t2.label }, children: t("modelsTitle") }),
+          anyDownloading && st?.progress && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { fontSize: 12, color: t2.term }, children: [
             st.progress.file,
             " ",
             st.progress.percent,
@@ -7676,8 +7980,8 @@ function ModelStatusView() {
           "sense",
           anyDownloading ? st.progress : null
         ),
-        actionError ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { role: "status", "aria-live": "polite", style: { fontSize: 12, color: "var(--dsw-alias-state-error-primary)", lineHeight: "18px", padding: "2px 0" }, children: actionError }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { fontSize: 11.5, color: t2.term, lineHeight: "17px", paddingTop: 6 }, children: t("modelsHint") })
+        actionError ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { role: "status", "aria-live": "polite", style: { fontSize: 12, color: "var(--dsw-alias-state-error-primary)", lineHeight: "18px", padding: "2px 0" }, children: actionError }) : null,
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { fontSize: 11.5, color: t2.term, lineHeight: "17px", paddingTop: 6 }, children: t("modelsHint") })
       ]
     }
   );
@@ -7689,9 +7993,9 @@ function VoiceSettingsCard({
   const cardBodyId = React.useId();
   useLang();
   const runtimeBoot2 = React.useSyncExternalStore(subscribeRuntimeBoot, getRuntimeBoot, getRuntimeBoot);
-  const [snap, setSnap] = (0, import_react5.useState)(() => scope.getSnapshot());
-  const [collapsed, setCollapsed] = (0, import_react5.useState)(!defaultOpen);
-  (0, import_react5.useEffect)(
+  const [snap, setSnap] = (0, import_react6.useState)(() => scope.getSnapshot());
+  const [collapsed, setCollapsed] = (0, import_react6.useState)(!defaultOpen);
+  (0, import_react6.useEffect)(
     () => scope.subscribe(() => {
       setSnap({ ...scope.getSnapshot() });
     }),
@@ -7699,18 +8003,18 @@ function VoiceSettingsCard({
   );
   const value = snap?.value ?? {};
   const unavailable = snap?.status === "unavailable" || snap?.status === "error";
-  const [secretKeys, setSecretKeys] = (0, import_react5.useState)({ openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {}, fromConfig: { openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {} } });
+  const [secretKeys, setSecretKeys] = (0, import_react6.useState)({ openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {}, fromConfig: { openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {} } });
   const boolMap = (v) => {
     if (v === null || typeof v !== "object" || Array.isArray(v)) return {};
     const out = {};
     for (const k of Object.keys(v)) out[k] = Boolean(v[k]);
     return out;
   };
-  const [mayaView, setMayaView] = (0, import_react5.useState)(null);
-  const [voiceAuditOn, setVoiceAuditOn] = (0, import_react5.useState)(false);
-  const [deviceHint, setDeviceHint] = (0, import_react5.useState)(null);
+  const [mayaView, setMayaView] = (0, import_react6.useState)(null);
+  const [voiceAuditOn, setVoiceAuditOn] = (0, import_react6.useState)(false);
+  const [deviceHint, setDeviceHint] = (0, import_react6.useState)(null);
   const refreshSecretKeys = () => {
-    void fetch(location.origin + BASE_PATH4 + "/settings", { signal: AbortSignal.timeout(8e3) }).then(
+    void fetch(location.origin + BASE_PATH5 + "/settings", { signal: AbortSignal.timeout(8e3) }).then(
       (res) => res.ok ? res.json() : null
     ).then((data) => {
       setMayaView(data?.maya && typeof data.maya === "object" ? data.maya : null);
@@ -7735,22 +8039,22 @@ function VoiceSettingsCard({
   };
   const hostPresetState = useHostPresets();
   const hostPresets = hostPresetState.presets;
-  const [tab, setTab] = (0, import_react5.useState)("read");
-  const [openaiAdvOpen, setOpenaiAdvOpen] = (0, import_react5.useState)(false);
+  const [tab, setTab] = (0, import_react6.useState)("read");
+  const [openaiAdvOpen, setOpenaiAdvOpen] = (0, import_react6.useState)(false);
   const headStatus = useModelsStatus();
   const effectiveVoice = () => {
     const pid = typeof value.openaiPreset === "string" ? value.openaiPreset : "";
     return resolvePresetVoice(value.voice, pid ? hostPresets?.[pid]?.voice : "");
   };
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     refreshSecretKeys();
   }, [value.ttsEngine]);
   const engine = asTtsEngineKind2(value.ttsEngine);
-  const [edgeRaw, setEdgeRaw] = (0, import_react5.useState)(null);
-  (0, import_react5.useEffect)(() => {
+  const [edgeRaw, setEdgeRaw] = (0, import_react6.useState)(null);
+  (0, import_react6.useEffect)(() => {
     if (engine !== "edge") return;
     let alive = true;
-    void fetch(location.origin + BASE_PATH4 + "/voices").then((res) => res.ok ? res.json() : null).then((data) => {
+    void fetch(location.origin + BASE_PATH5 + "/voices").then((res) => res.ok ? res.json() : null).then((data) => {
       if (alive && Array.isArray(data?.voices) && data.voices.length > 0) setEdgeRaw(data.voices);
     }).catch(() => void 0);
     return () => {
@@ -7777,15 +8081,15 @@ function VoiceSettingsCard({
   const hasOpenaiOverrides = Boolean(String(value.openaiBaseUrl ?? "").trim() || String(value.openaiModel ?? "").trim());
   const showOpenaiAdv = !isKnownOpenaiPreset || openaiAdvOpen || hasOpenaiOverrides;
   if (unavailable) {
-    return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { "data-dshvm-settings": "card", style: { color: t2.term, fontSize: 12, padding: "14px 18px", ...cardStyle }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { color: "var(--dsw-alias-state-error-primary)" }, children: t("configUnavailable") }),
+    return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { "data-dshvm-settings": "card", style: { color: t2.term, fontSize: 12, padding: "14px 18px", ...cardStyle }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { color: "var(--dsw-alias-state-error-primary)" }, children: t("configUnavailable") }),
       t("configUnavailableNote")
     ] });
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { "data-dshvm-settings": "card", style: cardStyle, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("style", { children: focusVisibleCss }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("button", { type: "button", "aria-expanded": !collapsed, "aria-controls": cardBodyId, onClick: () => setCollapsed((c) => !c), style: { ...setHeader, background: collapsed ? "transparent" : t2.bgOpen }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { "data-dshvm-settings": "card", style: cardStyle, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("style", { children: focusVisibleCss }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("button", { type: "button", "aria-expanded": !collapsed, "aria-controls": cardBodyId, onClick: () => setCollapsed((c) => !c), style: { ...setHeader, background: collapsed ? "transparent" : t2.bgOpen }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
         "span",
         {
           "aria-hidden": "true",
@@ -7800,15 +8104,15 @@ function VoiceSettingsCard({
             background: "color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent)",
             color: "var(--dsw-alias-brand-primary)"
           },
-          children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("svg", { viewBox: "0 0 16 16", width: 15, height: 15, fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("rect", { x: "5.5", y: "1.8", width: "5", height: "8.2", rx: "2.5" }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "M3.2 7.5a4.8 4.8 0 0 0 9.6 0M8 12.3v2" })
+          children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("svg", { viewBox: "0 0 16 16", width: 15, height: 15, fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("rect", { x: "5.5", y: "1.8", width: "5", height: "8.2", rx: "2.5" }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M3.2 7.5a4.8 4.8 0 0 0 9.6 0M8 12.3v2" })
           ] })
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: setHeadText, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: setName, children: t("stateVoiceMode") }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: setHeadText, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: setName, children: t("stateVoiceMode") }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
           "span",
           {
             style: { ...setDesc, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" },
@@ -7817,16 +8121,16 @@ function VoiceSettingsCard({
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { ...setChevron, transform: collapsed ? "rotate(0deg)" : "rotate(180deg)" }, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("svg", { viewBox: "0 0 16 16", width: 14, height: 14, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { fill: "currentColor", d: "M4 6l4 4 4-4z" }) }) })
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { ...setChevron, transform: collapsed ? "rotate(0deg)" : "rotate(180deg)" }, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("svg", { viewBox: "0 0 16 16", width: 14, height: 14, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { fill: "currentColor", d: "M4 6l4 4 4-4z" }) }) })
     ] }),
-    !collapsed && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { id: cardBodyId, style: setBody, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(EffectivePending, { effective: runtimeBoot2, value, ready: snap?.status === "ready" }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { marginTop: 4 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(SegmentTabs, { active: tab, onChange: setTab }),
-        tab === "input" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { role: "tabpanel", "aria-label": t("segInput"), children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(GroupTitle, { first: true, children: t("secInteraction") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(Row, { name: "mode", desc: t("descMode"), children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    !collapsed && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { id: cardBodyId, style: setBody, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(EffectivePending, { effective: runtimeBoot2, value, ready: snap?.status === "ready" }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { marginTop: 4 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(SegmentTabs, { active: tab, onChange: setTab }),
+        tab === "input" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { role: "tabpanel", "aria-label": t("segInput"), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(GroupTitle, { first: true, children: t("secInteraction") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(Row, { name: "mode", desc: t("descMode"), children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
               SegGroup,
               {
                 score: scope,
@@ -7839,12 +8143,12 @@ function VoiceSettingsCard({
                 ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 11.5, lineHeight: "17px", color: t2.term }, children: value.mode === "hold" ? IS_MAC_UI ? t("modeInlineHoldMac") : t("modeInlineHold") : value.mode === "once" ? t("modeInlineOnce") : IS_MAC_UI ? t("modeInlineToggleMac") : t("modeInlineToggle") })
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 11.5, lineHeight: "17px", color: t2.term }, children: value.mode === "hold" ? IS_MAC_UI ? t("modeInlineHoldMac") : t("modeInlineHold") : value.mode === "once" ? t("modeInlineOnce") : IS_MAC_UI ? t("modeInlineToggleMac") : t("modeInlineToggle") })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "wakeWord", desc: t("descWakeWord"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(TextField, { score: scope, field: "wakeWord", value: value.wakeWord ?? "", placeholder: t("wakePlaceholder") }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "autoSend", desc: t("descAutoSend"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CheckRow, { field: "autoSend", checked: value.autoSend !== false, score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(GroupTitle, { children: t("secInterrupt") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "interruptLevel", desc: t("descInterrupt"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "wakeWord", desc: t("descWakeWord"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(TextField, { score: scope, field: "wakeWord", value: value.wakeWord ?? "", placeholder: t("wakePlaceholder") }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "autoSend", desc: t("descAutoSend"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckRow, { field: "autoSend", checked: value.autoSend !== false, score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(GroupTitle, { children: t("secInterrupt") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "interruptLevel", desc: t("descInterrupt"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             SegGroup,
             {
               score: scope,
@@ -7857,8 +8161,8 @@ function VoiceSettingsCard({
               ]
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(Row, { name: "bargeInMode", desc: t("descBargeIn"), children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(Row, { name: "bargeInMode", desc: t("descBargeIn"), children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
               SegGroup,
               {
                 score: scope,
@@ -7871,19 +8175,19 @@ function VoiceSettingsCard({
                 ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 11.5, lineHeight: "17px", color: t2.term }, children: value.bargeInMode === "auto" ? t("bargeInInlineAuto") : value.bargeInMode === "manual" ? IS_MAC_UI ? t("bargeInInlineManualMac") : t("bargeInInlineManual") : t("bargeInInlineDetect") }),
-            deviceHint && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { fontSize: 11.5, lineHeight: "17px", color: t2.term }, children: t(deviceHint === "deviceHintMobile" ? "deviceHintMobile" : deviceHint === "deviceHintSpeaker" ? "deviceHintSpeaker" : "deviceHintHeadset") })
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 11.5, lineHeight: "17px", color: t2.term }, children: value.bargeInMode === "auto" ? t("bargeInInlineAuto") : value.bargeInMode === "manual" ? IS_MAC_UI ? t("bargeInInlineManualMac") : t("bargeInInlineManual") : t("bargeInInlineDetect") }),
+            deviceHint && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 11.5, lineHeight: "17px", color: t2.term }, children: t(deviceHint === "deviceHintMobile" ? "deviceHintMobile" : deviceHint === "deviceHintSpeaker" ? "deviceHintSpeaker" : "deviceHintHeadset") })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "silenceMs", desc: t("descSilence"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(NumberField, { score: scope, field: "silenceMs", value: value.silenceMs ?? 1500, min: 500, max: 3e4, step: 100 }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(GroupTitle, { children: t("secShortcut") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "shortcut", desc: t("descShortcut"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ShortcutField, { score: scope, field: "shortcut", value: value.shortcut ?? "" }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "composerShortcut", desc: t("descComposerShortcut"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ShortcutField, { score: scope, field: "composerShortcut", value: value.composerShortcut ?? "Alt+Enter" }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", alignItems: "flex-start", gap: 10, padding: "2px 0 6px" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { flex: 1, fontSize: 11, lineHeight: "17px", color: "var(--dsw-alias-label-tertiary)", display: "flex", flexDirection: "column", gap: 3 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: t("shortcutNote") }),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: IS_MAC_UI ? t("shortcutBuiltInNoteMac") : t("shortcutBuiltInNote") })
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "silenceMs", desc: t("descSilence"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(NumberField, { score: scope, field: "silenceMs", value: value.silenceMs ?? 1500, min: 500, max: 3e4, step: 100 }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(GroupTitle, { children: t("secShortcut") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "shortcut", desc: t("descShortcut"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ShortcutField, { score: scope, field: "shortcut", value: value.shortcut ?? "" }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "composerShortcut", desc: t("descComposerShortcut"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ShortcutField, { score: scope, field: "composerShortcut", value: value.composerShortcut ?? "Alt+Enter" }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", alignItems: "flex-start", gap: 10, padding: "2px 0 6px" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { flex: 1, fontSize: 11, lineHeight: "17px", color: "var(--dsw-alias-label-tertiary)", display: "flex", flexDirection: "column", gap: 3 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: t("shortcutNote") }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: IS_MAC_UI ? t("shortcutBuiltInNoteMac") : t("shortcutBuiltInNote") })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
               "button",
               {
                 type: "button",
@@ -7914,8 +8218,8 @@ function VoiceSettingsCard({
             )
           ] })
         ] }) : null,
-        tab === "read" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { role: "tabpanel", "aria-label": t("segReadAloud"), children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "readAloud", desc: t("descReadAloud"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        tab === "read" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { role: "tabpanel", "aria-label": t("segReadAloud"), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "readAloud", desc: t("descReadAloud"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             SegGroup,
             {
               score: scope,
@@ -7928,8 +8232,8 @@ function VoiceSettingsCard({
               ]
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(GroupTitle, { children: t("secRead") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "ttsEngine", desc: t("descTtsEngine"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(GroupTitle, { children: t("secRead") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "ttsEngine", desc: t("descTtsEngine"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             SegGroup,
             {
               score: scope,
@@ -7943,7 +8247,7 @@ function VoiceSettingsCard({
               }
             }
           ) }),
-          engine === "kokoro" && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "kokoroModel", desc: t("descKokoroModel"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          engine === "kokoro" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "kokoroModel", desc: t("descKokoroModel"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             SegGroup,
             {
               score: scope,
@@ -7955,7 +8259,7 @@ function VoiceSettingsCard({
               ]
             }
           ) }),
-          engine === "mimo" && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "mimoApiKey", desc: t("descMimoApiKey"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          engine === "mimo" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "mimoApiKey", desc: t("descMimoApiKey"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             SecretField,
             {
               score: scope,
@@ -7965,8 +8269,8 @@ function VoiceSettingsCard({
               onChanged: refreshSecretKeys
             }
           ) }),
-          engine === "openai" && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "openaiPreset", desc: `${t("descOpenaiPreset")} ${t("presetKeyNote")}`, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          engine === "openai" && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "openaiPreset", desc: `${t("descOpenaiPreset")} ${t("presetKeyNote")}`, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
               OpenAiPresetSection,
               {
                 score: scope,
@@ -7976,7 +8280,7 @@ function VoiceSettingsCard({
                 onSwitch: switchPreset
               }
             ) }),
-            isKnownOpenaiPreset ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "openaiApiKeys", desc: t("descOpenaiApiKeys"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            isKnownOpenaiPreset ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "openaiApiKeys", desc: t("descOpenaiApiKeys"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
               PresetKeyField,
               {
                 score: scope,
@@ -7988,7 +8292,7 @@ function VoiceSettingsCard({
                 onChanged: refreshSecretKeys
               }
             ) }) : null,
-            isKnownOpenaiPreset ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { padding: "4px 0 6px" }, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+            isKnownOpenaiPreset ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { padding: "4px 0 6px" }, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
               "button",
               {
                 type: "button",
@@ -8008,13 +8312,13 @@ function VoiceSettingsCard({
                   gap: 5
                 },
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { "aria-hidden": "true", style: { fontSize: 10, display: "inline-block", transform: showOpenaiAdv ? "rotate(90deg)" : "rotate(0deg)", transition: "transform .14s ease" }, children: "\u25B6" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "aria-hidden": "true", style: { fontSize: 10, display: "inline-block", transform: showOpenaiAdv ? "rotate(90deg)" : "rotate(0deg)", transition: "transform .14s ease" }, children: "\u25B6" }),
                   t(showOpenaiAdv ? "openaiAdvancedHide" : "openaiAdvancedShow")
                 ]
               }
             ) }) : null,
-            showOpenaiAdv ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "openaiBaseUrl", desc: t("descOpenaiBaseUrl"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            showOpenaiAdv ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "openaiBaseUrl", desc: t("descOpenaiBaseUrl"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                 TextField,
                 {
                   score: scope,
@@ -8023,7 +8327,7 @@ function VoiceSettingsCard({
                   placeholder: curPresetId && hostPresets?.[curPresetId]?.baseUrl || "https://api.openai.com/v1"
                 }
               ) }),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "openaiModel", desc: t("descOpenaiModel"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "openaiModel", desc: t("descOpenaiModel"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                 TextField,
                 {
                   score: scope,
@@ -8032,7 +8336,7 @@ function VoiceSettingsCard({
                   placeholder: curPresetId && hostPresets?.[curPresetId]?.model || "gpt-4o-mini-tts"
                 }
               ) }),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "openaiApiKey", desc: t("descOpenaiApiKey"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "openaiApiKey", desc: t("descOpenaiApiKey"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                 SecretField,
                 {
                   score: scope,
@@ -8044,12 +8348,12 @@ function VoiceSettingsCard({
               ) })
             ] }) : null
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             Row,
             {
               name: "voice",
               desc: (engine === "edge" ? t("descVoice") : engine === "kokoro" ? t("descVoiceKokoro") : engine === "openai" ? t("descVoiceOpenai") : engine === "mimo" ? t("descVoiceMimo") : t("descVoiceLocal")) + voiceLangHint(engine, String(value.voice ?? "")) + (hinglishVoiceWarning(engine, String(value.voice ?? ""), mayaView) ? " " + t("voiceHintHinglishChineseVoice") : ""),
-              children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                 VoiceSelect,
                 {
                   score: scope,
@@ -8059,7 +8363,7 @@ function VoiceSettingsCard({
                   placeholder: engine === "openai" ? effectiveVoice() : ENGINE_DEFAULT_VOICE[engine] || "zh-CN-XiaoxiaoNeural",
                   emptyDefaultLabel: engine === "openai" ? t("voiceServerDefaultOption") : void 0,
                   showCustom: isCloudEngine(engine),
-                  footer: (v) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                  footer: (v) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                     VoicePreviewButton,
                     {
                       voice: v || effectiveVoice() || ENGINE_DEFAULT_VOICE[engine] || "",
@@ -8071,8 +8375,8 @@ function VoiceSettingsCard({
               )
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "rate", desc: t("descRate"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(NumberField, { score: scope, field: "rate", value: value.rate ?? 1.1, min: 0.5, max: 2, step: 0.1 }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "rate", desc: t("descRate"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(NumberField, { score: scope, field: "rate", value: value.rate ?? 1.1, min: 0.5, max: 2, step: 0.1 }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
             "div",
             {
               style: {
@@ -8087,8 +8391,8 @@ function VoiceSettingsCard({
                 minWidth: 0
               },
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(EngineStatusInline, { onSwitchLocal: switchToLocalKokoro }),
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(EngineStatusInline, { onSwitchLocal: switchToLocalKokoro }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                   SelfTestSection,
                   {
                     voice: effectiveVoice() || ENGINE_DEFAULT_VOICE[engine] || "",
@@ -8101,9 +8405,9 @@ function VoiceSettingsCard({
             }
           )
         ] }) : null,
-        tab === "display" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { role: "tabpanel", "aria-label": t("segDisplay"), children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "showCaptions", desc: t("descShowCaptions"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CheckRow, { field: "showCaptions", checked: value.showCaptions !== false, score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "captionFontSize", desc: t("descCaptionFontSize"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        tab === "display" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { role: "tabpanel", "aria-label": t("segDisplay"), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "showCaptions", desc: t("descShowCaptions"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckRow, { field: "showCaptions", checked: value.showCaptions !== false, score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "captionFontSize", desc: t("descCaptionFontSize"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             SegGroup,
             {
               score: scope,
@@ -8117,7 +8421,7 @@ function VoiceSettingsCard({
               ]
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "captionMaxWidth", desc: t("descCaptionMaxWidth"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "captionMaxWidth", desc: t("descCaptionMaxWidth"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             SegGroup,
             {
               score: scope,
@@ -8130,26 +8434,26 @@ function VoiceSettingsCard({
               ]
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "showStatusBar", desc: t("descShowStatusBar"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CheckRow, { field: "showStatusBar", checked: value.showStatusBar !== false, score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "autoResume", desc: t("descAutoResume"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CheckRow, { field: "autoResume", checked: Boolean(value.autoResume), score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "toolBeep", desc: t("descToolBeep"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CheckRow, { field: "toolBeep", checked: Boolean(value.toolBeep), score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "idleTimeoutMinutes", desc: t("descIdle"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(NumberField, { score: scope, field: "idleTimeoutMinutes", value: value.idleTimeoutMinutes ?? 5, min: 1, max: 120, step: 1 }) })
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "showStatusBar", desc: t("descShowStatusBar"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckRow, { field: "showStatusBar", checked: value.showStatusBar !== false, score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "autoResume", desc: t("descAutoResume"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckRow, { field: "autoResume", checked: Boolean(value.autoResume), score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "toolBeep", desc: t("descToolBeep"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckRow, { field: "toolBeep", checked: Boolean(value.toolBeep), score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "idleTimeoutMinutes", desc: t("descIdle"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(NumberField, { score: scope, field: "idleTimeoutMinutes", value: value.idleTimeoutMinutes ?? 5, min: 1, max: 120, step: 1 }) })
         ] }) : null,
-        tab === "advanced" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { role: "tabpanel", "aria-label": t("segAdvanced"), children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(GroupTitle, { first: true, children: t("secRecognition") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "senseVoice", desc: t("descSenseVoice"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CheckRow, { field: "senseVoice", checked: value.senseVoice !== false, score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "senseITN", desc: t("descSenseITN"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CheckRow, { field: "senseITN", checked: value.senseITN !== false, score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "spokenFormat", desc: t("descSpokenFormat"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CheckRow, { field: "spokenFormat", checked: value.spokenFormat !== false, score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "llmCorrect", desc: t("descLlmCorrect"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CheckRow, { field: "llmCorrect", checked: value.llmCorrect === true, score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(GroupTitle, { children: t("secRemoteAsr") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(Row, { name: "remoteAsrBaseUrl", desc: t("descRemoteAsrBaseUrl"), children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(RemoteAsrUrlField, { score: scope, field: "remoteAsrBaseUrl", value: value.remoteAsrBaseUrl ?? "", inputStyle, placeholder: "http://192.168.0.10:8201/v1" }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(RemoteAsrTestButton, { disabled: !String(value.remoteAsrBaseUrl ?? "").trim() }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(RemoteAsrHostNotice, { url: String(value.remoteAsrBaseUrl ?? "") })
+        tab === "advanced" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { role: "tabpanel", "aria-label": t("segAdvanced"), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(GroupTitle, { first: true, children: t("secRecognition") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "senseVoice", desc: t("descSenseVoice"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckRow, { field: "senseVoice", checked: value.senseVoice !== false, score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "senseITN", desc: t("descSenseITN"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckRow, { field: "senseITN", checked: value.senseITN !== false, score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "spokenFormat", desc: t("descSpokenFormat"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckRow, { field: "spokenFormat", checked: value.spokenFormat !== false, score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "llmCorrect", desc: t("descLlmCorrect"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckRow, { field: "llmCorrect", checked: value.llmCorrect === true, score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(GroupTitle, { children: t("secRemoteAsr") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(Row, { name: "remoteAsrBaseUrl", desc: t("descRemoteAsrBaseUrl"), children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(RemoteAsrUrlField, { score: scope, field: "remoteAsrBaseUrl", value: value.remoteAsrBaseUrl ?? "", inputStyle, placeholder: "http://192.168.0.10:8201/v1" }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(RemoteAsrTestButton, { disabled: !String(value.remoteAsrBaseUrl ?? "").trim() }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(RemoteAsrHostNotice, { url: String(value.remoteAsrBaseUrl ?? "") })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "remoteAsrModel", desc: t("descRemoteAsrModel"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(TextField, { score: scope, field: "remoteAsrModel", value: value.remoteAsrModel ?? "", placeholder: "maya-transcribe" }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "remoteAsrLanguage", desc: t("descRemoteAsrLanguage"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(TextField, { score: scope, field: "remoteAsrLanguage", value: value.remoteAsrLanguage ?? "", placeholder: "hi" }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "remoteAsrApiKey", desc: t("descRemoteAsrApiKey"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "remoteAsrModel", desc: t("descRemoteAsrModel"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(TextField, { score: scope, field: "remoteAsrModel", value: value.remoteAsrModel ?? "", placeholder: "maya-transcribe" }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "remoteAsrLanguage", desc: t("descRemoteAsrLanguage"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(TextField, { score: scope, field: "remoteAsrLanguage", value: value.remoteAsrLanguage ?? "", placeholder: "hi" }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "remoteAsrApiKey", desc: t("descRemoteAsrApiKey"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             SecretField,
             {
               score: scope,
@@ -8159,8 +8463,8 @@ function VoiceSettingsCard({
               onChanged: refreshSecretKeys
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "remoteAsrTimeoutMs", desc: t("descRemoteAsrTimeoutMs"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(NumberField, { score: scope, field: "remoteAsrTimeoutMs", value: value.remoteAsrTimeoutMs ?? 15e3, min: 1e3, max: 6e4, step: 500 }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "remoteAsrOnFailure", desc: t("descRemoteAsrOnFailure"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "remoteAsrTimeoutMs", desc: t("descRemoteAsrTimeoutMs"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(NumberField, { score: scope, field: "remoteAsrTimeoutMs", value: value.remoteAsrTimeoutMs ?? 15e3, min: 1e3, max: 6e4, step: 500 }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "remoteAsrOnFailure", desc: t("descRemoteAsrOnFailure"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             SegGroup,
             {
               score: scope,
@@ -8172,27 +8476,29 @@ function VoiceSettingsCard({
               ]
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "remoteAsrHidePartials", desc: t("descRemoteAsrHidePartials"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CheckRow, { field: "remoteAsrHidePartials", checked: value.remoteAsrHidePartials !== false, score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "remoteAsrFailureNotice", desc: t("descRemoteAsrFailureNotice"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(TextField, { score: scope, field: "remoteAsrFailureNotice", value: value.remoteAsrFailureNotice ?? "" }) }),
-          voiceAuditOn && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(VoiceAuditView, {}),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(SpeakerSection, { GroupTitle }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(GroupTitle, { children: t("segTuning") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "echoGateDb", desc: t("descEchoGate"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(NumberField, { score: scope, field: "echoGateDb", value: value.echoGateDb ?? 6, min: 3, max: 12, step: 1 }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "backchannelYield", desc: t("descBackchannelYield"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CheckRow, { field: "backchannelYield", checked: value.backchannelYield !== false, score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "bargeInSalvage", desc: t("descBargeInSalvage"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CheckRow, { field: "bargeInSalvage", checked: value.bargeInSalvage !== false, score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "yieldMs", desc: t("descYieldMs"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(NumberField, { score: scope, field: "yieldMs", value: value.yieldMs ?? 1500, min: 500, max: 3e3, step: 100 }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(GroupTitle, { children: t("segReplacements") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "remoteAsrHidePartials", desc: t("descRemoteAsrHidePartials"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckRow, { field: "remoteAsrHidePartials", checked: value.remoteAsrHidePartials !== false, score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "remoteAsrFailureNotice", desc: t("descRemoteAsrFailureNotice"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(TextField, { score: scope, field: "remoteAsrFailureNotice", value: value.remoteAsrFailureNotice ?? "" }) }),
+          voiceAuditOn && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(VoiceAuditView, {}),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(SpeakerSection, { GroupTitle }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(GroupTitle, { children: t("segTuning") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "echoGateDb", desc: t("descEchoGate"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(NumberField, { score: scope, field: "echoGateDb", value: value.echoGateDb ?? 6, min: 3, max: 12, step: 1 }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "backchannelYield", desc: t("descBackchannelYield"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckRow, { field: "backchannelYield", checked: value.backchannelYield !== false, score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "bargeInSalvage", desc: t("descBargeInSalvage"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckRow, { field: "bargeInSalvage", checked: value.bargeInSalvage !== false, score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "yieldMs", desc: t("descYieldMs"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(NumberField, { score: scope, field: "yieldMs", value: value.yieldMs ?? 1500, min: 500, max: 3e3, step: 100 }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(GroupTitle, { children: t("segReplacements") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             ReplacementsSection,
             {
               rules: value.asrReplacements,
               onChange: (next) => scope.set("asrReplacements", next)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(GroupTitle, { children: t("secModel") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Row, { name: "modelHost", desc: t("descModelHost"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(SelectField, { score: scope, field: "modelHost", value: value.modelHost ?? "", options: hostOptions(), placeholder: "https://..." }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { fontSize: 12, color: t2.term, lineHeight: "18px", padding: "4px 0 8px" }, children: t("settingsEffectiveNote") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ModelStatusView, {})
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(GroupTitle, { children: t("secModel") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Row, { name: "modelHost", desc: t("descModelHost"), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(SelectField, { score: scope, field: "modelHost", value: value.modelHost ?? "", options: hostOptions(), placeholder: "https://..." }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { fontSize: 12, color: t2.term, lineHeight: "18px", padding: "4px 0 8px" }, children: t("settingsEffectiveNote") }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ModelStatusView, {}),
+          String(value.remoteAsrBaseUrl ?? "").trim() ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(GroupTitle, { children: t("secDiagnostics") }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(DiagnosticsSection, { enabled: Boolean(String(value.remoteAsrBaseUrl ?? "").trim()) })
         ] }) : null
       ] })
     ] })
@@ -8584,7 +8890,7 @@ function summarizeLatency(turns, window2 = LATENCY_WINDOW) {
 function formatLatencyLine(summary, stage, label) {
   const s = summary.stages[stage];
   if (s.all.n === 0 || s.all.p50 === null || s.all.p95 === null) return null;
-  const f = (ms) => `${(ms / 1e3).toFixed(2)}s`;
+  const f = (ms2) => `${(ms2 / 1e3).toFixed(2)}s`;
   const tgt = s.target === null ? "" : ` (<${s.target / 1e3}s${s.all.p95 <= s.target ? " ok" : " over"})`;
   return `${label} p50 ${f(s.all.p50)} p95 ${f(s.all.p95)}${tgt}`;
 }
@@ -8654,7 +8960,7 @@ function rawPcmRate(mime) {
 }
 
 // src/voice-confirm-card.tsx
-var import_jsx_runtime5 = require("react/jsx-runtime");
+var import_jsx_runtime6 = require("react/jsx-runtime");
 function decideOnTrustedClick(e, decide, d) {
   if (!decide || e?.nativeEvent?.isTrusted !== true) return false;
   decide(d);
@@ -8684,7 +8990,7 @@ function VoiceConfirmCard({
     background: "var(--dsw-alias-bg-layer-2, transparent)",
     color: "var(--dsw-alias-label-primary, #1f2328)"
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
     "div",
     {
       "data-dshvm": "voice-confirm",
@@ -8700,18 +9006,18 @@ function VoiceConfirmCard({
         background: `color-mix(in srgb, ${warn} 10%, transparent)`
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { fontWeight: 600, color: warn }, children: s[hold.reason] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 96, overflowY: "auto" }, children: hold.text }),
-        hold.matched.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary, #57606a)" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { style: { fontWeight: 600, color: warn }, children: s[hold.reason] }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { style: { whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 96, overflowY: "auto" }, children: hold.text }),
+        hold.matched.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary, #57606a)" }, children: [
           s.matched,
           ": ",
           hold.matched.join(", ")
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", "data-dshvm": "voice-confirm-send", style: { ...btn2, fontWeight: 600 }, onClick: (e) => decideOnTrustedClick(e, decide, "send"), children: s.send }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", "data-dshvm": "voice-confirm-edit", style: btn2, onClick: (e) => decideOnTrustedClick(e, decide, "edit"), children: s.edit }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", "data-dshvm": "voice-confirm-cancel", style: btn2, onClick: (e) => decideOnTrustedClick(e, decide, "cancel"), children: s.cancel }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary, #57606a)" }, children: s.note })
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", "data-dshvm": "voice-confirm-send", style: { ...btn2, fontWeight: 600 }, onClick: (e) => decideOnTrustedClick(e, decide, "send"), children: s.send }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", "data-dshvm": "voice-confirm-edit", style: btn2, onClick: (e) => decideOnTrustedClick(e, decide, "edit"), children: s.edit }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", "data-dshvm": "voice-confirm-cancel", style: btn2, onClick: (e) => decideOnTrustedClick(e, decide, "cancel"), children: s.cancel }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary, #57606a)" }, children: s.note })
         ] })
       ]
     }
@@ -8719,7 +9025,7 @@ function VoiceConfirmCard({
 }
 
 // src/client.tsx
-var import_jsx_runtime6 = require("react/jsx-runtime");
+var import_jsx_runtime7 = require("react/jsx-runtime");
 var isSpeechTrueCount = 0;
 var interruptFirstAt = 0;
 var isSpeechFalseRun = 0;
@@ -8749,7 +9055,7 @@ var presetVoiceCache = null;
 async function fetchPresetVoice(presetId) {
   if (!presetVoiceCache) {
     try {
-      const res = await fetch(`${BASE_PATH5}/presets`);
+      const res = await fetch(`${BASE_PATH6}/presets`);
       if (!res.ok) return null;
       const data = await res.json();
       const next = {};
@@ -8790,9 +9096,9 @@ function telemetryDeltas(tel) {
 }
 function latencyLines(s, full = false) {
   const out = [];
-  const head = formatLatencyLine(s, "speechEndToFinal", t("telLatFinal"));
+  const head2 = formatLatencyLine(s, "speechEndToFinal", t("telLatFinal"));
   const audio = formatLatencyLine(s, "speechEndToFirstAudio", t("telLatFirstAudio"));
-  if (head) out.push(head);
+  if (head2) out.push(head2);
   if (audio) out.push(audio);
   if (!full) return out;
   out.unshift(`latency turns=${s.turns} hi=${s.byLang.hi} en=${s.byLang.en} (last ${s.window})`);
@@ -8849,7 +9155,7 @@ var AUTO_SEND_EXTRA_MS = 1200;
 var ECHO_TAIL_MS = 400;
 var TOGGLE_TIMEOUT_MS = 8e3;
 var WAVE_BARS = 14;
-var BASE_PATH5 = "/voice-mode";
+var BASE_PATH6 = "/voice-mode";
 function displaySettings(c) {
   return {
     readAloud: c.readAloud === "always" || c.readAloud === "off" ? c.readAloud : "voice",
@@ -8952,7 +9258,7 @@ function apply(ctx) {
   const activity = { declared: false, mounted: 0, listeners: /* @__PURE__ */ new Set() };
   const activityChanged = () => activity.listeners.forEach((fn) => fn());
   const ActivityMic = (props) => {
-    (0, import_react6.useEffect)(() => {
+    (0, import_react7.useEffect)(() => {
       activity.mounted++;
       activityChanged();
       return () => {
@@ -8963,8 +9269,8 @@ function apply(ctx) {
     return React2.createElement(MicButton, props);
   };
   const RightMic = (props) => {
-    const [show, setShow] = (0, import_react6.useState)(() => !activity.declared);
-    (0, import_react6.useEffect)(() => {
+    const [show, setShow] = (0, import_react7.useState)(() => !activity.declared);
+    (0, import_react7.useEffect)(() => {
       let timer;
       const evaluate = () => {
         clearTimeout(timer);
@@ -9373,7 +9679,7 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
     }
   };
 }
-function createVoiceBus(basePath = BASE_PATH5, ctx, replayLimits) {
+function createVoiceBus(basePath = BASE_PATH6, ctx, replayLimits) {
   let activeSessionId = null;
   let routerVolume = 1;
   let focusedSessionId = null;
@@ -9412,7 +9718,7 @@ function createVoiceBus(basePath = BASE_PATH5, ctx, replayLimits) {
     });
   };
   const DEFAULT_BOOT = {
-    basePath: BASE_PATH5,
+    basePath: BASE_PATH6,
     silenceMs: 1500,
     interruptLevel: 0,
     idleTimeoutMinutes: 5,
@@ -10360,7 +10666,7 @@ function createVoiceBus(basePath = BASE_PATH5, ctx, replayLimits) {
       }
     },
     statusQuery(sessionId, text) {
-      return fetch(`${location.origin}${BASE_PATH5}/status-query`, {
+      return fetch(`${location.origin}${BASE_PATH6}/status-query`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ sessionId, text }),
@@ -10369,7 +10675,7 @@ function createVoiceBus(basePath = BASE_PATH5, ctx, replayLimits) {
     },
     voicePolicy(sessionId, text) {
       const unchecked = { hold: true, reason: "unchecked", matched: [] };
-      return fetch(`${location.origin}${BASE_PATH5}/voice-policy`, {
+      return fetch(`${location.origin}${BASE_PATH6}/voice-policy`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ sessionId, text }),
@@ -10383,7 +10689,7 @@ function createVoiceBus(basePath = BASE_PATH5, ctx, replayLimits) {
       }).catch(() => unchecked);
     },
     voicePolicyDecision(sessionId, text, decision) {
-      void fetch(`${location.origin}${BASE_PATH5}/voice-policy/decision`, {
+      void fetch(`${location.origin}${BASE_PATH6}/voice-policy/decision`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ sessionId, text, decision }),
@@ -10391,7 +10697,7 @@ function createVoiceBus(basePath = BASE_PATH5, ctx, replayLimits) {
       }).catch(() => void 0);
     },
     routeQuery(sessionId, text) {
-      return fetch(`${location.origin}${BASE_PATH5}/route`, {
+      return fetch(`${location.origin}${BASE_PATH6}/route`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ sessionId, text }),
@@ -10494,7 +10800,7 @@ var styleRefCount = 0;
 var styleEl = null;
 var VOICE_CSS_ATTR = "data-dshvm-css";
 function useVoiceCss() {
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     styleRefCount++;
     if (!styleEl) {
       document.head.querySelectorAll?.(`style[${VOICE_CSS_ATTR}]`).forEach?.((n) => n.remove());
@@ -10628,11 +10934,11 @@ function MicMenu({
 }) {
   const modeGroupId = React2.useId();
   const readGroupId = React2.useId();
-  const [snap, setSnap] = (0, import_react6.useState)(() => scope.getSnapshot());
-  (0, import_react6.useEffect)(() => scope.subscribe(() => setSnap({ ...scope.getSnapshot() })), [scope]);
-  const menuRef = (0, import_react6.useRef)(null);
-  const [adj, setAdj] = (0, import_react6.useState)(null);
-  (0, import_react6.useEffect)(() => {
+  const [snap, setSnap] = (0, import_react7.useState)(() => scope.getSnapshot());
+  (0, import_react7.useEffect)(() => scope.subscribe(() => setSnap({ ...scope.getSnapshot() })), [scope]);
+  const menuRef = (0, import_react7.useRef)(null);
+  const [adj, setAdj] = (0, import_react7.useState)(null);
+  (0, import_react7.useEffect)(() => {
     const id = requestAnimationFrame(() => {
       const el = menuRef.current;
       if (!el) return;
@@ -10653,7 +10959,7 @@ function MicMenu({
     });
     return () => cancelAnimationFrame(id);
   }, []);
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     menuRef.current?.querySelector("button")?.focus();
     const onDown = (e) => {
       if (e.target instanceof Node) {
@@ -10709,11 +11015,11 @@ function MicMenu({
     ...below ? { top: r ? Math.round(r.bottom + 8) : 96 } : { bottom: Math.round(vh - r.top + 8) },
     ...adj && (adj.dx !== 0 || adj.dy !== 0) ? { transform: `translate(${adj.dx}px, ${adj.dy}px)` } : null
   };
-  const item = (role2, checked, label, onPick) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("button", { type: "button", role: role2, "aria-checked": checked, className: "dshvm-menu-item", onClick: onPick, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: label }),
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dshvm-menu-check", "aria-hidden": "true", children: checked ? "\u2713" : "" })
+  const item = (role2, checked, label, onPick) => /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("button", { type: "button", role: role2, "aria-checked": checked, className: "dshvm-menu-item", onClick: onPick, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { children: label }),
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dshvm-menu-check", "aria-hidden": "true", children: checked ? "\u2713" : "" })
   ] }, label);
-  const action = (key, label, onPick, disabled = false) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", role: "menuitem", className: "dshvm-menu-item", disabled, onClick: onPick, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: label }) }, key);
+  const action = (key, label, onPick, disabled = false) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("button", { type: "button", role: "menuitem", className: "dshvm-menu-item", disabled, onClick: onPick, children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { children: label }) }, key);
   const set2 = (field, value) => {
     void Promise.resolve(scope.set(field, value)).then((ok) => {
       if (ok !== false && (field === "mode" || field === "autoSend")) {
@@ -10726,25 +11032,25 @@ function MicMenu({
   };
   const mode = v.mode === "hold" || v.mode === "once" ? v.mode : "toggle";
   const read = v.readAloud === "always" || v.readAloud === "off" ? v.readAloud : "voice";
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { ref: menuRef, className: "dshvm-menu", role: "menu", "aria-label": t("stateVoiceMode"), style: pos, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { role: "group", "aria-labelledby": modeGroupId, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { id: modeGroupId, className: "dshvm-menu-label", children: t("modeLabel") }),
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { ref: menuRef, className: "dshvm-menu", role: "menu", "aria-label": t("stateVoiceMode"), style: pos, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { role: "group", "aria-labelledby": modeGroupId, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { id: modeGroupId, className: "dshvm-menu-label", children: t("modeLabel") }),
       ["toggle", "hold", "once"].map(
         (m) => item("menuitemradio", mode === m, t(m === "toggle" ? "modeToggle" : m === "hold" ? "modeHold" : "modeOnce"), () => set2("mode", m))
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { role: "group", "aria-labelledby": readGroupId, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { id: readGroupId, className: "dshvm-menu-label", children: t("readAloudLabel") }),
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { role: "group", "aria-labelledby": readGroupId, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { id: readGroupId, className: "dshvm-menu-label", children: t("readAloudLabel") }),
       ["voice", "always", "off"].map(
         (m) => item("menuitemradio", read === m, t(m === "voice" ? "readAloudVoice" : m === "always" ? "readAloudAlways" : "readAloudOff"), () => set2("readAloud", m))
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
     item("menuitemcheckbox", v.showCaptions !== false, t("showCaptionsLabel"), () => set2("showCaptions", v.showCaptions === false)),
     item("menuitemcheckbox", v.showStatusBar !== false, t("showStatusBarLabel"), () => set2("showStatusBar", v.showStatusBar === false)),
     item("menuitemcheckbox", v.autoSend !== false, t("autoSendLabel"), () => set2("autoSend", v.autoSend === false)),
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
     action("replay-last", t("replayLastLabel"), onReplayLast, !canReplay || read === "off"),
     action("replay-turn", t("replayTurnLabel"), onReplayTurn, !canReplayTurn || read === "off")
   ] });
@@ -10758,36 +11064,36 @@ function MicButton({
   inputActions
 }) {
   useLang();
-  const [local, setLocal] = (0, import_react6.useState)("off");
-  const localRef = (0, import_react6.useRef)("off");
-  const sidRef = (0, import_react6.useRef)(sessionId);
-  const prevSidRef = (0, import_react6.useRef)(sessionId);
-  const engineRef = (0, import_react6.useRef)(null);
-  const micReadyRef = (0, import_react6.useRef)(false);
-  const hostEnteredRef = (0, import_react6.useRef)(false);
-  const enterEpochRef = (0, import_react6.useRef)(0);
-  const actionsRef = (0, import_react6.useRef)(inputActions);
-  const submitTimerRef = (0, import_react6.useRef)(null);
-  const autoSendTimerRef = (0, import_react6.useRef)(null);
-  const idleTimerRef = (0, import_react6.useRef)(null);
-  const idleWarnTimerRef = (0, import_react6.useRef)(null);
-  const idleWarnActiveRef = (0, import_react6.useRef)(false);
-  const idleClearErrorRef = (0, import_react6.useRef)(null);
-  const idleUserActivityAtRef = (0, import_react6.useRef)(Date.now());
-  const runningRef = (0, import_react6.useRef)(false);
-  const mountedRef = (0, import_react6.useRef)(true);
-  const holdCtrlRef = (0, import_react6.useRef)(false);
-  const manualHoldRef = (0, import_react6.useRef)(false);
-  const breakRef = (0, import_react6.useRef)(null);
-  const pausedForHiddenRef = (0, import_react6.useRef)(false);
-  const hiddenFlushRef = (0, import_react6.useRef)(null);
-  const focusOwnerRef = (0, import_react6.useRef)(null);
+  const [local, setLocal] = (0, import_react7.useState)("off");
+  const localRef = (0, import_react7.useRef)("off");
+  const sidRef = (0, import_react7.useRef)(sessionId);
+  const prevSidRef = (0, import_react7.useRef)(sessionId);
+  const engineRef = (0, import_react7.useRef)(null);
+  const micReadyRef = (0, import_react7.useRef)(false);
+  const hostEnteredRef = (0, import_react7.useRef)(false);
+  const enterEpochRef = (0, import_react7.useRef)(0);
+  const actionsRef = (0, import_react7.useRef)(inputActions);
+  const submitTimerRef = (0, import_react7.useRef)(null);
+  const autoSendTimerRef = (0, import_react7.useRef)(null);
+  const idleTimerRef = (0, import_react7.useRef)(null);
+  const idleWarnTimerRef = (0, import_react7.useRef)(null);
+  const idleWarnActiveRef = (0, import_react7.useRef)(false);
+  const idleClearErrorRef = (0, import_react7.useRef)(null);
+  const idleUserActivityAtRef = (0, import_react7.useRef)(Date.now());
+  const runningRef = (0, import_react7.useRef)(false);
+  const mountedRef = (0, import_react7.useRef)(true);
+  const holdCtrlRef = (0, import_react7.useRef)(false);
+  const manualHoldRef = (0, import_react7.useRef)(false);
+  const breakRef = (0, import_react7.useRef)(null);
+  const pausedForHiddenRef = (0, import_react7.useRef)(false);
+  const hiddenFlushRef = (0, import_react7.useRef)(null);
+  const focusOwnerRef = (0, import_react7.useRef)(null);
   if (focusOwnerRef.current === null) focusOwnerRef.current = `mic-${++focusOwnerSeq}`;
   const focusOwner = focusOwnerRef.current;
-  const onceRef = (0, import_react6.useRef)(null);
-  const [onceWaiting, setOnceWaiting] = (0, import_react6.useState)(false);
-  const [onceEnding, setOnceEnding] = (0, import_react6.useState)(false);
-  const toggleHistRef = (0, import_react6.useRef)([]);
+  const onceRef = (0, import_react7.useRef)(null);
+  const [onceWaiting, setOnceWaiting] = (0, import_react7.useState)(false);
+  const [onceEnding, setOnceEnding] = (0, import_react7.useState)(false);
+  const toggleHistRef = (0, import_react7.useRef)([]);
   const bootNow = () => bus.ui.boot ?? {
     basePath: "/voice-mode",
     silenceMs: 1500,
@@ -10818,9 +11124,9 @@ function MicButton({
     senseVoice: true
   };
   useVoiceCss();
-  const [, bumpUi] = (0, import_react6.useState)(0);
-  const uiKeyRef = (0, import_react6.useRef)("");
-  (0, import_react6.useEffect)(
+  const [, bumpUi] = (0, import_react7.useState)(0);
+  const uiKeyRef = (0, import_react7.useRef)("");
+  (0, import_react7.useEffect)(
     () => bus.subscribe(({ active, ui: u }) => {
       const key = `${active}|${u.state}|${u.error ?? ""}|${u.notice ?? ""}|${u.mode}|${u.wakeWord}|${u.ttsNotice ?? ""}|${u.playing}|${u.turn}|${u.sseDown}|${u.idleWarn}|${u.isSpeech}|${u.boot?.showStatusBar}`;
       if (key === uiKeyRef.current) return;
@@ -10836,7 +11142,7 @@ function MicButton({
   let versionNoticeShown = false;
   const fetchConfig = async () => {
     try {
-      const res = await fetch(`${location.origin}${BASE_PATH5}/config`, { signal: AbortSignal.timeout(TOGGLE_TIMEOUT_MS) });
+      const res = await fetch(`${location.origin}${BASE_PATH6}/config`, { signal: AbortSignal.timeout(TOGGLE_TIMEOUT_MS) });
       if (!res.ok) return bootNow();
       const c = await res.json();
       try {
@@ -10973,7 +11279,7 @@ function MicButton({
       }
     }, idleMs);
   };
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     return bus.subscribe(() => {
       const sid = sidRef.current;
       if (localRef.current !== "on") return;
@@ -11022,7 +11328,7 @@ function MicButton({
     const hint = t("correctFixing");
     bus.setUi({ notice: hint });
     try {
-      const r = await fetch(`${location.origin}${BASE_PATH5}/correct`, {
+      const r = await fetch(`${location.origin}${BASE_PATH6}/correct`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ text, lang: activeLocale() === "en" ? "en" : "zh" }),
@@ -11446,7 +11752,7 @@ function MicButton({
         if (runningRef.current && sidRef.current) {
           bus.cancelTurn(sidRef.current);
         }
-        const cancelP = fetch(`${location.origin}${BASE_PATH5}/cancel`, {
+        const cancelP = fetch(`${location.origin}${BASE_PATH6}/cancel`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           // hold 按压中保留 host ASR 段（松手定稿续传前半句，防吃句）。
@@ -11810,11 +12116,11 @@ function MicButton({
     else if (localRef.current === "off") void enterMode();
     else if (localRef.current === "pending") cancelPending();
   };
-  const toggleRef = (0, import_react6.useRef)(toggle);
+  const toggleRef = (0, import_react7.useRef)(toggle);
   toggleRef.current = toggle;
-  const exitModeRef = (0, import_react6.useRef)(exitMode);
+  const exitModeRef = (0, import_react7.useRef)(exitMode);
   exitModeRef.current = exitMode;
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     const fn = () => {
       void exitModeRef.current("manual");
     };
@@ -11823,10 +12129,10 @@ function MicButton({
       if (exitModeExternal === fn) exitModeExternal = null;
     };
   }, []);
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     actionsRef.current = inputActions;
   }, [inputActions]);
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     const prevSid = prevSidRef.current;
     prevSidRef.current = sessionId;
     sidRef.current = sessionId;
@@ -11844,14 +12150,14 @@ function MicButton({
       }
     }
   }, [sessionId]);
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     const onChanged = () => {
       void fetchConfig();
     };
     window.addEventListener("dshvm-settings-changed", onChanged);
     return () => window.removeEventListener("dshvm-settings-changed", onChanged);
   }, []);
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     const onComposerKey = (e) => {
       const el = e.target;
       const editable = el instanceof HTMLElement && (el.tagName === "TEXTAREA" || el.tagName === "INPUT" || el.isContentEditable);
@@ -11870,9 +12176,9 @@ function MicButton({
     window.addEventListener("keydown", onComposerKey, true);
     return () => window.removeEventListener("keydown", onComposerKey, true);
   }, []);
-  const autoResumeTriedForRef = (0, import_react6.useRef)(null);
-  const autoResumeHintTimerRef = (0, import_react6.useRef)(null);
-  (0, import_react6.useEffect)(() => {
+  const autoResumeTriedForRef = (0, import_react7.useRef)(null);
+  const autoResumeHintTimerRef = (0, import_react7.useRef)(null);
+  (0, import_react7.useEffect)(() => {
     const sid = sessionId;
     if (!sid || sid === autoResumeTriedForRef.current) return;
     autoResumeTriedForRef.current = sid;
@@ -11901,15 +12207,15 @@ function MicButton({
   const useSessionHook = useSession ?? noopSelectorHook;
   const useInputHook = useInput ?? noopSelectorHook;
   const runningSel = useSessionHook((s) => s === void 0 ? void 0 : s.running);
-  const prevRunningRef = (0, import_react6.useRef)(false);
-  (0, import_react6.useEffect)(() => {
+  const prevRunningRef = (0, import_react7.useRef)(false);
+  (0, import_react7.useEffect)(() => {
     runningRef.current = runningSel === true;
     if (runningSel === true && !prevRunningRef.current && sessionId) bus.runStarted(sessionId);
     prevRunningRef.current = runningSel === true;
     checkOnce();
   }, [runningSel]);
-  (0, import_react6.useEffect)(() => bus.subscribe(() => checkOnce()), [bus]);
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => bus.subscribe(() => checkOnce()), [bus]);
+  (0, import_react7.useEffect)(() => {
     if (!sessionId) return;
     bus.setFocusedSession(sessionId, focusOwner);
     const onVis = () => {
@@ -11921,7 +12227,7 @@ function MicButton({
       bus.setFocusedSession(null, focusOwner);
     };
   }, [bus, sessionId]);
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -11950,7 +12256,7 @@ function MicButton({
         const eng = engineRef.current;
         engineRef.current = null;
         const sendToggleOff = () => {
-          void fetch(`${location.origin}${BASE_PATH5}/toggle`, {
+          void fetch(`${location.origin}${BASE_PATH6}/toggle`, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ sessionId: sid, on: false, tabId: TAB_ID }),
@@ -11967,7 +12273,7 @@ function MicButton({
       }
     };
   }, []);
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     let ctrlTimer = null;
     let ctrlHoldStart = 0;
     let otherKeyDuringCtrl = false;
@@ -12058,7 +12364,7 @@ function MicButton({
       cancelCtrl();
     };
   }, []);
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     const onInput = (e) => {
       const target = e.target;
       if (!target) return;
@@ -12070,8 +12376,8 @@ function MicButton({
     window.addEventListener("input", onInput, true);
     return () => window.removeEventListener("input", onInput, true);
   }, []);
-  const escAtRef = (0, import_react6.useRef)(0);
-  (0, import_react6.useEffect)(() => {
+  const escAtRef = (0, import_react7.useRef)(0);
+  (0, import_react7.useEffect)(() => {
     const onKeyDown = (e) => {
       if (e.key !== "Escape") return;
       if (localRef.current !== "on") return;
@@ -12140,7 +12446,7 @@ function MicButton({
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [bus]);
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     return bus.subscribe(() => {
       const sid = sidRef.current;
       if (localRef.current === "pending" || localRef.current === "on") {
@@ -12157,19 +12463,19 @@ function MicButton({
   const busy = bus.ui.state === "transcribing" || bus.ui.state === "loading-model";
   const holdMode = bootNow().mode === "hold";
   const liveDraft = useInputHook((s) => s?.draft ?? "") ?? "";
-  const draftRef = (0, import_react6.useRef)("");
+  const draftRef = (0, import_react7.useRef)("");
   draftRef.current = liveDraft;
   const liveQuoteCount = useInputHook((s) => s?.quotes?.length ?? 0) ?? 0;
   const liveAttachCount = useInputHook((s) => s?.attachmentIds?.length ?? 0) ?? 0;
-  const quoteRef = (0, import_react6.useRef)(0);
+  const quoteRef = (0, import_react7.useRef)(0);
   quoteRef.current = liveQuoteCount;
-  const attachRef = (0, import_react6.useRef)(0);
+  const attachRef = (0, import_react7.useRef)(0);
   attachRef.current = liveAttachCount;
-  const lastPartialRef = (0, import_react6.useRef)("");
-  const submitInFlightRef = (0, import_react6.useRef)(false);
-  const correctCycleRef = (0, import_react6.useRef)(0);
-  const statusPassRef = (0, import_react6.useRef)(null);
-  const policyPassRef = (0, import_react6.useRef)(null);
+  const lastPartialRef = (0, import_react7.useRef)("");
+  const submitInFlightRef = (0, import_react7.useRef)(false);
+  const correctCycleRef = (0, import_react7.useRef)(0);
+  const statusPassRef = (0, import_react7.useRef)(null);
+  const policyPassRef = (0, import_react7.useRef)(null);
   const decideVoiceHold = (d) => {
     const hold = bus.ui.voiceHold;
     const sid = sidRef.current;
@@ -12193,16 +12499,16 @@ function MicButton({
     if (bootNow().statusSpeech === true) statusPassRef.current = text;
     submitDraftNow(text);
   };
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     if (sidRef.current && bus.activeSessionId === sidRef.current) bus.policyDecide = decideVoiceHold;
     else if (!bus.activeSessionId && bus.ui.voiceHold) bus.setUi({ voiceHold: null });
   });
-  const routePassRef = (0, import_react6.useRef)(null);
+  const routePassRef = (0, import_react7.useRef)(null);
   const livePhase = useInputHook((s) => s?.phase ?? "") ?? "";
-  const phaseRef = (0, import_react6.useRef)("");
+  const phaseRef = (0, import_react7.useRef)("");
   phaseRef.current = livePhase;
-  const [holding, setHolding] = (0, import_react6.useState)(false);
-  (0, import_react6.useEffect)(() => {
+  const [holding, setHolding] = (0, import_react7.useState)(false);
+  (0, import_react7.useEffect)(() => {
     bus.setUi({ holding });
     return () => {
       bus.setUi({ holding: false });
@@ -12217,15 +12523,15 @@ function MicButton({
     // UX：纯聆听态「语音中」与状态不符（并未在说话）→「聆听中」。
     t("buttonListening")
   ) : local === "pending" ? t("entering") : t("voiceBtn");
-  const holdPtrRef = (0, import_react6.useRef)(null);
-  const auxClickRef = (0, import_react6.useRef)(false);
-  const toggleHoldRef = (0, import_react6.useRef)(false);
-  const suppressClickUntilRef = (0, import_react6.useRef)(0);
-  const pendingHoldRef = (0, import_react6.useRef)(false);
-  const pendingHoldReleaseRef = (0, import_react6.useRef)(false);
-  const holdReleaseExitRef = (0, import_react6.useRef)(false);
-  const pressFromOffRef = (0, import_react6.useRef)(false);
-  const holdExitFallbackRef = (0, import_react6.useRef)(null);
+  const holdPtrRef = (0, import_react7.useRef)(null);
+  const auxClickRef = (0, import_react7.useRef)(false);
+  const toggleHoldRef = (0, import_react7.useRef)(false);
+  const suppressClickUntilRef = (0, import_react7.useRef)(0);
+  const pendingHoldRef = (0, import_react7.useRef)(false);
+  const pendingHoldReleaseRef = (0, import_react7.useRef)(false);
+  const holdReleaseExitRef = (0, import_react7.useRef)(false);
+  const pressFromOffRef = (0, import_react7.useRef)(false);
+  const holdExitFallbackRef = (0, import_react7.useRef)(null);
   function clearHoldExit() {
     holdReleaseExitRef.current = false;
     if (holdExitFallbackRef.current) clearTimeout(holdExitFallbackRef.current);
@@ -12242,15 +12548,15 @@ function MicButton({
       }
     }, 25e3);
   }
-  const breakTimerRef = (0, import_react6.useRef)(null);
-  const breakDotsTimerRef = (0, import_react6.useRef)(null);
+  const breakTimerRef = (0, import_react7.useRef)(null);
+  const breakDotsTimerRef = (0, import_react7.useRef)(null);
   const clearBreakTimer = () => {
     if (breakTimerRef.current !== null) {
       clearTimeout(breakTimerRef.current);
       breakTimerRef.current = null;
     }
   };
-  const selectGuardRef = (0, import_react6.useRef)(null);
+  const selectGuardRef = (0, import_react7.useRef)(null);
   const unlockSelection = () => {
     const off = selectGuardRef.current;
     if (!off) return;
@@ -12283,20 +12589,20 @@ function MicButton({
       window.removeEventListener("pointercancel", release, true);
     };
   };
-  (0, import_react6.useEffect)(() => unlockSelection, []);
-  const btnRef = (0, import_react6.useRef)(null);
-  const moreBtnRef = (0, import_react6.useRef)(null);
-  const menuTriggerRef = (0, import_react6.useRef)(null);
-  const touchMenuTimerRef = (0, import_react6.useRef)(null);
-  const touchMenuOpenedRef = (0, import_react6.useRef)(false);
+  (0, import_react7.useEffect)(() => unlockSelection, []);
+  const btnRef = (0, import_react7.useRef)(null);
+  const moreBtnRef = (0, import_react7.useRef)(null);
+  const menuTriggerRef = (0, import_react7.useRef)(null);
+  const touchMenuTimerRef = (0, import_react7.useRef)(null);
+  const touchMenuOpenedRef = (0, import_react7.useRef)(false);
   const clearTouchMenuTimer = () => {
     if (touchMenuTimerRef.current !== null) {
       clearTimeout(touchMenuTimerRef.current);
       touchMenuTimerRef.current = null;
     }
   };
-  (0, import_react6.useEffect)(() => clearTouchMenuTimer, []);
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => clearTouchMenuTimer, []);
+  (0, import_react7.useEffect)(() => {
     const el = btnRef.current;
     if (!el) return;
     const onTouchStart = (ev) => {
@@ -12396,10 +12702,10 @@ function MicButton({
     clearBreakTimer();
     if (action === "unarmed" || !p) return;
     setHolding(false);
-    const ms = Date.now() - p.t;
+    const ms2 = Date.now() - p.t;
     if (pendingHoldRef.current) {
       pendingHoldReleaseRef.current = true;
-      if (ms >= 250) {
+      if (ms2 >= 250) {
         armHoldExit();
         suppressClickUntilRef.current = Date.now() + 500;
       }
@@ -12408,7 +12714,7 @@ function MicButton({
     if (bootNow().mode !== "hold") {
       if (toggleHoldRef.current) {
         toggleHoldRef.current = false;
-        if (ms >= 250) {
+        if (ms2 >= 250) {
           suppressClickUntilRef.current = Date.now() + 500;
           engineRef.current?.endHeld(false);
         } else {
@@ -12417,7 +12723,7 @@ function MicButton({
       }
       return;
     }
-    if (ms < 250) {
+    if (ms2 < 250) {
       if (readingOutside()) {
         bus.stopReading(!!useSession);
         return;
@@ -12457,7 +12763,7 @@ function MicButton({
   const micHintInfo = !bus.ui.error && micHint !== "";
   const visual = holding ? "holding" : bus.ui.playing ? "reading" : on && onceEnding ? "ending" : on && onceWaiting ? "waiting" : on ? holdMode ? "hold" : "on" : local === "pending" ? "pending" : "off";
   const eqKind = visual === "reading" ? "out" : visual === "on" || visual === "holding" ? "in" : null;
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     const el = btnRef.current;
     if (!el || !eqKind) return;
     const bars = Array.from(el.querySelectorAll(".dshvm-eq i"));
@@ -12501,14 +12807,14 @@ function MicButton({
     };
   }, [eqKind, bus]);
   const showTimer = on && !statusBarShown && !onceWaiting;
-  const [elapsed, setElapsed] = (0, import_react6.useState)(0);
-  (0, import_react6.useEffect)(() => {
+  const [elapsed, setElapsed] = (0, import_react7.useState)(0);
+  (0, import_react7.useEffect)(() => {
     setElapsed(0);
     if (!showTimer) return;
     const id = setInterval(() => setElapsed((n) => n + 1), 1e3);
     return () => clearInterval(id);
   }, [showTimer]);
-  const [menuOpen, setMenuOpen] = (0, import_react6.useState)(false);
+  const [menuOpen, setMenuOpen] = (0, import_react7.useState)(false);
   const closeMenu = React2.useCallback((refocus) => {
     setMenuOpen(false);
     if (refocus) (menuTriggerRef.current ?? btnRef.current)?.focus();
@@ -12517,9 +12823,9 @@ function MicButton({
   const composerDisp = formatShortcutForDisplay(bootNow().composerShortcut, IS_MAC);
   const shortcutSuffix = shortcutDisp && composerDisp ? t("titleShortcutComposerSuffix", { keys: shortcutDisp, composerKeys: composerDisp }) : shortcutDisp ? t("titleShortcutSuffix", { keys: shortcutDisp }) : composerDisp ? t("titleShortcutSuffix", { keys: composerDisp }) : "";
   const title = bus.ui.error ? String(bus.ui.error) : reading ? t("stopReading") : on ? `${holdMode ? IS_MAC ? t("titleHoldMac") : t("titleHold") : bootNow().mode === "once" ? t("titleOnce") : IS_MAC ? t("titleToggleMac") : t("titleToggle")}${shortcutDisp ? t("titleShortcutSuffix", { keys: shortcutDisp }) : ""}` : `${holdMode ? t("titleEnterHold") : t("titleEnter")}${shortcutSuffix}`;
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dshvm-mic-group", "data-dshvm": "mic-group", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(import_jsx_runtime7.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "dshvm-mic-group", "data-dshvm": "mic-group", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
         "button",
         {
           type: "button",
@@ -12568,14 +12874,14 @@ function MicButton({
           "aria-expanded": scope ? menuOpen : void 0,
           title,
           children: [
-            visual !== "waiting" && bus.ui.isSpeech === true && on && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dshvm-mic-dot", "data-kind": "vad", title: t("vadDetected") }),
-            bus.ui.error && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dshvm-mic-dot", "data-kind": "error" }),
-            visual === "waiting" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", className: "dshvm-spin", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("circle", { cx: 12, cy: 12, r: 8, fill: "none", stroke: "currentColor", strokeWidth: 2, opacity: 0.25 }),
-              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M12 4a8 8 0 0 1 8 8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" })
-            ] }) : visual === "ending" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M5.5 12.5l4.2 4.2 8.8-8.8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }) }) : eqKind ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: eqKind === "out" ? "dshvm-eq dshvm-eq-out" : "dshvm-eq", "aria-hidden": "true", children: (eqKind === "out" ? [6, 10, 14, 10, 6] : [6, 12, 8]).map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("i", { style: { height: h } }, i)) }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { fill: "currentColor", d: "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" }),
-              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            visual !== "waiting" && bus.ui.isSpeech === true && on && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dshvm-mic-dot", "data-kind": "vad", title: t("vadDetected") }),
+            bus.ui.error && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dshvm-mic-dot", "data-kind": "error" }),
+            visual === "waiting" ? /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", className: "dshvm-spin", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("circle", { cx: 12, cy: 12, r: 8, fill: "none", stroke: "currentColor", strokeWidth: 2, opacity: 0.25 }),
+              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("path", { d: "M12 4a8 8 0 0 1 8 8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" })
+            ] }) : visual === "ending" ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("path", { d: "M5.5 12.5l4.2 4.2 8.8-8.8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }) }) : eqKind ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: eqKind === "out" ? "dshvm-eq dshvm-eq-out" : "dshvm-eq", "aria-hidden": "true", children: (eqKind === "out" ? [6, 10, 14, 10, 6] : [6, 12, 8]).map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("i", { style: { height: h } }, i)) }) : /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("path", { fill: "currentColor", d: "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" }),
+              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
                 "path",
                 {
                   fill: "currentColor",
@@ -12583,7 +12889,7 @@ function MicButton({
                 }
               )
             ] }),
-            showTimer && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dshvm-mic-timer", "aria-hidden": "true", children: [
+            showTimer && /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "dshvm-mic-timer", "aria-hidden": "true", children: [
               String(Math.floor(elapsed / 60)).padStart(2, "0"),
               ":",
               String(elapsed % 60).padStart(2, "0")
@@ -12591,7 +12897,7 @@ function MicButton({
           ]
         }
       ),
-      scope && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+      scope && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
         "button",
         {
           ref: moreBtnRef,
@@ -12607,15 +12913,15 @@ function MicButton({
             menuTriggerRef.current = moreBtnRef.current;
             setMenuOpen((o) => !o);
           },
-          children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("svg", { viewBox: "0 0 16 16", width: 14, height: 14, "aria-hidden": "true", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("circle", { cx: 3.5, cy: 8, r: 1.3, fill: "currentColor" }),
-            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("circle", { cx: 8, cy: 8, r: 1.3, fill: "currentColor" }),
-            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("circle", { cx: 12.5, cy: 8, r: 1.3, fill: "currentColor" })
+          children: /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("svg", { viewBox: "0 0 16 16", width: 14, height: 14, "aria-hidden": "true", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("circle", { cx: 3.5, cy: 8, r: 1.3, fill: "currentColor" }),
+            /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("circle", { cx: 8, cy: 8, r: 1.3, fill: "currentColor" }),
+            /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("circle", { cx: 12.5, cy: 8, r: 1.3, fill: "currentColor" })
           ] })
         }
       )
     ] }),
-    menuOpen && scope && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+    menuOpen && scope && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
       MicMenu,
       {
         scope,
@@ -12634,7 +12940,7 @@ function MicButton({
         canReplayTurn: bus.canReplayTurn()
       }
     ),
-    micHint && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+    micHint && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
       "span",
       {
         "data-dshvm": "mic-hint",
@@ -12660,12 +12966,12 @@ function MicButton({
 }
 function VoiceStatusBar({ bus, sessionId }) {
   useLang();
-  const [b, setB] = (0, import_react6.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
-  const [elapsedSec, setElapsedSec] = (0, import_react6.useState)(0);
-  (0, import_react6.useEffect)(() => {
+  const [b, setB] = (0, import_react7.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
+  const [elapsedSec, setElapsedSec] = (0, import_react7.useState)(0);
+  (0, import_react7.useEffect)(() => {
     return bus.subscribe(setB);
   }, [bus]);
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     if (b.active !== sessionId) {
       setElapsedSec(0);
       return;
@@ -12693,8 +12999,8 @@ function VoiceStatusBar({ bus, sessionId }) {
       bus.setNotice(t("diagCopyFailed"));
     }
   };
-  const [transcribingSec, setTranscribingSec] = (0, import_react6.useState)(0);
-  (0, import_react6.useEffect)(() => {
+  const [transcribingSec, setTranscribingSec] = (0, import_react7.useState)(0);
+  (0, import_react7.useEffect)(() => {
     if (b.ui.state !== "transcribing") {
       setTranscribingSec(0);
       return;
@@ -12703,13 +13009,13 @@ function VoiceStatusBar({ bus, sessionId }) {
     return () => clearInterval(id);
   }, [b.ui.state]);
   const isActive = b.active === sessionId;
-  if (!isActive || b.ui.boot?.showStatusBar === false) return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(import_jsx_runtime6.Fragment, {});
+  if (!isActive || b.ui.boot?.showStatusBar === false) return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(import_jsx_runtime7.Fragment, {});
   const manualBargeIn = b.ui.boot?.bargeInMode === "manual" || b.ui.bargeInDetectFallback === true;
-  const stateText = b.ui.state === "loading-model" ? t("loadingModel") : b.ui.state === "transcribing" ? transcribingSec >= 2 ? t("recognizingSec").replace("{sec}", String(transcribingSec)) : t("recognizing") : b.ui.holding ? t("barHolding") : b.ui.state === "wake" ? t("sayWake").replace("{wake}", b.ui.wakeWord || t("wakeWord")) : b.ui.state === "speech" ? b.ui.mode === "hold" ? t("holdDots") : t("listening") : b.ui.playing ? manualBargeIn ? IS_MAC ? t("readingManualMac") : t("readingManual") : t("reading") : b.ui.turn === "agent-speaking" ? b.ui.ttsNotice || t("thinking") : b.ui.mode === "hold" ? IS_MAC ? t("barHoldMac") : t("barHold") : b.ui.mode === "once" ? t("barOnce") : t("barListening");
+  const stateText2 = b.ui.state === "loading-model" ? t("loadingModel") : b.ui.state === "transcribing" ? transcribingSec >= 2 ? t("recognizingSec").replace("{sec}", String(transcribingSec)) : t("recognizing") : b.ui.holding ? t("barHolding") : b.ui.state === "wake" ? t("sayWake").replace("{wake}", b.ui.wakeWord || t("wakeWord")) : b.ui.state === "speech" ? b.ui.mode === "hold" ? t("holdDots") : t("listening") : b.ui.playing ? manualBargeIn ? IS_MAC ? t("readingManualMac") : t("readingManual") : t("reading") : b.ui.turn === "agent-speaking" ? b.ui.ttsNotice || t("thinking") : b.ui.mode === "hold" ? IS_MAC ? t("barHoldMac") : t("barHold") : b.ui.mode === "once" ? t("barOnce") : t("barListening");
   const bars = Array.from({ length: WAVE_BARS }, (_, i) => b.ui.levels[i] ?? 0);
   const botBars = Array.from({ length: WAVE_BARS }, (_, i) => b.ui.botLevels[i] ?? 0);
   const telParts = [];
-  const fmt = (ms) => ms >= 1e3 ? `${(ms / 1e3).toFixed(2)}s` : `${Math.round(ms)}ms`;
+  const fmt = (ms2) => ms2 >= 1e3 ? `${(ms2 / 1e3).toFixed(2)}s` : `${Math.round(ms2)}ms`;
   const tel = b.ui.telemetry;
   if (tel) {
     for (let i = 1; i < TELEMETRY_VIEW.length; i++) {
@@ -12734,10 +13040,10 @@ function VoiceStatusBar({ bus, sessionId }) {
       `AEC delay=${Math.round(b.ui.echoDelayMs ?? 0)}ms floor=${el.floorRms.toFixed(4)} resid=${el.residualRms.toFixed(4)}`
     );
   }
-  const displayText = b.ui.error ? b.ui.error : b.ui.sseDown ? t("sseReconnect") : b.ui.state === "loading-model" || b.ui.model ? b.ui.model ? `${t("loadingModel")} ${b.ui.model.file} ${b.ui.model.percent}%` : stateText : b.ui.holding ? b.ui.preview || b.ui.partial || stateText : b.ui.notice ? b.ui.notice : b.ui.idleWarn ? t("idleWarn30s") : b.ui.playing || b.ui.turn === "agent-speaking" ? stateText : b.ui.state === "wake" && b.ui.partial ? `${stateText} \xB7 ${b.ui.partial}` : b.ui.preview || b.ui.partial ? b.ui.preview || b.ui.partial : b.ui.ttsNotice ? b.ui.ttsNotice : stateText;
+  const displayText = b.ui.error ? b.ui.error : b.ui.sseDown ? t("sseReconnect") : b.ui.state === "loading-model" || b.ui.model ? b.ui.model ? `${t("loadingModel")} ${b.ui.model.file} ${b.ui.model.percent}%` : stateText2 : b.ui.holding ? b.ui.preview || b.ui.partial || stateText2 : b.ui.notice ? b.ui.notice : b.ui.idleWarn ? t("idleWarn30s") : b.ui.playing || b.ui.turn === "agent-speaking" ? stateText2 : b.ui.state === "wake" && b.ui.partial ? `${stateText2} \xB7 ${b.ui.partial}` : b.ui.preview || b.ui.partial ? b.ui.preview || b.ui.partial : b.ui.ttsNotice ? b.ui.ttsNotice : stateText2;
   const showAecBadge = b.ui.aecOff === true && b.ui.boot?.bargeInMode !== "manual";
   const hasBadges = b.ui.isSpeech === true || Boolean(b.ui.ttsNotice) || showAecBadge;
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
     "div",
     {
       "data-dshvm": "statusbar",
@@ -12758,8 +13064,8 @@ function VoiceStatusBar({ bus, sessionId }) {
         minWidth: 0
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0, flexWrap: "nowrap" }, children: [
-          botBars.some((v) => v > 0) && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0, flexWrap: "nowrap" }, children: [
+          botBars.some((v) => v > 0) && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "span",
             {
               "aria-hidden": "true",
@@ -12771,7 +13077,7 @@ function VoiceStatusBar({ bus, sessionId }) {
                 height: 14,
                 flexShrink: 0
               },
-              children: botBars.map((v, i) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              children: botBars.map((v, i) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
                 "span",
                 {
                   className: "dshvm-bar-bot",
@@ -12785,7 +13091,7 @@ function VoiceStatusBar({ bus, sessionId }) {
               ))
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "aria-hidden": "true", style: { display: "inline-flex", alignItems: "flex-end", gap: 2, height: 14, flexShrink: 0 }, children: bars.map((v, i) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { "aria-hidden": "true", style: { display: "inline-flex", alignItems: "flex-end", gap: 2, height: 14, flexShrink: 0 }, children: bars.map((v, i) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "span",
             {
               className: "dshvm-bar",
@@ -12797,7 +13103,7 @@ function VoiceStatusBar({ bus, sessionId }) {
             },
             i
           )) }),
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "span",
             {
               "data-dshvm": "status-text",
@@ -12812,10 +13118,10 @@ function VoiceStatusBar({ bus, sessionId }) {
                 clip: "rect(0 0 0 0)",
                 whiteSpace: "nowrap"
               },
-              children: b.ui.error || (b.ui.sseDown ? t("sseReconnect") : "") || b.ui.notice || (b.ui.idleWarn ? t("idleWarn30s") : "") || (b.ui.state === "transcribing" ? t("recognizing") : stateText)
+              children: b.ui.error || (b.ui.sseDown ? t("sseReconnect") : "") || b.ui.notice || (b.ui.idleWarn ? t("idleWarn30s") : "") || (b.ui.state === "transcribing" ? t("recognizing") : stateText2)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "span",
             {
               "aria-hidden": "true",
@@ -12828,7 +13134,7 @@ function VoiceStatusBar({ bus, sessionId }) {
               children: displayText
             }
           ),
-          elapsedSec > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+          elapsedSec > 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
             "span",
             {
               "aria-hidden": "true",
@@ -12850,7 +13156,7 @@ function VoiceStatusBar({ bus, sessionId }) {
               ]
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "button",
             {
               type: "button",
@@ -12871,7 +13177,7 @@ function VoiceStatusBar({ bus, sessionId }) {
               children: t("diagCopy")
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "button",
             {
               type: "button",
@@ -12894,8 +13200,8 @@ function VoiceStatusBar({ bus, sessionId }) {
             }
           )
         ] }),
-        hasBadges && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }, children: [
-          b.ui.isSpeech === true && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        hasBadges && /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }, children: [
+          b.ui.isSpeech === true && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "span",
             {
               "aria-hidden": "true",
@@ -12913,7 +13219,7 @@ function VoiceStatusBar({ bus, sessionId }) {
               children: t("vadDetected")
             }
           ),
-          b.ui.ttsNotice && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          b.ui.ttsNotice && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "span",
             {
               "aria-hidden": "true",
@@ -12934,7 +13240,7 @@ function VoiceStatusBar({ bus, sessionId }) {
               children: b.ui.ttsNotice
             }
           ),
-          showAecBadge && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          showAecBadge && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "span",
             {
               "aria-hidden": "true",
@@ -12956,8 +13262,8 @@ function VoiceStatusBar({ bus, sessionId }) {
             }
           )
         ] }),
-        b.ui.voiceHold && b.active === sessionId && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(VoiceConfirmCard, { hold: b.ui.voiceHold, decide: bus.policyDecide }),
-        telParts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        b.ui.voiceHold && b.active === sessionId && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(VoiceConfirmCard, { hold: b.ui.voiceHold, decide: bus.policyDecide }),
+        telParts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
           "div",
           {
             "aria-hidden": "true",
@@ -12978,19 +13284,19 @@ function VoiceStatusBar({ bus, sessionId }) {
 }
 function VoiceOverlay({ bus }) {
   useLang();
-  const [b, setB] = (0, import_react6.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
-  const [expanded, setExpanded] = (0, import_react6.useState)(false);
-  (0, import_react6.useEffect)(() => {
+  const [b, setB] = (0, import_react7.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
+  const [expanded, setExpanded] = (0, import_react7.useState)(false);
+  (0, import_react7.useEffect)(() => {
     return bus.subscribe(setB);
   }, [bus]);
   const visible = (b.ui.playing || b.ui.captionLinger === true) && b.ui.boot?.showCaptions !== false;
-  (0, import_react6.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     if (!visible && expanded) {
       setExpanded(false);
       bus.holdCaptionLinger(false);
     }
   }, [visible, expanded, bus]);
-  if (!visible) return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(import_jsx_runtime6.Fragment, {});
+  if (!visible) return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(import_jsx_runtime7.Fragment, {});
   const history = b.ui.captionHistory ?? [];
   const pastItems = history.length > 1 ? history.slice(0, -1) : [];
   const currentText = b.ui.playingCaption ?? history[history.length - 1] ?? t("reading");
@@ -13005,7 +13311,7 @@ function VoiceOverlay({ bus }) {
     flexShrink: 0,
     pointerEvents: "auto"
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
     "div",
     {
       "data-dshvm": "caption-overlay",
@@ -13040,7 +13346,7 @@ function VoiceOverlay({ bus }) {
         animation: "dshvm-fadein 0.25s ease"
       },
       children: [
-        expanded && pastItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        expanded && pastItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
           "div",
           {
             "data-dshvm": "caption-history",
@@ -13056,11 +13362,11 @@ function VoiceOverlay({ bus }) {
               fontSize: "0.92em",
               color: "var(--dsw-alias-label-secondary, var(--dsw-alias-label-tertiary))"
             },
-            children: pastItems.map((line, idx) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { style: { overflowWrap: "anywhere", wordBreak: "break-word", lineHeight: 1.45 }, children: line }, idx))
+            children: pastItems.map((line, idx) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { style: { overflowWrap: "anywhere", wordBreak: "break-word", lineHeight: 1.45 }, children: line }, idx))
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, overflowY: "auto", overscrollBehavior: "contain" }, children: [
-          b.ui.playing && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "aria-hidden": "true", style: { display: "inline-flex", alignItems: "flex-end", gap: 2, height: 12, flexShrink: 0 }, children: [0, 1, 2].map((i) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, overflowY: "auto", overscrollBehavior: "contain" }, children: [
+          b.ui.playing && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { "aria-hidden": "true", style: { display: "inline-flex", alignItems: "flex-end", gap: 2, height: 12, flexShrink: 0 }, children: [0, 1, 2].map((i) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "span",
             {
               className: "dshvm-eq-bar",
@@ -13075,7 +13381,7 @@ function VoiceOverlay({ bus }) {
             },
             i
           )) }),
-          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "span",
             {
               role: "status",
@@ -13093,7 +13399,7 @@ function VoiceOverlay({ bus }) {
             },
             currentText
           ),
-          pastItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          pastItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "button",
             {
               type: "button",
@@ -13108,7 +13414,7 @@ function VoiceOverlay({ bus }) {
               children: expanded ? t("captionHistoryHide") : t("captionHistoryOpen", { count: pastItems.length })
             }
           ),
-          b.ui.playing ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          b.ui.playing ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "button",
             {
               type: "button",
@@ -13117,7 +13423,7 @@ function VoiceOverlay({ bus }) {
               style: pillBtnStyle,
               children: t("skipReading")
             }
-          ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          ) : /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
             "button",
             {
               type: "button",

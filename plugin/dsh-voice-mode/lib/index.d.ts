@@ -368,3 +368,18 @@ export declare const DeviceTuningSchema: z<DeviceTuningConfig>
 export interface Config {
   deviceTuning: DeviceTuningConfig
 }
+
+/** Maya patch B4: circuit breaker + background health probes for the remote voice services. */
+export interface ServiceHealthConfig {
+  enabled: boolean | 'auto'
+  failuresToTrip: number
+  downForMs: number
+  probe: boolean
+  recoveryNotice: boolean
+}
+
+export declare const ServiceHealthSchema: z<ServiceHealthConfig>
+
+export interface Config {
+  serviceHealth: ServiceHealthConfig
+}
