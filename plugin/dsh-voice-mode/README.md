@@ -368,7 +368,7 @@ Maya 补丁 B4。远程语音服务连续失败 `failuresToTrip` 次（默认 3�
 
 ### 浸泡测试（Maya B5）
 
-`node --expose-gc scripts/soak.mjs --minutes 120` 在单进程内对本地桩服务（STT、TTS HTTP、TTS WebSocket、talker LLM）模拟 2 小时语音会话：≥ 200 个回合，含工具调用、状态提问、审批播报、随机打断、句中 WebSocket 断开，以及触发熔断的 STT/TTS 故障。通过条件：无崩溃、无未处理的 Promise 拒绝、强制 GC 后堆增长 < 50 MB、每个回合朗读队列都排空、卸载后无遗留插件定时器与套接字。`test/soak-short.test.mjs` 在测试套件中跑 45 秒版本。运行的是真实宿主组件（`apply()`、朗读队列、OpenAI 兼容 + Maya 流式引擎、本地回退、进度/审批/状态/总结播报、熔断、路由）；仅 zipformer/VAD（原生模型）被替换为 asr-host 同款的远程识别定稿路径。
+`node --expose-gc scripts/soak.mjs --minutes 120` 在单进程内对本地桩服务（STT、TTS HTTP、TTS WebSocket、talker LLM）模拟 2 小时语音会话：≥ 200 个回合，含工具调用、状态提问、审批播报、随机打断、句中 WebSocket 断开，以及触发熔断的 STT/TTS 故障。通过条件：无崩溃、无未处理的 Promise 拒绝、强制 GC 后堆增长 < 50 MB、每个回合朗读队列都排空、卸载后无遗留插件定时器与套接字。`test/soak-short.test.mjs` 在测试套件中跑 45 秒版本（`spawnSync` 子进程，`--minutes 0.75`）。运行的是真实宿主组件（`apply()`、朗读队列、OpenAI 兼容 + Maya 流式引擎、本地回退、进度/审批/状态/总结播报、熔断、路由）；仅 zipformer/VAD（原生模型）被替换为 asr-host 同款的远程识别定稿路径。
 
 ### 识别纠错词表（`asrReplacements`）
 
