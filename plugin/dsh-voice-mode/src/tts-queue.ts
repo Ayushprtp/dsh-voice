@@ -32,6 +32,16 @@ export interface TtsEngine {
     text: string,
     options?: { voice?: string; rate?: number },
   ): Promise<{ buf: Buffer; mime: string }>
+  /**
+   * Maya patch P1-6 (optional): incremental synthesis. `onChunk` gets ordered, self-contained audio pieces
+   * and returns false once the sentence is stale (barge-in), after which no more chunks may be delivered.
+   * Resolves null when the audio went out through `onChunk`, or a whole-sentence result (fallback path).
+   */
+  synthesizeStreaming?(
+    text: string,
+    onChunk: (chunk: TtsStreamChunk) => boolean,
+    options?: { voice?: string; rate?: number },
+  ): Promise<{ buf: Buffer; mime: string } | null>
   /** 打断：立刻中止在途合成并释放计算资源（本地引擎杀子进程；下一句自动重建）。 */
   interrupt?(): void
   /** 释放引擎资源（插件卸载/热重载）。 */
@@ -40,6 +50,12 @@ export interface TtsEngine {
   status?(): TtsEngineStatus
   /** 预热/下载本地模型并初始化（设置面板「下载」按钮；Edge 无操作，缺省不实现）。 */
   prepare?(): Promise<void>
+}
+
+/** Maya patch P1-6: one streamed audio piece (a self-contained WAV for Maya). */
+export interface TtsStreamChunk {
+  buf: Buffer
+  mime: string
 }
 
 /** 单个模型文件的存在状态（用于设置面板现状展示）。 */
@@ -98,6 +114,8 @@ export interface TtsChunkFrame {
   audio: string
   /** 音频 MIME（client 据此构造 Blob 类型：audio/wav 或 audio/mpeg）。 */
   mime?: string
+  /** Maya patch P1-6: streamed sentence — each data chunk is playable on its own (client plays on arrival). */
+  stream?: true
 }
 
 export type FrameListener = (frame: TtsChunkFrame) => void
@@ -581,6 +599,17 @@ export class TtsQueue {
     return { buf: await this.engine.synthesize(text, options), mime: this.engine.mime }
   }
 
+  /** Maya patch P1-6: send one frame to every listener (a listener error never kills the pump). */
+  private broadcast(frame: TtsChunkFrame): void {
+    for (const fn of this.listeners) {
+      try {
+        fn(frame)
+      } catch {
+        // listener 错误不得杀死泵
+      }
+    }
+  }
+
   subscribe(listener: FrameListener): () => void {
     this.listeners.add(listener)
     return () => {
@@ -680,6 +709,11 @@ export class TtsQueue {
         let buf: Buffer | null = null
         // 远程引擎按真实字节嗅探出的 MIME：必须与本句字节一同传递，不能读引擎级「最近一次」。
         let frameMime: string | null = null
+        // Maya patch P1-6: streamed sentence state (id taken at the first chunk; chunks already broadcast).
+        let streamId: number | null = null
+        let streamChunks = 0
+        let streamMime = ''
+        let streamedAll = false
         for (let attempt = 0; attempt < MAX_SYNTH_ATTEMPTS; attempt++) {
           if (item.epoch !== q.epoch) break // 打断：停止重试
           // R13（Issue #15 Important-1）：重试 sleep 期间 close 落进来 → 睡醒直接
@@ -690,6 +724,32 @@ export class TtsQueue {
           // close→kill child→在途 synthesize 被 child.on('exit') 的 rejectAll 打回即可进入。
           if (this.closed) break
           try {
+            const streaming = this.engine.synthesizeStreaming
+            if (streaming) {
+              const r = await streaming.call(this.engine, item.text, (chunk) => {
+                // Stale (barge-in / engine switch / close): refuse, so the engine stops; nothing is broadcast.
+                if (this.closed || item.epoch !== q.epoch) return false
+                if (chunk.buf.length === 0) return true
+                if (streamId === null) streamId = this.seq++
+                streamMime = chunk.mime
+                this.broadcast({
+                  sessionId,
+                  sentenceId: streamId,
+                  chunkId: streamChunks++,
+                  final: false,
+                  text: item.text,
+                  audio: chunk.buf.toString('base64'),
+                  mime: chunk.mime,
+                  stream: true,
+                })
+                return true
+              })
+              if (r) {
+                buf = r.buf
+                frameMime = r.mime
+              } else streamedAll = true
+              break
+            }
             const withMime = this.engine.synthesizeWithMime
             if (withMime) {
               const r = await withMime.call(this.engine, item.text)
@@ -701,6 +761,8 @@ export class TtsQueue {
             break
           } catch (e) {
             console.warn(`[dsh-voice-mode] synthesis failed (${attempt + 1}/${MAX_SYNTH_ATTEMPTS}): ${redactSecrets(e)}`)
+            // P1-6: part of this sentence already went out; a retry would repeat it.
+            if (streamId !== null) break
             // 被打断/关闭后不再重试：epoch 已变（cancel/interrupt 会先 bump epoch）或队列已关，
             // 继续 sleep+重试只是白等（实测：切焦点时多出 400ms 空转，测试与真机都受影响）。
             if (item.epoch !== q.epoch || this.closed) break
@@ -721,6 +783,15 @@ export class TtsQueue {
         // 结果已无接收方（客户端 SSE 已断），继续广播只会往断开的连接写帧。
         if (this.closed) break
         if (item.epoch !== q.epoch) continue
+        if (streamId !== null) {
+          // P1-6: close the streamed sentence (chunkId = chunks sent, as for whole sentences).
+          q.errorNotified = false
+          q.failStreak = 0
+          q.backoff = 0
+          this.broadcast({ sessionId, sentenceId: streamId, chunkId: streamChunks, final: true, text: item.text, audio: '', mime: streamMime, stream: true })
+          continue
+        }
+        if (streamedAll) continue // engine reported streamed audio but delivered none: nothing to play
         if (buf === null) {
           // 重试耗尽：跳过该句（不阻塞队列），但**显式通知**调用方——静默丢句在真机上
           // 表现为「AI 回复偶尔整条/某句不朗读」，用户无从判断是网络还是功能坏了。

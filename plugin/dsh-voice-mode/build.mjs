@@ -325,6 +325,7 @@ export interface Config {
   remoteAsr: RemoteAsrConfig
   progressSpeech: ProgressSpeechConfig
   attentionSpeech: AttentionSpeechConfig
+  mayaTts: MayaTtsConfig
   allowLan: boolean
   asrReplacements: AsrReplacement[]
   allowCustomModelHost: boolean
@@ -398,6 +399,17 @@ export interface AttentionSpeechConfig {
 }
 
 export declare const AttentionSpeechSchema: z<AttentionSpeechConfig>
+
+/** Maya patch P1-6: stream ttsEngine=openai sentences over Maya's WebSocket (falls back to /audio/speech). */
+export interface MayaTtsConfig {
+  stream: boolean
+  wsUrl: string
+  language: string
+  firstAudioTimeoutMs: number
+  idleTimeoutMs: number
+}
+
+export declare const MayaTtsSchema: z<MayaTtsConfig>
 `
 {
   const dtsOut = join(outdir, 'index.d.ts')

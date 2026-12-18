@@ -62,6 +62,7 @@ import type { HostErrorCode } from './errors.ts'
 import { en } from './strings.ts'
 import { correctText } from './llm-correct.ts'
 import { OPENAI_PRESETS, OpenAiTtsEngine, presetRequiresKey } from './tts-openai.ts'
+import { MayaStreamTtsEngine, mayaStreamUrl } from './tts-maya-stream.ts'
 import { resolveOnlineTts } from './online-tts.ts'
 import { engineRebuildReason } from './engine-rebuild.ts'
 import { applyClearSecrets, buildSettingsGetView, mergePresetApiKeys } from './settings-view.ts'
@@ -606,6 +607,8 @@ export interface Config {
   progressSpeech: ProgressSpeechConfig
   /** Maya patch P0-2: announce on-screen approvals/questions by voice (never decides them). */
   attentionSpeech: AttentionSpeechConfig
+  /** Maya patch P1-6: stream openai-engine sentences over Maya's WebSocket (off by default). */
+  mayaTts: MayaTtsConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -670,6 +673,23 @@ export const AttentionSpeechSchema: z<AttentionSpeechConfig> = z.object({
   approvalTemplate: z.string().default(ATTENTION_DEFAULTS.approvalTemplate).description('Spoken once per approval request; {tool} = spoken tool label.'),
   questionTemplate: z.string().default(ATTENTION_DEFAULTS.questionTemplate).description('Spoken when the agent asks the user a question on screen.'),
   questionTools: z.array(z.string()).default(ATTENTION_DEFAULTS.questionTools).description('Tool-name substrings treated as "asking the user".'),
+})
+
+/** Maya patch P1-6: streaming Maya TTS (`WS /v1/tts/stream`) on top of ttsEngine=openai. */
+export interface MayaTtsConfig {
+  stream: boolean
+  wsUrl: string
+  language: string
+  firstAudioTimeoutMs: number
+  idleTimeoutMs: number
+}
+
+export const MayaTtsSchema: z<MayaTtsConfig> = z.object({
+  stream: z.boolean().default(false).description('With ttsEngine=openai: stream each sentence over Maya\'s WebSocket (first audio in ~0.1 s); falls back to /audio/speech on failure. Off = unchanged.'),
+  wsUrl: z.string().default('').description('WebSocket URL, e.g. ws://192.168.1.239:8202/v1/tts/stream. Empty = derived from the openai baseUrl.'),
+  language: z.string().default('').description('Optional language hint (hi, en, ...). Empty = the server guesses from the script.'),
+  firstAudioTimeoutMs: z.number().min(500).max(30000).default(3000).description('No audio within this time = use /audio/speech for this sentence.'),
+  idleTimeoutMs: z.number().min(500).max(30000).default(3000).description('Longest gap between audio frames once a sentence started.'),
 })
 
 export interface OpenAiTtsConfig {
@@ -778,6 +798,7 @@ export const Config: z<Config> = z.object({
   remoteAsr: RemoteAsrConfig,
   progressSpeech: ProgressSpeechSchema,
   attentionSpeech: AttentionSpeechSchema,
+  mayaTts: MayaTtsSchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -1236,6 +1257,29 @@ export function apply(ctx: Context, config: Config): void {
   }
   warmupAsrIfCached()
 
+  /** Maya patch P1-6: wrap the openai engine in the Maya WebSocket stream when mayaTts.stream is on. */
+  const withMayaStream = (http: TtsEngine, resolved: { baseUrl: string; apiKey: string; voice: string }): TtsEngine => {
+    const m = config.mayaTts
+    if (!m?.stream) return http
+    let wsUrl: string
+    try {
+      wsUrl = mayaStreamUrl(m.wsUrl.trim() || resolved.baseUrl)
+    } catch (e) {
+      console.warn(`[dsh-voice-mode] mayaTts.stream is on but no usable WebSocket URL (set mayaTts.wsUrl or openaiTts.baseUrl); using /audio/speech: ${redactSecrets(e)}`)
+      return http
+    }
+    return new MayaStreamTtsEngine({
+      wsUrl,
+      apiKey: resolved.apiKey || undefined,
+      voice: resolved.voice,
+      language: m.language.trim() || undefined,
+      http,
+      firstAudioTimeoutMs: m.firstAudioTimeoutMs,
+      idleTimeoutMs: m.idleTimeoutMs,
+      prewarm: true,
+    })
+  }
+
   // --- TTS 引擎工厂（fork：edge 云端 / vits 本地中文 / kokoro 本地中英；设置面板即时切换）。 ---
   const makeEngine = (kind: TtsEngineKind): TtsEngine => {
     // 用 vset 而非 config：设置层覆盖过的音色/语速在构造期就正确（A3 审计 Minor）。
@@ -1279,7 +1323,7 @@ export function apply(ctx: Context, config: Config): void {
         },
         { baseUrl: o.baseUrl, model: o.model, voice: o.voice, apiKey: o.apiKey, apiKeys: o.apiKeys },
       )
-      return new OpenAiTtsEngine({
+      const http = new OpenAiTtsEngine({
         baseUrl: resolved.baseUrl,
         // E1 多 key：预设专属 key 优先（换服务商不必再手改单个 key）。key 始终只在宿主侧。
         apiKey: resolved.apiKey || undefined,
@@ -1297,6 +1341,7 @@ export function apply(ctx: Context, config: Config): void {
                 return local
               },
       })
+      return withMayaStream(http, resolved)
     }
     if (kind === 'kokoro') {
       return createSherpaKokoroEngine({

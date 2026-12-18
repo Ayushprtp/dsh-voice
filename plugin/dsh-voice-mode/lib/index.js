@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "2d0f1c4";
+globalThis.__DSHVM_BUILD_TAG__ = "b5e2ca2";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -3198,6 +3198,15 @@ var TtsQueue = class {
     if (withMime) return withMime.call(this.engine, text, options);
     return { buf: await this.engine.synthesize(text, options), mime: this.engine.mime };
   }
+  /** Maya patch P1-6: send one frame to every listener (a listener error never kills the pump). */
+  broadcast(frame) {
+    for (const fn of this.listeners) {
+      try {
+        fn(frame);
+      } catch {
+      }
+    }
+  }
   subscribe(listener) {
     this.listeners.add(listener);
     return () => {
@@ -3269,10 +3278,39 @@ var TtsQueue = class {
         const startedAt = Date.now();
         let buf = null;
         let frameMime = null;
+        let streamId = null;
+        let streamChunks = 0;
+        let streamMime = "";
+        let streamedAll = false;
         for (let attempt = 0; attempt < MAX_SYNTH_ATTEMPTS; attempt++) {
           if (item.epoch !== q.epoch) break;
           if (this.closed) break;
           try {
+            const streaming = this.engine.synthesizeStreaming;
+            if (streaming) {
+              const r = await streaming.call(this.engine, item.text, (chunk) => {
+                if (this.closed || item.epoch !== q.epoch) return false;
+                if (chunk.buf.length === 0) return true;
+                if (streamId === null) streamId = this.seq++;
+                streamMime = chunk.mime;
+                this.broadcast({
+                  sessionId,
+                  sentenceId: streamId,
+                  chunkId: streamChunks++,
+                  final: false,
+                  text: item.text,
+                  audio: chunk.buf.toString("base64"),
+                  mime: chunk.mime,
+                  stream: true
+                });
+                return true;
+              });
+              if (r) {
+                buf = r.buf;
+                frameMime = r.mime;
+              } else streamedAll = true;
+              break;
+            }
             const withMime = this.engine.synthesizeWithMime;
             if (withMime) {
               const r = await withMime.call(this.engine, item.text);
@@ -3284,6 +3322,7 @@ var TtsQueue = class {
             break;
           } catch (e) {
             console.warn(`[dsh-voice-mode] synthesis failed (${attempt + 1}/${MAX_SYNTH_ATTEMPTS}): ${redactSecrets(e)}`);
+            if (streamId !== null) break;
             if (item.epoch !== q.epoch || this.closed) break;
             const sleepMs = 400 * (attempt + 1);
             if (attempt < MAX_SYNTH_ATTEMPTS - 1 && Date.now() - startedAt + sleepMs < this.synthBudgetMs) {
@@ -3299,6 +3338,14 @@ var TtsQueue = class {
         }
         if (this.closed) break;
         if (item.epoch !== q.epoch) continue;
+        if (streamId !== null) {
+          q.errorNotified = false;
+          q.failStreak = 0;
+          q.backoff = 0;
+          this.broadcast({ sessionId, sentenceId: streamId, chunkId: streamChunks, final: true, text: item.text, audio: "", mime: streamMime, stream: true });
+          continue;
+        }
+        if (streamedAll) continue;
         if (buf === null) {
           q.failStreak++;
           this.onSkip?.(sessionId, item.text, q.failStreak);
@@ -4747,6 +4794,364 @@ var OPENAI_PRESETS = {
   }
 };
 
+// src/pcm-wav.ts
+var MAYA_SAMPLE_RATE = 24e3;
+var HEADER_BYTES = 44;
+function pcm16ToWav(pcm, sampleRate = MAYA_SAMPLE_RATE, channels = 1) {
+  const dataLen = pcm.length - pcm.length % 2;
+  const out = new Uint8Array(HEADER_BYTES + dataLen);
+  const v = new DataView(out.buffer);
+  const ascii = (off, s) => {
+    for (let i = 0; i < s.length; i++) out[off + i] = s.charCodeAt(i);
+  };
+  ascii(0, "RIFF");
+  v.setUint32(4, 36 + dataLen, true);
+  ascii(8, "WAVE");
+  ascii(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, channels, true);
+  v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate * channels * 2, true);
+  v.setUint16(32, channels * 2, true);
+  v.setUint16(34, 16, true);
+  ascii(36, "data");
+  v.setUint32(40, dataLen, true);
+  out.set(pcm.subarray(0, dataLen), HEADER_BYTES);
+  return out;
+}
+
+// src/tts-maya-stream.ts
+var MayaStreamError = class extends Error {
+  code;
+  constructor(code, message) {
+    super(message);
+    this.name = "MayaStreamError";
+    this.code = code;
+  }
+};
+var WS_OPEN = 1;
+var BYTES_PER_MS = MAYA_SAMPLE_RATE * 2 / 1e3;
+function mayaStreamUrl(baseUrl) {
+  const url = new URL(baseUrl.trim());
+  if (url.protocol === "http:") url.protocol = "ws:";
+  else if (url.protocol === "https:") url.protocol = "wss:";
+  else if (url.protocol !== "ws:" && url.protocol !== "wss:") throw new MayaStreamError("maya_bad_url", "baseUrl must be http(s) or ws(s)");
+  if (url.username || url.password) throw new MayaStreamError("maya_bad_url", "baseUrl must not include credentials");
+  let path = url.pathname.replace(/\/+$/, "");
+  if (path.endsWith("/tts/stream")) path = path.slice(0, -"/tts/stream".length);
+  if (path.endsWith("/audio/speech")) path = path.slice(0, -"/audio/speech".length);
+  url.pathname = `${path}/tts/stream`;
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}
+function defaultSocketFactory() {
+  const WS = globalThis.WebSocket;
+  if (typeof WS !== "function") return null;
+  return (url, headers) => Object.keys(headers).length > 0 ? new WS(url, { headers }) : new WS(url);
+}
+var MayaStreamTtsEngine = class {
+  voice;
+  options;
+  http;
+  factory;
+  firstAudioTimeoutMs;
+  idleTimeoutMs;
+  cooldownMs;
+  leadMs;
+  segmentMs;
+  now;
+  sock = null;
+  opening = null;
+  contexts = /* @__PURE__ */ new Map();
+  nextId = 0;
+  downUntil = 0;
+  closed = false;
+  warnedNoSocket = false;
+  /** Last stream failure (diagnostics / tests; the status card shows the HTTP engine's state). */
+  lastStreamError;
+  /** Sockets opened so far (tests assert reuse). */
+  socketsOpened = 0;
+  constructor(options) {
+    this.options = options;
+    this.http = options.http;
+    this.voice = options.voice;
+    this.factory = options.createSocket === void 0 ? defaultSocketFactory() : options.createSocket;
+    this.firstAudioTimeoutMs = options.firstAudioTimeoutMs ?? 3e3;
+    this.idleTimeoutMs = options.idleTimeoutMs ?? 3e3;
+    this.cooldownMs = options.cooldownMs ?? 3e4;
+    this.leadMs = options.leadMs ?? 400;
+    this.segmentMs = options.segmentMs ?? 320;
+    this.now = options.now ?? Date.now;
+    if (options.prewarm && this.factory) void this.ensureSocket().catch(() => void 0);
+  }
+  get mime() {
+    return this.http.mime;
+  }
+  updateVoice(voice, rate) {
+    this.voice = voice.trim() || this.options.voice;
+    this.http.updateVoice(voice, rate);
+  }
+  synthesize(text, options) {
+    return this.http.synthesize(text, options);
+  }
+  /** Whole-sentence synthesis (settings preview): the HTTP engine. */
+  async synthesizeWithMime(text, options = {}) {
+    if (this.http.synthesizeWithMime) return this.http.synthesizeWithMime(text, options);
+    return { buf: await this.http.synthesize(text, options), mime: this.http.mime };
+  }
+  /**
+   * Stream one sentence. Returns null when its audio went out through `onChunk` (at least one chunk), or a
+   * whole-sentence result (HTTP fallback, or empty audio). Throws an AbortError when interrupted.
+   */
+  async synthesizeStreaming(text, onChunk, options = {}) {
+    if (this.closed) throw new MayaStreamError("maya_closed", "stream TTS engine closed");
+    const input = stripEmotionTags(text).replace(/\s+/g, " ").trim();
+    if (input === "") return { buf: Buffer.alloc(0), mime: "audio/wav" };
+    if (!this.factory) {
+      if (!this.warnedNoSocket) {
+        this.warnedNoSocket = true;
+        console.warn("[dsh-voice-mode] no WebSocket in this Node runtime (needs Node 22+): Maya streaming off, using /audio/speech");
+      }
+      return this.viaHttp(text, options);
+    }
+    if (this.now() < this.downUntil) return this.viaHttp(text, options);
+    const voice = (options.voice || this.voice || "").trim();
+    let emitted = 0;
+    try {
+      await this.stream(input, voice, (wav) => {
+        const ok = onChunk({ buf: wav, mime: "audio/wav" });
+        if (ok) emitted++;
+        return ok;
+      });
+      return emitted > 0 ? null : { buf: Buffer.alloc(0), mime: "audio/wav" };
+    } catch (e) {
+      if (this.closed) throw new MayaStreamError("maya_closed", "stream TTS engine closed");
+      if (e.name === "AbortError") throw e;
+      const err = e instanceof MayaStreamError ? e : new MayaStreamError("maya_ws_failed", String(e));
+      this.lastStreamError = err;
+      if (emitted > 0) {
+        console.warn(`[dsh-voice-mode] Maya stream broke mid-sentence; the sentence ends early: ${redactSecrets(err)}`);
+        return null;
+      }
+      this.downUntil = this.now() + this.cooldownMs;
+      console.warn(`[dsh-voice-mode] Maya stream failed, using /audio/speech for ${this.cooldownMs} ms: ${redactSecrets(err)}`);
+      return this.viaHttp(text, options);
+    }
+  }
+  async viaHttp(text, options) {
+    if (this.closed) throw new MayaStreamError("maya_closed", "stream TTS engine closed");
+    return this.synthesizeWithMime(text, options);
+  }
+  ensureSocket() {
+    if (this.sock && this.sock.readyState === WS_OPEN) return Promise.resolve(this.sock);
+    if (this.opening) return this.opening;
+    if (!this.factory) return Promise.reject(new MayaStreamError("maya_no_websocket", "no WebSocket available"));
+    const headers = {};
+    if (this.options.apiKey) headers.authorization = `Bearer ${this.options.apiKey}`;
+    let sock;
+    try {
+      sock = this.factory(this.options.wsUrl, headers);
+    } catch (e) {
+      return Promise.reject(new MayaStreamError("maya_ws_failed", String(e)));
+    }
+    this.socketsOpened++;
+    sock.binaryType = "arraybuffer";
+    const opening = new Promise((resolve, reject) => {
+      let opened = false;
+      sock.onopen = () => {
+        opened = true;
+        if (this.closed) {
+          sock.close();
+          reject(new MayaStreamError("maya_closed", "stream TTS engine closed"));
+          return;
+        }
+        this.sock = sock;
+        resolve(sock);
+      };
+      sock.onmessage = (ev) => this.onMessage(ev.data);
+      const lost = (why) => {
+        if (this.sock === sock) this.sock = null;
+        if (!opened) reject(new MayaStreamError("maya_ws_failed", why));
+        opened = true;
+        for (const ctx of [...this.contexts.values()]) ctx.fail(new MayaStreamError("maya_ws_closed", why));
+      };
+      sock.onerror = () => lost("WebSocket error");
+      sock.onclose = () => lost("WebSocket closed");
+    });
+    this.opening = opening;
+    const clear = () => {
+      if (this.opening === opening) this.opening = null;
+    };
+    opening.then(clear, clear);
+    return opening;
+  }
+  onMessage(data) {
+    if (typeof data === "string") {
+      let msg;
+      try {
+        msg = JSON.parse(data);
+      } catch {
+        return;
+      }
+      const cid2 = typeof msg.context_id === "string" ? msg.context_id : null;
+      const ctx = cid2 === null ? void 0 : this.contexts.get(cid2);
+      if (msg.type === "metadata") {
+        if (msg.sample_rate !== MAYA_SAMPLE_RATE || msg.encoding !== "pcm_s16le" || (msg.channels ?? 1) !== 1) {
+          console.warn(`[dsh-voice-mode] Maya stream metadata is not 24 kHz mono pcm_s16le; streaming off for ${this.cooldownMs} ms`);
+          this.downUntil = this.now() + this.cooldownMs;
+          for (const c of [...this.contexts.values()]) c.fail(new MayaStreamError("maya_bad_format", "unexpected stream format"));
+          this.sock?.close();
+        }
+        return;
+      }
+      if (!ctx) return;
+      if (msg.type === "audio" && typeof msg.audio === "string") ctx.audio(new Uint8Array(Buffer.from(msg.audio, "base64")));
+      else if (msg.type === "end") ctx.end(typeof msg.reason === "string" ? msg.reason : "");
+      else if (msg.type === "error") ctx.fail(new MayaStreamError(`maya_${typeof msg.code === "string" ? msg.code : "error"}`, typeof msg.error === "string" ? msg.error : "stream error"));
+      return;
+    }
+    let bytes = null;
+    if (data instanceof ArrayBuffer) bytes = new Uint8Array(data);
+    else if (ArrayBuffer.isView(data)) bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    if (!bytes || bytes.length < 4) return;
+    const n = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0, true);
+    if (4 + n > bytes.length) return;
+    const cid = Buffer.from(bytes.subarray(4, 4 + n)).toString("utf8");
+    this.contexts.get(cid)?.audio(bytes.subarray(4 + n));
+  }
+  /** Run one speak context; `deliver` gets ordered WAV segments and returns false to stop. */
+  stream(text, voice, deliver) {
+    const cid = `dsh${++this.nextId}`;
+    return new Promise((resolve, reject) => {
+      let done = false;
+      let pending = [];
+      let pendingBytes = 0;
+      let carry = null;
+      let emittedBytes = 0;
+      let firstEmitAt = 0;
+      let timer = null;
+      const arm = (ms, code, why) => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          this.sendCancel(cid);
+          settle(new MayaStreamError(code, why));
+        }, ms);
+      };
+      const settle = (err) => {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        this.contexts.delete(cid);
+        if (err) reject(err);
+        else resolve();
+      };
+      const flush = () => {
+        if (pendingBytes === 0) return true;
+        const pcm = new Uint8Array(pendingBytes);
+        let off = 0;
+        for (const p2 of pending) {
+          pcm.set(p2, off);
+          off += p2.length;
+        }
+        pending = [];
+        pendingBytes = 0;
+        if (firstEmitAt === 0) firstEmitAt = this.now();
+        emittedBytes += pcm.length;
+        const wav = pcm16ToWav(pcm);
+        if (deliver(Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength))) return true;
+        this.sendCancel(cid);
+        settle(abortError());
+        return false;
+      };
+      const ctx = {
+        audio: (raw) => {
+          if (done || raw.length === 0) return;
+          let pcm = raw;
+          if (carry) {
+            const joined = new Uint8Array(carry.length + raw.length);
+            joined.set(carry);
+            joined.set(raw, carry.length);
+            pcm = joined;
+            carry = null;
+          }
+          if (pcm.length % 2 === 1) {
+            carry = pcm.slice(pcm.length - 1);
+            pcm = pcm.subarray(0, pcm.length - 1);
+          }
+          if (pcm.length === 0) return;
+          pending.push(pcm.slice());
+          pendingBytes += pcm.length;
+          arm(this.idleTimeoutMs, "maya_ws_stalled", `no audio for ${this.idleTimeoutMs} ms`);
+          const leadMs = emittedBytes / BYTES_PER_MS - (this.now() - firstEmitAt);
+          if (emittedBytes === 0 || leadMs < this.leadMs || pendingBytes / BYTES_PER_MS >= this.segmentMs) flush();
+        },
+        end: (reason) => {
+          if (done) return;
+          if (reason === "cancelled") {
+            settle(abortError());
+            return;
+          }
+          if (flush()) settle();
+        },
+        fail: (err) => settle(err)
+      };
+      this.contexts.set(cid, ctx);
+      arm(this.firstAudioTimeoutMs, "maya_ws_timeout", `no audio within ${this.firstAudioTimeoutMs} ms`);
+      this.ensureSocket().then(
+        (sock) => {
+          if (done) return;
+          const msg = { type: "speak", context_id: cid, text, binary: true };
+          if (voice) msg.voice = voice;
+          if (this.options.language) msg.language = this.options.language;
+          try {
+            sock.send(JSON.stringify(msg));
+          } catch (e) {
+            settle(new MayaStreamError("maya_ws_failed", String(e)));
+          }
+        },
+        (err) => settle(err instanceof MayaStreamError ? err : new MayaStreamError("maya_ws_failed", String(err)))
+      );
+    });
+  }
+  sendCancel(cid) {
+    const sock = this.sock;
+    if (!sock || sock.readyState !== WS_OPEN) return;
+    try {
+      sock.send(JSON.stringify({ type: "cancel", context_id: cid }));
+    } catch {
+    }
+  }
+  /** Barge-in: cancel every open context now (no chunk is delivered after this). The socket stays open. */
+  interrupt() {
+    for (const [cid, ctx] of [...this.contexts]) {
+      this.sendCancel(cid);
+      ctx.fail(abortError());
+    }
+    this.http.interrupt?.();
+  }
+  status() {
+    return this.http.status?.() ?? { engine: "openai", ready: true, loading: false };
+  }
+  async close() {
+    this.closed = true;
+    this.interrupt();
+    const sock = this.sock;
+    this.sock = null;
+    try {
+      sock?.close();
+    } catch {
+    }
+    await this.http.close();
+  }
+};
+function abortError() {
+  const e = new Error("Maya stream interrupted");
+  e.name = "AbortError";
+  return e;
+}
+
 // src/engine-rebuild.ts
 function stableApiKeys(m) {
   if (m === null || typeof m !== "object" || Array.isArray(m)) return "";
@@ -5511,6 +5916,13 @@ var AttentionSpeechSchema = z2.object({
   questionTemplate: z2.string().default(ATTENTION_DEFAULTS.questionTemplate).description("Spoken when the agent asks the user a question on screen."),
   questionTools: z2.array(z2.string()).default(ATTENTION_DEFAULTS.questionTools).description('Tool-name substrings treated as "asking the user".')
 });
+var MayaTtsSchema = z2.object({
+  stream: z2.boolean().default(false).description("With ttsEngine=openai: stream each sentence over Maya's WebSocket (first audio in ~0.1 s); falls back to /audio/speech on failure. Off = unchanged."),
+  wsUrl: z2.string().default("").description("WebSocket URL, e.g. ws://192.168.1.239:8202/v1/tts/stream. Empty = derived from the openai baseUrl."),
+  language: z2.string().default("").description("Optional language hint (hi, en, ...). Empty = the server guesses from the script."),
+  firstAudioTimeoutMs: z2.number().min(500).max(3e4).default(3e3).description("No audio within this time = use /audio/speech for this sentence."),
+  idleTimeoutMs: z2.number().min(500).max(3e4).default(3e3).description("Longest gap between audio frames once a sentence started.")
+});
 var OpenAiTtsConfig = z2.object({
   baseUrl: z2.string().default("").description("API base URL, e.g. https://api.openai.com/v1, https://openrouter.ai/api/v1 or a self-hosted server."),
   apiKey: z2.string().role("secret").default("").description("Bearer key; leave empty for servers without auth."),
@@ -5578,6 +5990,7 @@ var Config = z2.object({
   remoteAsr: RemoteAsrConfig,
   progressSpeech: ProgressSpeechSchema,
   attentionSpeech: AttentionSpeechSchema,
+  mayaTts: MayaTtsSchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -5891,6 +6304,27 @@ function apply(ctx, config) {
     void asr.warmup();
   };
   warmupAsrIfCached();
+  const withMayaStream = (http, resolved) => {
+    const m = config.mayaTts;
+    if (!m?.stream) return http;
+    let wsUrl;
+    try {
+      wsUrl = mayaStreamUrl(m.wsUrl.trim() || resolved.baseUrl);
+    } catch (e) {
+      console.warn(`[dsh-voice-mode] mayaTts.stream is on but no usable WebSocket URL (set mayaTts.wsUrl or openaiTts.baseUrl); using /audio/speech: ${redactSecrets(e)}`);
+      return http;
+    }
+    return new MayaStreamTtsEngine({
+      wsUrl,
+      apiKey: resolved.apiKey || void 0,
+      voice: resolved.voice,
+      language: m.language.trim() || void 0,
+      http,
+      firstAudioTimeoutMs: m.firstAudioTimeoutMs,
+      idleTimeoutMs: m.idleTimeoutMs,
+      prewarm: true
+    });
+  };
   const makeEngine = (kind) => {
     if (kind === "edge") return new EdgeTtsEngine(vset.voice, vset.rate);
     if (kind === "mimo") {
@@ -5926,7 +6360,7 @@ function apply(ctx, config) {
         },
         { baseUrl: o.baseUrl, model: o.model, voice: o.voice, apiKey: o.apiKey, apiKeys: o.apiKeys }
       );
-      return new OpenAiTtsEngine({
+      const http = new OpenAiTtsEngine({
         baseUrl: resolved.baseUrl,
         // E1 多 key：预设专属 key 优先（换服务商不必再手改单个 key）。key 始终只在宿主侧。
         apiKey: resolved.apiKey || void 0,
@@ -5941,6 +6375,7 @@ function apply(ctx, config) {
           return local;
         }
       });
+      return withMayaStream(http, resolved);
     }
     if (kind === "kokoro") {
       return createSherpaKokoroEngine({
@@ -7045,6 +7480,7 @@ function ttsDebug(line) {
 export {
   AttentionSpeechSchema,
   Config,
+  MayaTtsSchema,
   MimoTtsConfig,
   OpenAiTtsConfig,
   ProgressSpeechSchema,
