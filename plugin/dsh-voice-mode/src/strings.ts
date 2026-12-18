@@ -486,6 +486,21 @@ export const zh = {
   remoteAsrTestNetwork: '网络错误',
   remoteAsrTestBadResponse: '响应不是有效的 JSON',
   remoteAsrTestRateLimited: '测试太频繁，请一分钟后再试',
+  // Maya patch A2/A3/A5: confirm card + voice log.
+  voiceHoldRisky: '语音指令已暂停：可能修改或发送内容。请检查后点「发送」。',
+  voiceHoldLong: '语音指令较长：请检查后点「发送」。',
+  voiceHoldUnchecked: '语音检查未响应。请检查指令后点「发送」。',
+  voiceHoldMatched: '命中',
+  voiceHoldSend: '发送',
+  voiceHoldEdit: '编辑',
+  voiceHoldCancel: '取消',
+  voiceHoldNote: '语音无法发送此内容，请点击按钮。',
+  voiceLogOpen: '语音日志',
+  voiceLogClose: '收起语音日志',
+  voiceLogDays: '天数',
+  voiceLogEmpty: '暂无记录。',
+  voiceLogFailed: '语音日志加载失败。',
+  voiceLogNote: '仅文本（无音频），保存在本机 {n} 天。',
 } as const
 
 export const en: Record<keyof typeof zh, string> = {
@@ -957,6 +972,21 @@ export const en: Record<keyof typeof zh, string> = {
   remoteAsrTestNetwork: 'network error',
   remoteAsrTestBadResponse: 'the response is not valid JSON',
   remoteAsrTestRateLimited: 'too many tests, retry in a minute',
+  // Maya patch A2/A3/A5: confirm card + voice log.
+  voiceHoldRisky: 'Voice prompt held: it may change or send something. Check it, then Send.',
+  voiceHoldLong: 'Long voice prompt: check it, then Send.',
+  voiceHoldUnchecked: 'The voice check did not answer. Check the prompt, then Send.',
+  voiceHoldMatched: 'Matched',
+  voiceHoldSend: 'Send',
+  voiceHoldEdit: 'Edit',
+  voiceHoldCancel: 'Cancel',
+  voiceHoldNote: 'Speech cannot send this. Click a button.',
+  voiceLogOpen: 'Voice log',
+  voiceLogClose: 'Hide voice log',
+  voiceLogDays: 'Days',
+  voiceLogEmpty: 'No entries.',
+  voiceLogFailed: 'Could not load the voice log.',
+  voiceLogNote: 'Text only (no audio), kept on this machine for {n} days.',
 }
 
 /**

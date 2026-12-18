@@ -484,6 +484,39 @@ export interface Config {
   talker: TalkerConfig
   turnSummary: TurnSummaryConfig
 }
+
+/** Maya patch A2: voice permission policy (risky voice prompts wait for an on-screen Send). */
+export interface VoicePolicyConfig {
+  mode: 'strict' | 'standard' | 'auto' | 'off'
+  riskyPatterns: string[]
+  safeTools: string[]
+}
+
+export declare const VoicePolicySchema: z<VoicePolicyConfig>
+
+/** Maya patch A3: read-back of long or risky voice prompts. */
+export interface ReadBackConfig {
+  enabled: boolean | 'auto'
+  minWords: number
+  maxSpokenWords: number
+}
+
+export declare const ReadBackSchema: z<ReadBackConfig>
+
+/** Maya patch A5: host-side JSONL voice audit log (text only). */
+export interface VoiceAuditConfig {
+  enabled: boolean | 'auto'
+  retentionDays: number
+}
+
+export declare const VoiceAuditSchema: z<VoiceAuditConfig>
+
+/** Maya patch A2/A3/A5 keys (interface merging keeps upstream Config lines unchanged). */
+export interface Config {
+  voicePolicy: VoicePolicyConfig
+  readBack: ReadBackConfig
+  voiceAudit: VoiceAuditConfig
+}
 `
 {
   const dtsOut = join(outdir, 'index.d.ts')

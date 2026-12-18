@@ -1,8 +1,8 @@
-globalThis.__DSHVM_BUILD_TAG__ = "3d2da96";
+globalThis.__DSHVM_BUILD_TAG__ = "0945050";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
-import { dirname as dirname2, join as join5 } from "node:path";
+import { dirname as dirname2, join as join6 } from "node:path";
 import { homedir as homedir2 } from "node:os";
 import { rm } from "node:fs/promises";
 
@@ -5788,7 +5788,22 @@ var en = {
   remoteAsrTestRedirect: "the server asked for a redirect (refused for safety)",
   remoteAsrTestNetwork: "network error",
   remoteAsrTestBadResponse: "the response is not valid JSON",
-  remoteAsrTestRateLimited: "too many tests, retry in a minute"
+  remoteAsrTestRateLimited: "too many tests, retry in a minute",
+  // Maya patch A2/A3/A5: confirm card + voice log.
+  voiceHoldRisky: "Voice prompt held: it may change or send something. Check it, then Send.",
+  voiceHoldLong: "Long voice prompt: check it, then Send.",
+  voiceHoldUnchecked: "The voice check did not answer. Check the prompt, then Send.",
+  voiceHoldMatched: "Matched",
+  voiceHoldSend: "Send",
+  voiceHoldEdit: "Edit",
+  voiceHoldCancel: "Cancel",
+  voiceHoldNote: "Speech cannot send this. Click a button.",
+  voiceLogOpen: "Voice log",
+  voiceLogClose: "Hide voice log",
+  voiceLogDays: "Days",
+  voiceLogEmpty: "No entries.",
+  voiceLogFailed: "Could not load the voice log.",
+  voiceLogNote: "Text only (no audio), kept on this machine for {n} days."
 };
 
 // src/llm-correct.ts
@@ -6802,11 +6817,11 @@ function decodeBase64Audio(data) {
     throw new MimoTtsError("mimo_bad_audio", "audio payload is not valid base64");
   }
   const padLen = raw.length % 4 === 0 ? 0 : 4 - raw.length % 4;
-  const clean = padLen > 0 ? raw + "=".repeat(padLen) : raw;
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(clean)) {
+  const clean2 = padLen > 0 ? raw + "=".repeat(padLen) : raw;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(clean2)) {
     throw new MimoTtsError("mimo_bad_audio", "audio payload is not valid base64");
   }
-  return Buffer.from(clean, "base64");
+  return Buffer.from(clean2, "base64");
 }
 var MimoTtsEngine2 = class {
   voice;
@@ -7164,6 +7179,498 @@ function remoteAsrTestHandler(d) {
   };
 }
 
+// src/voice-policy.ts
+var VOICE_POLICY_DEFAULTS = {
+  mode: "auto",
+  riskyPatterns: [],
+  safeTools: []
+};
+var READ_BACK_DEFAULTS = {
+  enabled: "auto",
+  minWords: 25,
+  maxSpokenWords: 12
+};
+var BUILTIN_RISKY_PATTERNS = [
+  // English: destroy / remove
+  "delet*",
+  "remov*",
+  "rm",
+  "rmdir",
+  "unlink",
+  "wipe*",
+  "eras*",
+  "destroy*",
+  "purg*",
+  "truncat*",
+  "drop",
+  "drops",
+  "dropped",
+  "dropping",
+  "overwrit*",
+  "uninstall*",
+  "kill",
+  "kills",
+  "killed",
+  "pkill",
+  "shutdown",
+  "reboot*",
+  // English: ship / change shared state
+  "deploy*",
+  "push",
+  "pushes",
+  "pushed",
+  "pushing",
+  "merg*",
+  "publish*",
+  "releas*",
+  "rollback*",
+  "roll back",
+  "revert*",
+  "reset*",
+  "force*",
+  "revok*",
+  "rebase*",
+  "approv*",
+  "sudo",
+  "chmod",
+  "chown",
+  // English: send / pay / share
+  "send",
+  "sends",
+  "sending",
+  "sent",
+  "email*",
+  "e-mail*",
+  "mail",
+  "mails",
+  "post",
+  "posted",
+  "posting",
+  "share",
+  "shared",
+  "sharing",
+  "upload*",
+  "transfer*",
+  "pay",
+  "pays",
+  "paid",
+  "paying",
+  "payment*",
+  "payout*",
+  "refund*",
+  "invoice*",
+  "wire",
+  "withdraw*",
+  "charge",
+  "charged",
+  "charging",
+  "cancel subscription",
+  "unsubscribe*",
+  // Hinglish (romanised)
+  "hata*",
+  "mita*",
+  "mitta*",
+  "bhej*",
+  "bhugtan*",
+  "uda do",
+  "udao",
+  "udaa do",
+  "nikal do",
+  "khatam kar*",
+  "live kar*",
+  "live karo",
+  "paise bhej*",
+  "paisa bhej*",
+  "saaf kar do",
+  // Hindi (Devanagari)
+  "\u092E\u093F\u091F\u093E*",
+  "\u092E\u093F\u091F\u093E\u0913",
+  "\u0939\u091F\u093E*",
+  "\u092D\u0947\u091C*",
+  "\u092D\u0941\u0917\u0924\u093E\u0928*",
+  "\u0921\u093F\u0932\u0940\u091F*",
+  "\u0921\u093F\u0932\u093F\u091F*",
+  "\u0921\u093F\u092A\u094D\u0932\u0949\u092F*",
+  "\u0921\u093F\u092A\u094D\u0932\u094B\u092F*",
+  "\u092A\u0941\u0936*",
+  "\u091F\u094D\u0930\u093E\u0902\u0938\u092B\u0930*",
+  "\u092E\u0930\u094D\u091C*",
+  "\u0930\u0940\u0938\u0947\u091F*",
+  "\u0930\u093F\u0938\u0947\u091F*",
+  "\u092A\u092C\u094D\u0932\u093F\u0936*",
+  "\u0908\u092E\u0947\u0932*",
+  "\u0930\u093F\u092B\u0902\u0921*",
+  "\u092A\u0947\u092E\u0947\u0902\u091F*",
+  "\u0909\u0921\u093C\u093E \u0926\u094B",
+  "\u0909\u0921\u093C\u093E\u0913",
+  "\u0928\u093F\u0915\u093E\u0932 \u0926\u094B",
+  "\u0916\u0924\u094D\u092E \u0915\u0930*",
+  "\u0938\u093E\u092B\u093C \u0915\u0930 \u0926\u094B",
+  "\u0938\u093E\u092B \u0915\u0930 \u0926\u094B"
+];
+var BUILTIN_SAFE_PHRASES = [
+  "drop-down",
+  "drop down menu",
+  "drop-down menu",
+  "dropdown",
+  "drop down list",
+  "drop-down list",
+  "push notification",
+  "push notifications",
+  "push-to-talk",
+  "push to talk",
+  "post request",
+  "post requests",
+  "post method",
+  "http post",
+  "blog post draft",
+  "git status",
+  "git diff",
+  "git log",
+  "release notes padho",
+  "read the release notes"
+];
+function voiceWords(text) {
+  if (typeof text !== "string") return [];
+  return text.toLowerCase().normalize("NFC").match(/[\p{L}\p{M}\p{N}_]+(?:[-'][\p{L}\p{M}\p{N}_]+)*/gu) ?? [];
+}
+function compile(pattern) {
+  const words = String(pattern ?? "").toLowerCase().normalize("NFC").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return null;
+  const parts = words.map((w) => w.endsWith("*") && w.length > 1 ? { stem: w.slice(0, -1), prefix: true } : { stem: w, prefix: false });
+  return { source: pattern.trim(), parts };
+}
+function tokenMatches(token, part) {
+  const pieces = token.includes("-") ? [token, ...token.split("-")] : [token];
+  return pieces.some((p2) => part.prefix ? p2.startsWith(part.stem) : p2 === part.stem);
+}
+function removePhrases(tokens, phrases) {
+  const out = tokens.slice();
+  for (const phrase of phrases) {
+    const p2 = voiceWords(phrase);
+    if (p2.length === 0) continue;
+    for (let i = 0; i + p2.length <= out.length; i++) {
+      let ok = true;
+      for (let k = 0; k < p2.length; k++) if (out[i + k] !== p2[k]) {
+        ok = false;
+        break;
+      }
+      if (ok) out.splice(i, p2.length, "");
+    }
+  }
+  return out.filter(Boolean);
+}
+function classifyVoicePrompt(text, cfg) {
+  const safe = [...BUILTIN_SAFE_PHRASES, ...Array.isArray(cfg?.safeTools) ? cfg.safeTools : []];
+  const tokens = removePhrases(voiceWords(text), safe);
+  if (tokens.length === 0) return { risky: false, matched: [] };
+  const patterns = [...BUILTIN_RISKY_PATTERNS, ...Array.isArray(cfg?.riskyPatterns) ? cfg.riskyPatterns : []];
+  const matched = [];
+  for (const raw of patterns) {
+    const c = compile(raw);
+    if (!c || matched.includes(c.source)) continue;
+    for (let i = 0; i + c.parts.length <= tokens.length; i++) {
+      let ok = true;
+      for (let k = 0; k < c.parts.length; k++) if (!tokenMatches(tokens[i + k], c.parts[k])) {
+        ok = false;
+        break;
+      }
+      if (ok) {
+        matched.push(c.source);
+        break;
+      }
+    }
+  }
+  return matched.length > 0 ? { risky: true, matched, reason: "risky-pattern" } : { risky: false, matched: [] };
+}
+function effectivePolicyMode(cfg, remoteAsrOn) {
+  const m = cfg?.mode ?? VOICE_POLICY_DEFAULTS.mode;
+  if (m === "off") return "off";
+  if (m === "standard") return "standard";
+  if (m === "auto") return remoteAsrOn ? "strict" : "off";
+  return "strict";
+}
+function readBackOn(cfg, remoteAsrOn) {
+  const e = cfg?.enabled ?? READ_BACK_DEFAULTS.enabled;
+  return e === true || e === "auto" && remoteAsrOn;
+}
+var VOICE_GUARD_LINES = {
+  hinglish: { confirm: "Screen pe confirm karo.", readBack: "Aap keh rahe ho: {text}", pressSend: "Screen pe Send dabao." },
+  en: { confirm: "Please confirm on screen.", readBack: "You said: {text}", pressSend: "Press Send on screen." }
+};
+function readBackExcerpt(text, max) {
+  const words = String(text ?? "").trim().split(/\s+/).filter(Boolean);
+  const n = Math.max(1, Math.floor(max) || READ_BACK_DEFAULTS.maxSpokenWords);
+  return words.length > n ? words.slice(0, n).join(" ") + "\u2026" : words.join(" ");
+}
+function countWords(text) {
+  return String(text ?? "").trim().split(/\s+/).filter(Boolean).length;
+}
+function decideVoicePrompt(text, o) {
+  const mode = effectivePolicyMode(o.policy, o.remoteAsrOn);
+  const rb = readBackOn(o.readBack, o.remoteAsrOn);
+  const cls = mode === "off" && !rb ? { risky: false, matched: [] } : classifyVoicePrompt(text, o.policy);
+  const minWords = typeof o.readBack?.minWords === "number" ? o.readBack.minWords : READ_BACK_DEFAULTS.minWords;
+  const maxSpoken = typeof o.readBack?.maxSpokenWords === "number" ? o.readBack.maxSpokenWords : READ_BACK_DEFAULTS.maxSpokenWords;
+  const lines = VOICE_GUARD_LINES[o.lang] ?? VOICE_GUARD_LINES.hinglish;
+  const echo = (suffix) => rb && o.quote ? `${lines.readBack.replace("{text}", readBackExcerpt(text, maxSpoken))} ${suffix}` : suffix;
+  if (cls.risky && (mode === "strict" || rb)) {
+    return { hold: true, reason: "risky", matched: cls.matched, policy: mode === "strict" ? "strict:risky" : `${mode}:risky+readback`, line: echo(lines.confirm) };
+  }
+  if (rb && countWords(text) > minWords) {
+    return { hold: true, reason: "long", matched: [], policy: "readback:long", line: echo(lines.pressSend) };
+  }
+  return { hold: false, matched: cls.matched, policy: cls.risky ? `${mode}:risky` : "pass", line: null };
+}
+
+// src/voice-audit.ts
+import { appendFile, chmod, mkdir as mkdir2, readdir as readdir2, readFile as readFile2, unlink as unlink2 } from "node:fs/promises";
+import { join as join5 } from "node:path";
+var VOICE_AUDIT_DEFAULTS = { enabled: "auto", retentionDays: 14 };
+var VOICE_AUDIT_DIR = "voice-audit";
+var MAX_FIELD = 2e3;
+var FILE_RE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
+var DAY_MS = 864e5;
+var ACTIONS = /* @__PURE__ */ new Set(["sent", "held", "dropped", "status-answered", "chat-answered", "control", "confirmed", "edited"]);
+function voiceAuditOn(cfg, remoteAsrOn) {
+  const e = cfg?.enabled ?? VOICE_AUDIT_DEFAULTS.enabled;
+  return e === true || e === "auto" && remoteAsrOn;
+}
+function auditDay(t) {
+  return new Date(t).toISOString().slice(0, 10);
+}
+function clean(v) {
+  const s = typeof v === "string" ? v : v == null ? "" : String(v);
+  const r = redactSecrets(s);
+  return r.length > MAX_FIELD ? r.slice(0, MAX_FIELD) + "\u2026" : r;
+}
+function sanitizeAuditEntry(e) {
+  const out = {
+    t: Number.isFinite(e.t) ? e.t : Date.now(),
+    sessionId: clean(e.sessionId).slice(0, 200),
+    heard: clean(e.heard),
+    sent: e.sent == null ? null : clean(e.sent),
+    action: ACTIONS.has(e.action) ? e.action : "control"
+  };
+  if (e.route) out.route = clean(e.route).slice(0, 100);
+  if (e.policy) out.policy = clean(e.policy).slice(0, 200);
+  if (e.reason) out.reason = clean(e.reason).slice(0, 500);
+  return out;
+}
+var VoiceAuditLog = class {
+  dir;
+  cfg;
+  autoOn;
+  now;
+  lastPruneDay = "";
+  warned = false;
+  constructor(o) {
+    this.dir = o.dir;
+    this.cfg = o.config;
+    this.autoOn = o.remoteAsrOn;
+    this.now = o.now ?? Date.now;
+  }
+  enabled() {
+    return voiceAuditOn(this.cfg(), this.autoOn());
+  }
+  retentionDays() {
+    const d = this.cfg()?.retentionDays;
+    return typeof d === "number" && Number.isFinite(d) && d >= 1 ? Math.min(3650, Math.floor(d)) : VOICE_AUDIT_DEFAULTS.retentionDays;
+  }
+  warn(e) {
+    if (this.warned) return;
+    this.warned = true;
+    console.warn(`[dsh-voice-mode] voice audit log write failed (${this.dir}): ${redactSecrets(e instanceof Error ? e.message : String(e))}`);
+  }
+  chain = Promise.resolve();
+  /** Resolves when every queued write / prune has finished (tests, shutdown). */
+  flush() {
+    return this.chain;
+  }
+  enqueue(job) {
+    this.chain = this.chain.then(job).catch((err) => this.warn(err));
+  }
+  record(e) {
+    if (!this.enabled()) return;
+    let entry;
+    try {
+      entry = sanitizeAuditEntry({ ...e, t: Number.isFinite(e?.t) ? e.t : this.now() });
+    } catch (err) {
+      this.warn(err);
+      return;
+    }
+    const file = join5(this.dir, `${auditDay(entry.t)}.jsonl`);
+    this.enqueue(async () => {
+      await mkdir2(this.dir, { recursive: true, mode: 448 });
+      await chmod(this.dir, 448).catch(() => void 0);
+      await appendFile(file, JSON.stringify(entry) + "\n", { mode: 384 });
+      await chmod(file, 384).catch(() => void 0);
+    });
+    this.maybePrune();
+  }
+  /** Daily prune (called from record and from the host timer). */
+  maybePrune() {
+    const day = auditDay(this.now());
+    if (day === this.lastPruneDay) return;
+    this.lastPruneDay = day;
+    this.enqueue(async () => {
+      await this.prune();
+    });
+  }
+  /** Delete day files older than retentionDays. Resolves to the number of files removed. */
+  async prune() {
+    let removed = 0;
+    let names;
+    try {
+      names = await readdir2(this.dir);
+    } catch {
+      return 0;
+    }
+    const cutoff = auditDay(this.now() - (this.retentionDays() - 1) * DAY_MS);
+    for (const name2 of names) {
+      const m = FILE_RE.exec(name2);
+      if (!m || m[1] >= cutoff) continue;
+      try {
+        await unlink2(join5(this.dir, name2));
+        removed++;
+      } catch {
+      }
+    }
+    return removed;
+  }
+  /** Newest first, last `days` days (1..retentionDays), at most `limit` entries. */
+  async read(days, limit = 500) {
+    const n = Math.max(1, Math.min(this.retentionDays(), Math.floor(Number(days)) || 1));
+    const out = [];
+    for (let i = 0; i < n && out.length < limit; i++) {
+      const file = join5(this.dir, `${auditDay(this.now() - i * DAY_MS)}.jsonl`);
+      let text = "";
+      try {
+        text = await readFile2(file, "utf8");
+      } catch {
+        continue;
+      }
+      const lines = text.split("\n").filter(Boolean);
+      for (let k = lines.length - 1; k >= 0 && out.length < limit; k--) {
+        try {
+          out.push(sanitizeAuditEntry(JSON.parse(lines[k])));
+        } catch {
+        }
+      }
+    }
+    return out;
+  }
+};
+
+// src/voice-guard-route.ts
+var VOICE_POLICY_PATH = "/voice-policy";
+var VOICE_POLICY_DECISION_PATH = "/voice-policy/decision";
+var VOICE_AUDIT_PATH = "/voice-audit";
+var DECISIONS = {
+  send: { action: "confirmed", reason: "send clicked on screen" },
+  edit: { action: "edited", reason: "edit clicked on screen" },
+  cancel: { action: "dropped", reason: "cancel clicked on screen" },
+  held: { action: "held", reason: "speech while a confirm card was open" }
+};
+function postGuard(d, req, res) {
+  if (d.denyNonLoopback(req, res)) return true;
+  if (req.method !== "POST") {
+    res.setHeader("allow", "POST");
+    d.respond(res, 405, { code: "method_not_allowed", error: "POST required" });
+    return true;
+  }
+  return d.denyCrossOrigin(req, res);
+}
+function parse(body) {
+  try {
+    const p2 = JSON.parse(body || "{}");
+    return {
+      sid: typeof p2.sessionId === "string" ? p2.sessionId.slice(0, 200) : "",
+      text: typeof p2.text === "string" ? p2.text : "",
+      decision: typeof p2.decision === "string" ? p2.decision : ""
+    };
+  } catch {
+    return { sid: "", text: "", decision: "" };
+  }
+}
+function voicePolicyHandler(d) {
+  return (req, res) => {
+    if (postGuard(d, req, res)) return;
+    d.readBody(req, res, (body) => {
+      const { sid, text } = parse(body);
+      if (!d.enabled()) {
+        d.respond(res, 200, { hold: false, matched: [], off: true });
+        return;
+      }
+      if (!sid || !text.trim()) {
+        d.respond(res, 400, { code: "bad_request", error: "sessionId and text required" });
+        return;
+      }
+      if (!d.allow(`policy:${sid}`, 20, 1e4)) {
+        d.audit?.record({ t: Date.now(), sessionId: sid, heard: text, sent: null, action: "held", policy: "rate-limited", reason: "policy check rate limited" });
+        d.respond(res, 200, { hold: true, reason: "unchecked", matched: [] });
+        return;
+      }
+      const r = d.decide(sid, text);
+      if (r.hold) {
+        d.audit?.record({ t: Date.now(), sessionId: sid, heard: text, sent: null, action: "held", policy: r.policy, reason: r.matched.length ? `matched: ${r.matched.join(", ")}` : r.reason });
+        if (r.line) d.speak(sid, r.line);
+      } else {
+        d.audit?.record({ t: Date.now(), sessionId: sid, heard: text, sent: text, action: "sent", policy: r.policy, ...r.matched.length ? { reason: `matched: ${r.matched.join(", ")}` } : {} });
+      }
+      d.respond(res, 200, { hold: r.hold, matched: r.matched, ...r.reason ? { reason: r.reason } : {}, ...r.line ? { line: r.line } : {} });
+    });
+  };
+}
+function voicePolicyDecisionHandler(d) {
+  return (req, res) => {
+    if (postGuard(d, req, res)) return;
+    d.readBody(req, res, (body) => {
+      const { sid, text, decision } = parse(body);
+      const known = DECISIONS[decision];
+      if (!d.enabled() || !sid || !known) {
+        d.respond(res, 200, { ok: false });
+        return;
+      }
+      if (!d.allow(`policy-decision:${sid}`, 30, 1e4)) {
+        d.respond(res, 429, { code: "rate_limited", error: "too many decisions" });
+        return;
+      }
+      d.audit?.record({ t: Date.now(), sessionId: sid, heard: text, sent: decision === "send" ? text : null, action: known.action, policy: "on-screen", reason: known.reason });
+      d.respond(res, 200, { ok: true });
+    });
+  };
+}
+function voiceAuditHandler(d) {
+  return (req, res) => {
+    if (d.denyNonLoopback(req, res)) return;
+    if (req.method !== "GET") {
+      res.setHeader("allow", "GET");
+      d.respond(res, 405, { code: "method_not_allowed", error: "GET required" });
+      return;
+    }
+    if (d.denyCrossOrigin(req, res)) return;
+    if (!d.allow("voice-audit", 30, 6e4)) {
+      d.respond(res, 429, { code: "rate_limited", error: "too many requests" });
+      return;
+    }
+    let days = 1;
+    try {
+      days = Number(new URL(req.url ?? "", "http://x").searchParams.get("days") ?? "1") || 1;
+    } catch {
+      days = 1;
+    }
+    if (!d.enabled()) {
+      d.respond(res, 200, { enabled: false, retentionDays: d.retentionDays(), entries: [] });
+      return;
+    }
+    void d.read(days).then(
+      (entries) => d.respond(res, 200, { enabled: true, retentionDays: d.retentionDays(), entries }),
+      () => d.respond(res, 500, { code: "internal", error: "voice log unavailable" })
+    );
+  };
+}
+
 // src/index.ts
 var BUILD_TAG = (() => {
   const v = globalThis.__DSHVM_BUILD_TAG__;
@@ -7198,7 +7705,7 @@ var respondJson2 = (res, status, payload) => {
 var VOICE_SPOKEN_SECTION = "voice-mode:spoken-format";
 var VOICE_SPOKEN_SECTION_ORDER = 10300;
 var inject = ["webServer", "settings", "sessions"];
-var defaultModelCacheDir = () => process.platform === "win32" ? join5(process.env.LOCALAPPDATA ?? join5(homedir2(), "AppData", "Local"), "dsh-voice-mode", "models") : join5(homedir2(), ".cache", "dsh-voice-mode", "models");
+var defaultModelCacheDir = () => process.platform === "win32" ? join6(process.env.LOCALAPPDATA ?? join6(homedir2(), "AppData", "Local"), "dsh-voice-mode", "models") : join6(homedir2(), ".cache", "dsh-voice-mode", "models");
 var VOICE_SETTINGS_DEFAULTS = {
   ttsEngine: "edge",
   kokoroModel: "int8",
@@ -7440,6 +7947,20 @@ var TurnSummarySchema = z2.object({
   english: SummaryTemplatesSchema(TURN_SUMMARY_DEFAULTS.english),
   useTalker: z2.boolean().default(false).description("One-sentence talker summary instead of the template (template on timeout).")
 });
+var VoicePolicySchema = z2.object({
+  mode: z2.union([z2.const("auto"), z2.const("strict"), z2.const("standard"), z2.const("off")]).default(VOICE_POLICY_DEFAULTS.mode).description("strict = risky voice prompts wait for an on-screen Send; standard = never held (audit only); 'auto' = strict only when remoteAsr is configured, else off."),
+  riskyPatterns: z2.array(z2.string()).default([]).description("Extra risky patterns: word, stem* or a phrase (added to the built-in en/hi/Hinglish list)."),
+  safeTools: z2.array(z2.string()).default([]).description('Safe phrases / tool or command names never counted as risky (e.g. "drop-down", "git status").')
+});
+var ReadBackSchema = z2.object({
+  enabled: z2.union([z2.boolean(), z2.const("auto")]).default(READ_BACK_DEFAULTS.enabled).description(`Speak "Aap keh rahe ho: ..." and wait for an on-screen Send/Edit. 'auto' = only when remoteAsr is configured.`),
+  minWords: z2.number().min(1).max(500).default(READ_BACK_DEFAULTS.minWords).description("Prompts with more words than this are read back."),
+  maxSpokenWords: z2.number().min(1).max(60).default(READ_BACK_DEFAULTS.maxSpokenWords).description("At most this many words are spoken back.")
+});
+var VoiceAuditSchema = z2.object({
+  enabled: z2.union([z2.boolean(), z2.const("auto")]).default(VOICE_AUDIT_DEFAULTS.enabled).description("Record heard/sent text and decisions per voice session. 'auto' = only when remoteAsr is configured."),
+  retentionDays: z2.number().min(1).max(3650).default(VOICE_AUDIT_DEFAULTS.retentionDays).description("Day files older than this are deleted.")
+});
 var TalkerSchema = z2.object({
   baseUrl: z2.string().default(TALKER_DEFAULTS.baseUrl).description("OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model)."),
   model: z2.string().default(TALKER_DEFAULTS.model).description("Model name for the OpenAI-compatible endpoint, e.g. qwen4-35b-a3b."),
@@ -7521,6 +8042,9 @@ var Config = z2.object({
   statusSpeech: StatusSpeechSchema,
   talker: TalkerSchema,
   turnSummary: TurnSummarySchema,
+  voicePolicy: VoicePolicySchema,
+  readBack: ReadBackSchema,
+  voiceAudit: VoiceAuditSchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -7711,6 +8235,11 @@ function apply(ctx, config) {
     }
   })();
   const settingsFile = settingsFilePath(profileHome);
+  const voiceAudit = new VoiceAuditLog({
+    dir: join6(dirname2(settingsFile), VOICE_AUDIT_DIR),
+    config: () => config.voiceAudit,
+    remoteAsrOn: () => effectiveRemoteAsr(vset, config.remoteAsr) !== null
+  });
   const resolveSettings = (o) => createVoiceSettingsSchema(voiceSettingsFromConfig(config))(o);
   let overrides = {};
   if (useLegacySettings && legacySettings && typeof legacySettings.register === "function") {
@@ -7804,6 +8333,7 @@ function apply(ctx, config) {
     onRemoteAsrFailure: (sid, streakStart) => {
       const notice = effectiveRemoteAsr(vset, config.remoteAsr)?.failureNotice?.trim();
       if (streakStart && notice && sid === activeVoiceSession && vset.readAloud !== "off") queue.enqueue(sid, notice);
+      voiceAudit.record({ t: Date.now(), sessionId: sid, heard: "", sent: null, action: "dropped", reason: "remote ASR failed (P0-1 drop)" });
     },
     // Maya patch P1-5: passive remote ASR timing (only called when remote ASR is configured).
     onRemoteAsrTiming: (sid, ms, status2) => latency.noteRemoteAsr(sid, ms, status2, Date.now()),
@@ -7977,6 +8507,7 @@ function apply(ctx, config) {
     talkTimeoutMs: () => config.talker?.timeoutMs ?? TALKER_DEFAULTS.timeoutMs
   });
   const wantToolResults = () => status.enabled() && status.cfg().useTalker || turnSummary.enabled() && turnSummary.cfg().useTalker;
+  const voiceGuardOn = () => effectivePolicyMode(config.voicePolicy, remoteAsrOn()) !== "off" || readBackOn(config.readBack, remoteAsrOn()) || voiceAudit.enabled();
   ctx.on("session/event", (session, event) => {
     const sid = session?.id;
     if (!sid || sid !== activeVoiceSession) return;
@@ -8215,6 +8746,46 @@ function apply(ctx, config) {
       })
     })
   );
+  const guardDeps = {
+    denyNonLoopback,
+    denyCrossOrigin,
+    allow: (key2, max, windowMs) => limiter.hit(key2, max, windowMs),
+    respond: respondJson2,
+    readBody: (req, res, onBody) => collectBody(req, res, MAX_JSON_BODY, onBody),
+    enabled: () => config.enabled && voiceGuardOn(),
+    decide: (sid, text) => decideVoicePrompt(text, {
+      policy: config.voicePolicy,
+      readBack: config.readBack,
+      remoteAsrOn: remoteAsrOn(),
+      lang: resolveSpokenLang(config.progressSpeech?.language, detectSpokenLang(text) ?? spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice)),
+      // the user's own words are quoted only to a voice the user configured (not the public Edge voice)
+      quote: vset.ttsEngine !== "edge"
+    }),
+    speak: (sid, line) => {
+      if (sid === activeVoiceSession && vset.readAloud !== "off" && !readMuted.has(sid)) queue.enqueue(sid, line);
+    },
+    audit: voiceAudit
+  };
+  ctx.effect(() => ctx.webServer.register({ kind: "exact", path: `${base}${VOICE_POLICY_PATH}`, handler: voicePolicyHandler(guardDeps) }));
+  ctx.effect(() => ctx.webServer.register({ kind: "exact", path: `${base}${VOICE_POLICY_DECISION_PATH}`, handler: voicePolicyDecisionHandler(guardDeps) }));
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: "exact",
+      path: `${base}${VOICE_AUDIT_PATH}`,
+      handler: voiceAuditHandler({
+        denyNonLoopback,
+        denyCrossOrigin,
+        allow: (key2, max, windowMs) => limiter.hit(key2, max, windowMs),
+        respond: respondJson2,
+        enabled: () => voiceAudit.enabled(),
+        retentionDays: () => voiceAudit.retentionDays(),
+        read: (days) => voiceAudit.read(days)
+      })
+    })
+  );
+  voiceAudit.maybePrune();
+  const voiceAuditPrune = setInterval(() => voiceAudit.maybePrune(), 36e5);
+  ctx.effect(() => () => clearInterval(voiceAuditPrune));
   ctx.effect(
     () => ctx.webServer.register({
       kind: "exact",
@@ -8265,7 +8836,9 @@ function apply(ctx, config) {
           // （插件升级后只刷新页面不重启宿主时，宿主侧修复不会生效，需明确提示）。
           buildTag: BUILD_TAG,
           // Maya patch P2-9: present only when on (payload unchanged when off).
-          ...status.enabled() ? { statusSpeech: true } : {}
+          ...status.enabled() ? { statusSpeech: true } : {},
+          // Maya patch A2/A3/A5: present only when on (payload unchanged when off).
+          ...voiceGuardOn() ? { voiceGuard: true } : {}
         });
       }
     })
@@ -8400,6 +8973,7 @@ function apply(ctx, config) {
             return;
           }
           const handled = status.handle(sid, text, () => vset.readAloud !== "off" && !readMuted.has(sid));
+          if (handled) voiceAudit.record({ t: Date.now(), sessionId: sid, heard: text, sent: null, action: "status-answered" });
           respondJson2(res, 200, { handled });
         });
       }
@@ -8604,7 +9178,7 @@ function apply(ctx, config) {
             respondJson2(res, 400, { code: "bad_request", error: "invalid json" });
             return;
           }
-          const dirs = engine === "kokoro" ? [kokoroModelDir("int8"), kokoroModelDir("fp32")].map((d) => join5(config.cacheDir, d)) : [join5(config.cacheDir, TTS_MODEL_REPO)];
+          const dirs = engine === "kokoro" ? [kokoroModelDir("int8"), kokoroModelDir("fp32")].map((d) => join6(config.cacheDir, d)) : [join6(config.cacheDir, TTS_MODEL_REPO)];
           void Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))).then(() => {
             if (engineKind === engine) {
               queue.setEngine(makeEngine(engine));
@@ -8789,7 +9363,7 @@ function apply(ctx, config) {
         if (denyNonLoopback(req, res)) return;
         if (req.method === "GET") {
           const view = buildSettingsGetView(vset, config);
-          respondJson2(res, 200, { managedBy: settingsScopeRef ? "dsh" : "plugin", ...view, ...mayaSettingsView(config.progressSpeech, config.attentionSpeech, remoteAsrOn()) });
+          respondJson2(res, 200, { managedBy: settingsScopeRef ? "dsh" : "plugin", ...view, ...mayaSettingsView(config.progressSpeech, config.attentionSpeech, remoteAsrOn()), ...voiceAudit.enabled() ? { voiceAudit: true } : {} });
           return;
         }
         if (req.method !== "POST") {
@@ -9137,11 +9711,14 @@ export {
   MimoTtsConfig,
   OpenAiTtsConfig,
   ProgressSpeechSchema,
+  ReadBackSchema,
   RemoteAsrConfig,
   SpokenStyleSchema,
   StatusSpeechSchema,
   TalkerSchema,
   TurnSummarySchema,
+  VoiceAuditSchema,
+  VoicePolicySchema,
   VoiceSettingsSchema,
   apply,
   createVoiceSettingsSchema,
