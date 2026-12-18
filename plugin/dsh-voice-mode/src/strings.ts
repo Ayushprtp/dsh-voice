@@ -446,6 +446,8 @@ export const zh = {
   previewEngine: '试听失败：引擎未就绪（本地模型下载中、初始化失败或子进程异常），请稍后再试或在设置面板查看 TTS 状态',
   previewText: '试听失败：合成引擎产出空音频（音色与语种可能不匹配），请更换音色或检查语言设置',
   voiceHintChineseVoice: '提示：当前是中文音色；若主要用英文对话，建议在列表中选择英文音色（en-…）。',
+  // Maya patch P0-4
+  voiceHintHinglishChineseVoice: '警告：语音进度/提醒播报为 Hinglish（progressSpeech.language 为 hinglish 或 auto），中文音色读不准 Hinglish。请选择英文或印地语音色（如 en-IN-…、hi-IN-…），或把 language 设为 en。',
   voiceHintEnglishVoice: '提示：当前是英文音色，朗读中文回复效果不佳；中文对话建议选择中文音色（zh-…）。',
 } as const
 
@@ -878,6 +880,8 @@ export const en: Record<keyof typeof zh, string> = {
   previewEngine: 'Preview failed: engine not ready (local model downloading, init failed, or worker crashed) — retry later or check TTS status in settings',
   previewText: 'Preview failed: the engine produced empty audio (voice and language may not match) — pick another voice',
   voiceHintChineseVoice: 'Note: this is a Chinese voice. For English replies, pick an English voice (en-…) from the list.',
+  // Maya patch P0-4
+  voiceHintHinglishChineseVoice: 'Warning: spoken progress/attention lines are in Hinglish (progressSpeech.language is hinglish or auto) and a Chinese voice cannot pronounce Hinglish. Pick an English or Hindi voice (e.g. en-IN-…, hi-IN-…) or set language to en.',
   voiceHintEnglishVoice: 'Note: this is an English voice and reads Chinese replies poorly. For Chinese conversations, pick a Chinese voice (zh-…).',
 }
 

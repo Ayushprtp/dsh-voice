@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "2d0f1c4";
+globalThis.__DSHVM_BUILD_TAG__ = "b5e2ca2";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -145,6 +145,111 @@ var VITS_SPEAKERS = [
   { name: "bingjiao", sid: 3, zh: "\u51B0\u5A07", en: "Bing Jiao", gender: "M" },
   { name: "bazong", sid: 4, zh: "\u9738\u603B", en: "Ba Zong", gender: "M" }
 ];
+var KOKORO_SPEAKERS_103 = [
+  "af_maple",
+  "af_sol",
+  "bf_vale",
+  "zf_001",
+  "zf_002",
+  "zf_003",
+  "zf_004",
+  "zf_005",
+  "zf_006",
+  "zf_007",
+  "zf_008",
+  "zf_017",
+  "zf_018",
+  "zf_019",
+  "zf_021",
+  "zf_022",
+  "zf_023",
+  "zf_024",
+  "zf_026",
+  "zf_027",
+  "zf_028",
+  "zf_032",
+  "zf_036",
+  "zf_038",
+  "zf_039",
+  "zf_040",
+  "zf_042",
+  "zf_043",
+  "zf_044",
+  "zf_046",
+  "zf_047",
+  "zf_048",
+  "zf_049",
+  "zf_051",
+  "zf_059",
+  "zf_060",
+  "zf_067",
+  "zf_070",
+  "zf_071",
+  "zf_072",
+  "zf_073",
+  "zf_074",
+  "zf_075",
+  "zf_076",
+  "zf_077",
+  "zf_078",
+  "zf_079",
+  "zf_083",
+  "zf_084",
+  "zf_085",
+  "zf_086",
+  "zf_087",
+  "zf_088",
+  "zf_090",
+  "zf_092",
+  "zf_093",
+  "zf_094",
+  "zf_099",
+  "zm_009",
+  "zm_010",
+  "zm_011",
+  "zm_012",
+  "zm_013",
+  "zm_014",
+  "zm_015",
+  "zm_016",
+  "zm_020",
+  "zm_025",
+  "zm_029",
+  "zm_030",
+  "zm_031",
+  "zm_033",
+  "zm_034",
+  "zm_035",
+  "zm_037",
+  "zm_041",
+  "zm_045",
+  "zm_050",
+  "zm_052",
+  "zm_053",
+  "zm_054",
+  "zm_055",
+  "zm_056",
+  "zm_057",
+  "zm_058",
+  "zm_061",
+  "zm_062",
+  "zm_063",
+  "zm_064",
+  "zm_065",
+  "zm_066",
+  "zm_068",
+  "zm_069",
+  "zm_080",
+  "zm_081",
+  "zm_082",
+  "zm_089",
+  "zm_091",
+  "zm_095",
+  "zm_096",
+  "zm_097",
+  "zm_098",
+  "zm_100"
+];
 var KOKORO_F0 = [
   224,
   189,
@@ -267,6 +372,14 @@ var KOKORO_VOICES = [
   ...KOKORO_PINNED.map((sid) => ({ name: KOKORO_NAMED[sid]?.name ?? String(sid), sid })),
   ...KOKORO_F0.map((_, sid) => ({ name: KOKORO_NAMED[sid]?.name ?? String(sid), sid })).filter((v) => !KOKORO_PINNED.includes(v.sid))
 ];
+function findKokoroVoice(voice) {
+  const key = voice.trim().toLowerCase();
+  const hit = KOKORO_VOICES.find((v) => v.name.toLowerCase() === key || String(v.sid) === key);
+  if (hit)
+    return hit;
+  const modelSid = KOKORO_SPEAKERS_103.findIndex((id) => id.toLowerCase() === key);
+  return modelSid >= 0 ? { name: KOKORO_SPEAKERS_103[modelSid], sid: modelSid } : void 0;
+}
 var SILICONFLOW_SYSTEM_VOICES = [
   "alex",
   "benjamin",
@@ -2706,6 +2819,8 @@ var zh = {
   previewEngine: "\u8BD5\u542C\u5931\u8D25\uFF1A\u5F15\u64CE\u672A\u5C31\u7EEA\uFF08\u672C\u5730\u6A21\u578B\u4E0B\u8F7D\u4E2D\u3001\u521D\u59CB\u5316\u5931\u8D25\u6216\u5B50\u8FDB\u7A0B\u5F02\u5E38\uFF09\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u6216\u5728\u8BBE\u7F6E\u9762\u677F\u67E5\u770B TTS \u72B6\u6001",
   previewText: "\u8BD5\u542C\u5931\u8D25\uFF1A\u5408\u6210\u5F15\u64CE\u4EA7\u51FA\u7A7A\u97F3\u9891\uFF08\u97F3\u8272\u4E0E\u8BED\u79CD\u53EF\u80FD\u4E0D\u5339\u914D\uFF09\uFF0C\u8BF7\u66F4\u6362\u97F3\u8272\u6216\u68C0\u67E5\u8BED\u8A00\u8BBE\u7F6E",
   voiceHintChineseVoice: "\u63D0\u793A\uFF1A\u5F53\u524D\u662F\u4E2D\u6587\u97F3\u8272\uFF1B\u82E5\u4E3B\u8981\u7528\u82F1\u6587\u5BF9\u8BDD\uFF0C\u5EFA\u8BAE\u5728\u5217\u8868\u4E2D\u9009\u62E9\u82F1\u6587\u97F3\u8272\uFF08en-\u2026\uFF09\u3002",
+  // Maya patch P0-4
+  voiceHintHinglishChineseVoice: "\u8B66\u544A\uFF1A\u8BED\u97F3\u8FDB\u5EA6/\u63D0\u9192\u64AD\u62A5\u4E3A Hinglish\uFF08progressSpeech.language \u4E3A hinglish \u6216 auto\uFF09\uFF0C\u4E2D\u6587\u97F3\u8272\u8BFB\u4E0D\u51C6 Hinglish\u3002\u8BF7\u9009\u62E9\u82F1\u6587\u6216\u5370\u5730\u8BED\u97F3\u8272\uFF08\u5982 en-IN-\u2026\u3001hi-IN-\u2026\uFF09\uFF0C\u6216\u628A language \u8BBE\u4E3A en\u3002",
   voiceHintEnglishVoice: "\u63D0\u793A\uFF1A\u5F53\u524D\u662F\u82F1\u6587\u97F3\u8272\uFF0C\u6717\u8BFB\u4E2D\u6587\u56DE\u590D\u6548\u679C\u4E0D\u4F73\uFF1B\u4E2D\u6587\u5BF9\u8BDD\u5EFA\u8BAE\u9009\u62E9\u4E2D\u6587\u97F3\u8272\uFF08zh-\u2026\uFF09\u3002"
 };
 var en = {
@@ -3137,6 +3252,8 @@ var en = {
   previewEngine: "Preview failed: engine not ready (local model downloading, init failed, or worker crashed) \u2014 retry later or check TTS status in settings",
   previewText: "Preview failed: the engine produced empty audio (voice and language may not match) \u2014 pick another voice",
   voiceHintChineseVoice: "Note: this is a Chinese voice. For English replies, pick an English voice (en-\u2026) from the list.",
+  // Maya patch P0-4
+  voiceHintHinglishChineseVoice: "Warning: spoken progress/attention lines are in Hinglish (progressSpeech.language is hinglish or auto) and a Chinese voice cannot pronounce Hinglish. Pick an English or Hindi voice (e.g. en-IN-\u2026, hi-IN-\u2026) or set language to en.",
   voiceHintEnglishVoice: "Note: this is an English voice and reads Chinese replies poorly. For Chinese conversations, pick a Chinese voice (zh-\u2026)."
 };
 var htmlLangIsZh = () => /^zh\b/i.test(
@@ -3557,6 +3674,25 @@ function subscribeRuntimeBoot(fn) {
 // src/settings-form.tsx
 var React = __toESM(require("react"), 1);
 var import_react2 = require("react");
+
+// src/spoken-language.ts
+function isChineseEdgeOrKokoroVoice(engine, voice) {
+  const v = (voice ?? "").trim();
+  if (engine === "edge") return /^zh-/i.test(v || "zh-CN-XiaoxiaoNeural");
+  if (engine === "kokoro") {
+    const hit = findKokoroVoice(v || "zf_xiaobei");
+    if (!hit) return false;
+    const id = KOKORO_SPEAKERS_103[hit.sid] ?? hit.name;
+    return /^z[fm]_/i.test(id);
+  }
+  return false;
+}
+function hinglishVoiceWarning(engine, voice, maya) {
+  if (!maya || maya.spokenLinesActive !== true) return false;
+  const lang2 = maya.speechLanguage;
+  if (lang2 !== "hinglish" && lang2 !== "auto") return false;
+  return isChineseEdgeOrKokoroVoice(engine, voice);
+}
 
 // src/voice-labels.ts
 var SEP = " \xB7 ";
@@ -6667,10 +6803,12 @@ function VoiceSettingsCard({
     for (const k of Object.keys(v)) out[k] = Boolean(v[k]);
     return out;
   };
+  const [mayaView, setMayaView] = (0, import_react2.useState)(null);
   const refreshSecretKeys = () => {
     void fetch(location.origin + BASE_PATH + "/settings", { signal: AbortSignal.timeout(8e3) }).then(
       (res) => res.ok ? res.json() : null
     ).then((data) => {
+      setMayaView(data?.maya && typeof data.maya === "object" ? data.maya : null);
       if (data?.keys) {
         setSecretKeys({
           openaiApiKey: Boolean(data.keys.openaiApiKey),
@@ -6999,7 +7137,7 @@ function VoiceSettingsCard({
             Row,
             {
               name: "voice",
-              desc: (engine === "edge" ? t("descVoice") : engine === "kokoro" ? t("descVoiceKokoro") : engine === "openai" ? t("descVoiceOpenai") : engine === "mimo" ? t("descVoiceMimo") : t("descVoiceLocal")) + voiceLangHint(engine, String(value.voice ?? "")),
+              desc: (engine === "edge" ? t("descVoice") : engine === "kokoro" ? t("descVoiceKokoro") : engine === "openai" ? t("descVoiceOpenai") : engine === "mimo" ? t("descVoiceMimo") : t("descVoiceLocal")) + voiceLangHint(engine, String(value.voice ?? "")) + (hinglishVoiceWarning(engine, String(value.voice ?? ""), mayaView) ? " " + t("voiceHintHinglishChineseVoice") : ""),
               children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
                 VoiceSelect,
                 {

@@ -213,14 +213,15 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
       failureNotice: '语音识别暂时不可用。'
     progressSpeech:
       enabled: auto              # auto = 配置 remoteAsr 时开启
-      startTemplate: '稍等，正在执行 {tool}。'
-      stillTemplate: '{tool} 仍在进行中。'
+      language: auto             # auto | hinglish | en（attentionSpeech 同用）
       stillAfterMs: 20000
       labels: { splitwise: Splitwise 查询 }
     attentionSpeech:
       enabled: auto
-      approvalTemplate: '屏幕上需要审批：{tool}。'
-      questionTemplate: '屏幕上有一个问题，请在屏幕上回答。'
+    spokenStyle:
+      enabled: auto              # auto = 配置 remoteAsr 时开启
+      hindiScript: roman         # roman | devanagari
+    asrReplacementPresets: [team-zappian]
 ```
 
 | 配置项 | 默认 | 说明 |
@@ -232,6 +233,18 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
 | `progressSpeech.*` | `auto` | 工具开始时朗读一句，超过 `stillAfterMs` 仍在运行再提示一次；`silentTools` 中的工具不播报；下一步/回合结束/出错/打断即清除。 |
 
 空/空白结果视为「无语音」而非错误；打断会取消在途请求且不计失败。**隐私：** 配置 `remoteAsr` 后音频会离开本机发往 `baseUrl`，请使用自己控制的局域网服务，并留意插件自身路由的 `allowLan`。
+
+#### 播报语言、口语风格与团队词表（Maya P0-4、P1-8）
+
+| 配置项 | 默认 | 说明 |
+|---|---|---|
+| `progressSpeech.language` | `auto` | 进度播报**和**屏幕提醒播报的语言。`hinglish`、`en` 为固定语言；`auto` 跟随该会话用户最近一句**定稿**转写：含天城文或常见 Hinglish 词（`haan`、`karo`、`batao`、`kya` 等）→ Hinglish，否则英语；首句定稿前为 Hinglish。英文句：「One moment, running {tool}.」「Still working on {tool}.」「Approval needed on screen: {tool}.」「There is a question on screen, please answer it there.」 |
+| `progressSpeech.*Template`、`attentionSpeech.*Template` | 内置 Hinglish | 填写自定义文本即覆盖语言选择；与内置模板相同的值视为「未设置」。 |
+| `spokenStyle.enabled` | `auto` | 在语音提示词末尾追加口语风格规则：用用户的语言回答、数字按口语说法读、绝不朗读代码/命令/URL/表格。`auto` = 仅配置 `remoteAsr` 时；`true` = 始终。关闭时提示词与上游逐字节一致。 |
+| `spokenStyle.hindiScript` | `roman` | 回答中印地语的书写方式：`roman`（适合读拉丁字母的音色）或 `devanagari`（天城文）。 |
+| `asrReplacementPresets`（配置） | `[]` | 命名纠错预设，合并在 `asrReplacements` **之后**。`team-zappian` 纠正 Zappian、ClickGo、zp2trk、Splitwise、LiveKit、Qwen、Maya，以及实测误识别「paper lead」→「pay per lead」、「paper call」→「pay per call」。用户规则优先：与用户词表相同的预设写法被丢弃；超出 12000 字节上限的预设规则被跳过。仅配置文件（设置面板中没有此项）。 |
+
+中文音色读不准 Hinglish。`auto` 时，若引擎为 Edge 或 Kokoro 且音色为中文，本应为 Hinglish 的播报改用英语。**设置 → 音色** 在播报已启用、语言为 `hinglish` 或 `auto`、且音色为 Edge/Kokoro 中文音色时显示警告：请改选英语或印地语音色（如 `en-IN-…`、`hi-IN-…`），或设 `language: en`。
 
 ### 识别纠错词表（`asrReplacements`）
 

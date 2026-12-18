@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "2d0f1c4";
+globalThis.__DSHVM_BUILD_TAG__ = "b5e2ca2";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -591,9 +591,13 @@ var SentenceSegmenter = class {
 };
 
 // node_modules/.pnpm/@voice-mode+core@file+vendor+voice-mode-core-0.1.0.tgz/node_modules/@voice-mode/core/dist/asr-replacements.js
+var REPLACEMENTS_MAX_PAYLOAD_BYTES = 12e3;
 var UTF8_ENCODER = new TextEncoder();
 var ASCII_WORD = /[A-Za-z0-9]/;
 var escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function replacementsPayloadBytes(rules) {
+  return UTF8_ENCODER.encode(JSON.stringify(rules ?? [])).length;
+}
 function compilePattern(heard) {
   const trimmedStr = heard.replace(/\s+/g, " ").trim();
   const chars = [...trimmedStr];
@@ -850,6 +854,111 @@ var VITS_SPEAKERS = [
   { name: "bingjiao", sid: 3, zh: "\u51B0\u5A07", en: "Bing Jiao", gender: "M" },
   { name: "bazong", sid: 4, zh: "\u9738\u603B", en: "Ba Zong", gender: "M" }
 ];
+var KOKORO_SPEAKERS_103 = [
+  "af_maple",
+  "af_sol",
+  "bf_vale",
+  "zf_001",
+  "zf_002",
+  "zf_003",
+  "zf_004",
+  "zf_005",
+  "zf_006",
+  "zf_007",
+  "zf_008",
+  "zf_017",
+  "zf_018",
+  "zf_019",
+  "zf_021",
+  "zf_022",
+  "zf_023",
+  "zf_024",
+  "zf_026",
+  "zf_027",
+  "zf_028",
+  "zf_032",
+  "zf_036",
+  "zf_038",
+  "zf_039",
+  "zf_040",
+  "zf_042",
+  "zf_043",
+  "zf_044",
+  "zf_046",
+  "zf_047",
+  "zf_048",
+  "zf_049",
+  "zf_051",
+  "zf_059",
+  "zf_060",
+  "zf_067",
+  "zf_070",
+  "zf_071",
+  "zf_072",
+  "zf_073",
+  "zf_074",
+  "zf_075",
+  "zf_076",
+  "zf_077",
+  "zf_078",
+  "zf_079",
+  "zf_083",
+  "zf_084",
+  "zf_085",
+  "zf_086",
+  "zf_087",
+  "zf_088",
+  "zf_090",
+  "zf_092",
+  "zf_093",
+  "zf_094",
+  "zf_099",
+  "zm_009",
+  "zm_010",
+  "zm_011",
+  "zm_012",
+  "zm_013",
+  "zm_014",
+  "zm_015",
+  "zm_016",
+  "zm_020",
+  "zm_025",
+  "zm_029",
+  "zm_030",
+  "zm_031",
+  "zm_033",
+  "zm_034",
+  "zm_035",
+  "zm_037",
+  "zm_041",
+  "zm_045",
+  "zm_050",
+  "zm_052",
+  "zm_053",
+  "zm_054",
+  "zm_055",
+  "zm_056",
+  "zm_057",
+  "zm_058",
+  "zm_061",
+  "zm_062",
+  "zm_063",
+  "zm_064",
+  "zm_065",
+  "zm_066",
+  "zm_068",
+  "zm_069",
+  "zm_080",
+  "zm_081",
+  "zm_082",
+  "zm_089",
+  "zm_091",
+  "zm_095",
+  "zm_096",
+  "zm_097",
+  "zm_098",
+  "zm_100"
+];
 var KOKORO_F0 = [
   224,
   189,
@@ -966,6 +1075,14 @@ var KOKORO_VOICES = [
   ...KOKORO_PINNED.map((sid) => ({ name: KOKORO_NAMED[sid]?.name ?? String(sid), sid })),
   ...KOKORO_F0.map((_, sid) => ({ name: KOKORO_NAMED[sid]?.name ?? String(sid), sid })).filter((v) => !KOKORO_PINNED.includes(v.sid))
 ];
+function findKokoroVoice(voice) {
+  const key2 = voice.trim().toLowerCase();
+  const hit = KOKORO_VOICES.find((v) => v.name.toLowerCase() === key2 || String(v.sid) === key2);
+  if (hit)
+    return hit;
+  const modelSid = KOKORO_SPEAKERS_103.findIndex((id) => id.toLowerCase() === key2);
+  return modelSid >= 0 ? { name: KOKORO_SPEAKERS_103[modelSid], sid: modelSid } : void 0;
+}
 var SILICONFLOW_SYSTEM_VOICES = [
   "alex",
   "benjamin",
@@ -1937,20 +2054,20 @@ function createAsrRuntime(options) {
   };
   const dlAbort = new AbortController();
   const segChains = /* @__PURE__ */ new Map();
-  const withSegLock = async (key, fn) => {
-    const prev = segChains.get(key) ?? Promise.resolve();
+  const withSegLock = async (key2, fn) => {
+    const prev = segChains.get(key2) ?? Promise.resolve();
     let release;
     const next = new Promise((r) => {
       release = r;
     });
     const tail = prev.then(() => next);
-    segChains.set(key, tail);
+    segChains.set(key2, tail);
     await prev;
     try {
       return await fn();
     } finally {
       release();
-      if (segChains.get(key) === tail) segChains.delete(key);
+      if (segChains.get(key2) === tail) segChains.delete(key2);
     }
   };
   const segments = /* @__PURE__ */ new Map();
@@ -2379,7 +2496,9 @@ function createAsrRuntime(options) {
   const feed = async (...args) => {
     const out = await feedRaw(...args);
     const isFinal = Boolean(args[2]);
-    return options.replaceText && out.text ? { ...out, text: options.replaceText(out.text, isFinal) } : out;
+    const res = options.replaceText && out.text ? { ...out, text: options.replaceText(out.text, isFinal) } : out;
+    if (isFinal && res.text && options.onFinalText) options.onFinalText(args[0], res.text);
+    return res;
   };
   return {
     feed,
@@ -2646,11 +2765,171 @@ function handleAsrRequest(asr, activeSessionId, req, res) {
   });
 }
 
+// src/spoken-language.ts
+var SPEECH_LANGUAGE_DEFAULT = "auto";
+var PROGRESS_TEMPLATES = {
+  hinglish: { start: "Ek second, {tool} kar raha hoon.", still: "Abhi bhi {tool} chal raha hai, thoda ruko." },
+  en: { start: "One moment, running {tool}.", still: "Still working on {tool}." }
+};
+var ATTENTION_TEMPLATES = {
+  hinglish: {
+    approval: "Screen pe approval chahiye: {tool}.",
+    question: "Screen pe ek sawaal hai, jawab wahin dijiye.",
+    anyTool: "ek kaam"
+  },
+  en: {
+    approval: "Approval needed on screen: {tool}.",
+    question: "There is a question on screen, please answer it there.",
+    anyTool: "a tool"
+  }
+};
+var HINGLISH_WORDS = /* @__PURE__ */ new Set([
+  "hai",
+  "hain",
+  "haan",
+  "nahi",
+  "nahin",
+  "nai",
+  "kya",
+  "kyun",
+  "kyon",
+  "kaise",
+  "kaisa",
+  "kitna",
+  "kitne",
+  "kitni",
+  "kahan",
+  "kab",
+  "kaun",
+  "mujhe",
+  "mera",
+  "meri",
+  "mere",
+  "tum",
+  "tumhara",
+  "aap",
+  "aapka",
+  "apna",
+  "humko",
+  "hamara",
+  "karo",
+  "karna",
+  "karde",
+  "kardo",
+  "kar",
+  "raha",
+  "rahi",
+  "rahe",
+  "hoon",
+  "hun",
+  "tha",
+  "thi",
+  "gaya",
+  "gayi",
+  "chahiye",
+  "batao",
+  "bata",
+  "bolo",
+  "dekho",
+  "dekh",
+  "suno",
+  "abhi",
+  "jaldi",
+  "thoda",
+  "bahut",
+  "bohot",
+  "accha",
+  "acha",
+  "achha",
+  "theek",
+  "thik",
+  "bhai",
+  "yaar",
+  "matlab",
+  "kuch",
+  "sab",
+  "wala",
+  "wali",
+  "aur",
+  "lekin",
+  "phir",
+  "bhi",
+  "kal",
+  "aaj",
+  "kaam",
+  "paisa",
+  "paise",
+  "chalo",
+  "chal",
+  "ruko",
+  "haanji",
+  "ji",
+  "woh",
+  "kijiye",
+  "dijiye"
+]);
+function detectSpokenLang(text) {
+  if (typeof text !== "string" || !text.trim()) return null;
+  if (/[\u0900-\u097F]/.test(text)) return "hinglish";
+  const words = text.toLowerCase().match(/[a-z]+/g) ?? [];
+  if (words.length === 0) return null;
+  let hits = 0;
+  for (const w of words) if (HINGLISH_WORDS.has(w)) hits++;
+  return hits >= 2 || hits === 1 && words.length <= 4 ? "hinglish" : "en";
+}
+var SessionLanguageTracker = class {
+  last = /* @__PURE__ */ new Map();
+  max;
+  constructor(max = 64) {
+    this.max = max;
+  }
+  /** Feed a FINAL transcript; empty / undecidable text keeps the previous value. */
+  observeFinal(sessionId, text) {
+    const lang = detectSpokenLang(text);
+    if (!sessionId || !lang) return;
+    this.last.delete(sessionId);
+    this.last.set(sessionId, lang);
+    if (this.last.size > this.max) {
+      const oldest = this.last.keys().next().value;
+      if (oldest !== void 0) this.last.delete(oldest);
+    }
+  }
+  get(sessionId) {
+    return this.last.get(sessionId);
+  }
+};
+function isChineseEdgeOrKokoroVoice(engine, voice) {
+  const v = (voice ?? "").trim();
+  if (engine === "edge") return /^zh-/i.test(v || "zh-CN-XiaoxiaoNeural");
+  if (engine === "kokoro") {
+    const hit = findKokoroVoice(v || "zf_xiaobei");
+    if (!hit) return false;
+    const id = KOKORO_SPEAKERS_103[hit.sid] ?? hit.name;
+    return /^z[fm]_/i.test(id);
+  }
+  return false;
+}
+function resolveSpokenLang(setting, detected, chineseVoice = false) {
+  if (setting === "en" || setting === "hinglish") return setting;
+  const lang = detected ?? "hinglish";
+  return lang === "hinglish" && chineseVoice ? "en" : lang;
+}
+function pickTemplate(configured, shipped, chosen) {
+  if (typeof configured === "string" && configured.trim() && !shipped.includes(configured)) return configured;
+  return chosen;
+}
+function mayaSettingsView(progress, attention, remoteAsrOn) {
+  const on = (e) => e === true || (e ?? "auto") === "auto" && remoteAsrOn;
+  if (!on(progress?.enabled) && !on(attention?.enabled)) return {};
+  return { maya: { speechLanguage: progress?.language ?? SPEECH_LANGUAGE_DEFAULT, spokenLinesActive: true } };
+}
+
 // src/progress-speech.ts
 var PROGRESS_DEFAULTS = {
   enabled: "auto",
-  startTemplate: "Ek second, {tool} kar raha hoon.",
-  stillTemplate: "Abhi bhi {tool} chal raha hai, thoda ruko.",
+  language: "auto",
+  startTemplate: PROGRESS_TEMPLATES.hinglish.start,
+  stillTemplate: PROGRESS_TEMPLATES.hinglish.still,
   stillAfterMs: 2e4,
   minGapMs: 6e3,
   maxPerTurn: 6,
@@ -2672,11 +2951,22 @@ var ProgressSpeaker = class {
   now;
   // Plain fields (no TS parameter properties): some tests load src/ through Node's strip-only TypeScript mode.
   autoOn;
-  constructor(sink, config, now = Date.now, autoOn = () => false) {
+  language;
+  constructor(sink, config, now = Date.now, autoOn = () => false, language) {
     this.sink = sink;
     this.config = config;
     this.now = now;
     this.autoOn = autoOn;
+    this.language = language;
+  }
+  /** P0-4: start/still lines in the session's language; explicit user templates win. */
+  templates(sessionId, c) {
+    const lang = this.language ? this.language(sessionId) : c.language === "en" ? "en" : "hinglish";
+    const set = PROGRESS_TEMPLATES[lang];
+    return {
+      start: pickTemplate(c.startTemplate, Object.values(PROGRESS_TEMPLATES).map((x) => x.start), set.start),
+      still: pickTemplate(c.stillTemplate, Object.values(PROGRESS_TEMPLATES).map((x) => x.still), set.still)
+    };
   }
   cfg() {
     return { ...PROGRESS_DEFAULTS, ...this.config() ?? {} };
@@ -2713,11 +3003,12 @@ var ProgressSpeaker = class {
     const lower = toolName.toLowerCase();
     if (c.silentTools.some((t2) => t2 && lower.includes(t2.toLowerCase()))) return;
     const label = spokenToolLabel(toolName, c.labels);
+    const tpl = this.templates(sessionId, c);
     const t = this.now();
     if (s.count < c.maxPerTurn && t - s.lastAt >= c.minGapMs && canSpeak()) {
       s.lastAt = t;
       s.count += 1;
-      this.sink.enqueue(sessionId, c.startTemplate.replaceAll("{tool}", label));
+      this.sink.enqueue(sessionId, tpl.start.replaceAll("{tool}", label));
     }
     this.clearStill(s);
     if (c.stillAfterMs > 0) {
@@ -2726,7 +3017,7 @@ var ProgressSpeaker = class {
         if (s.count < c.maxPerTurn && canSpeak()) {
           s.lastAt = this.now();
           s.count += 1;
-          this.sink.enqueue(sessionId, c.stillTemplate.replaceAll("{tool}", label));
+          this.sink.enqueue(sessionId, tpl.still.replaceAll("{tool}", label));
         }
       }, c.stillAfterMs);
       s.still.unref?.();
@@ -2757,8 +3048,8 @@ var ProgressSpeaker = class {
 // src/attention-speech.ts
 var ATTENTION_DEFAULTS = {
   enabled: "auto",
-  approvalTemplate: "Screen pe approval chahiye: {tool}.",
-  questionTemplate: "Screen pe ek sawaal hai, jawab wahin dijiye.",
+  approvalTemplate: ATTENTION_TEMPLATES.hinglish.approval,
+  questionTemplate: ATTENTION_TEMPLATES.hinglish.question,
   questionTools: ["ask_user_question", "ask_user"]
 };
 var AttentionAnnouncer = class {
@@ -2766,11 +3057,14 @@ var AttentionAnnouncer = class {
   progress;
   config;
   active;
+  /** P0-4: template language for a session (progressSpeech.language, resolved by the host). */
+  language;
   /** approval ids already announced, per session (an `approval/asked` is announced exactly once). */
   announced = /* @__PURE__ */ new Map();
   /** question tool already announced in the current step, per session (tool-call deltas repeat). */
   askedThisStep = /* @__PURE__ */ new Set();
-  constructor(sink, progress, config, autoOn) {
+  constructor(sink, progress, config, autoOn, language = () => "hinglish") {
+    this.language = language;
     this.sink = sink;
     this.progress = progress;
     this.config = config;
@@ -2781,6 +3075,17 @@ var AttentionAnnouncer = class {
   }
   cfg() {
     return { ...ATTENTION_DEFAULTS, ...this.config() ?? {} };
+  }
+  /** P0-4: lines in the session's language; explicit user templates win over the shipped ones. */
+  lines(sessionId) {
+    const c = this.cfg();
+    const set = ATTENTION_TEMPLATES[this.language(sessionId)];
+    const all = Object.values(ATTENTION_TEMPLATES);
+    return {
+      approval: pickTemplate(c.approvalTemplate, all.map((x) => x.approval), set.approval),
+      question: pickTemplate(c.questionTemplate, all.map((x) => x.question), set.question),
+      anyTool: set.anyTool
+    };
   }
   /** Durable session event of the active voice session. Announces `approval/asked`; never decides. */
   onSessionEvent(sessionId, event, canSpeak) {
@@ -2796,8 +3101,9 @@ var AttentionAnnouncer = class {
     if (id) seen.add(id);
     this.progress.pauseStill(sessionId);
     if (!canSpeak()) return;
-    const tool = typeof d.toolName === "string" && d.toolName ? spokenToolLabel(d.toolName) : "ek kaam";
-    this.sink.enqueue(sessionId, this.cfg().approvalTemplate.replaceAll("{tool}", tool));
+    const l = this.lines(sessionId);
+    const tool = typeof d.toolName === "string" && d.toolName ? spokenToolLabel(d.toolName) : l.anyTool;
+    this.sink.enqueue(sessionId, l.approval.replaceAll("{tool}", tool));
   }
   /** Tool call seen on the tapped stream. Returns true when it was a question tool (caller skips progress). */
   onToolCall(sessionId, toolName, canSpeak) {
@@ -2807,7 +3113,7 @@ var AttentionAnnouncer = class {
     if (this.askedThisStep.has(sessionId)) return true;
     this.askedThisStep.add(sessionId);
     this.progress.pauseStill(sessionId);
-    if (canSpeak()) this.sink.enqueue(sessionId, this.cfg().questionTemplate);
+    if (canSpeak()) this.sink.enqueue(sessionId, this.lines(sessionId).question);
     return true;
   }
   onStepStart(sessionId) {
@@ -2829,6 +3135,72 @@ function combineNarrators(attention, progress) {
       progress.onToolCall(sessionId, toolName, canSpeak);
     }
   };
+}
+
+// src/spoken-style.ts
+var SPOKEN_STYLE_DEFAULTS = { enabled: "auto", hindiScript: "roman" };
+var SCRIPT_LINE = {
+  roman: 'Write Hindi words in Roman (Latin) script, never in Devanagari, because the voice reads Roman text: write "theek hai, main check karta hoon", not "\u0920\u0940\u0915 \u0939\u0948". ',
+  devanagari: 'Write Hindi words in Devanagari script (for example "\u0920\u0940\u0915 \u0939\u0948") and keep English words and names in Latin script. '
+};
+function spokenStyleText(hindiScript = "roman") {
+  return "[Spoken style] Reply in the language the user speaks: English for English, Hinglish for Hindi or Hinglish; do not switch language on your own. " + (SCRIPT_LINE[hindiScript] ?? SCRIPT_LINE.roman) + 'Say numbers the way people speak them: "two and a half lakh", "twenty-three percent", "ten thirty in the morning"; do not read digit strings, symbols or abbreviations (say "rupees", not "Rs"; "percent", not "%"). Never read out code, commands, file paths, URLs, JSON or tables: say in one or two sentences what they mean and that the details are on screen.';
+}
+function spokenStyleActive(cfg, remoteAsrOn) {
+  const e = cfg?.enabled ?? SPOKEN_STYLE_DEFAULTS.enabled;
+  return e === true || e === "auto" && remoteAsrOn;
+}
+function withSpokenStyle(base, cfg, remoteAsrOn) {
+  if (!spokenStyleActive(cfg, remoteAsrOn)) return base;
+  return `${base}
+
+${spokenStyleText(cfg?.hindiScript ?? SPOKEN_STYLE_DEFAULTS.hindiScript)}`;
+}
+
+// src/asr-presets.ts
+var ASR_REPLACEMENT_PRESETS = {
+  "team-zappian": [
+    { from: ["zapian", "zappion", "zapien", "zappien", "zap ian", "zappy an", "sapian", "jappian"], to: "Zappian" },
+    { from: ["click go", "clik go", "klick go", "click ko", "clicko"], to: "ClickGo" },
+    { from: ["zp to trk", "zp 2 trk", "zp to track", "zp2 track", "zp two track", "zed p to track", "zee p to track"], to: "zp2trk" },
+    { from: ["split wise", "splitvise", "split vise", "split rise"], to: "Splitwise" },
+    { from: ["live kit", "live kid", "lifekit", "life kit"], to: "LiveKit" },
+    { from: ["kwen", "quen", "qwin", "kuen", "q wen"], to: "Qwen" },
+    { from: ["maaya", "mayaa", "maia"], to: "Maya" },
+    // Observed Maya mishearings.
+    { from: ["paper lead", "pay per leed", "pe per lead"], to: "pay per lead" },
+    { from: ["paper leads"], to: "pay per leads" },
+    { from: ["paper call", "pe per call"], to: "pay per call" },
+    { from: ["paper calls"], to: "pay per calls" }
+  ]
+};
+var key = (s) => s.replace(/\s+/g, "").toLowerCase();
+function mergeAsrReplacementPresets(user, presetNames) {
+  const names = [...new Set((presetNames ?? []).map((n) => String(n).trim()).filter(Boolean))];
+  if (names.length === 0) return { rules: user, userCount: user.length, unknown: [], dropped: 0 };
+  const userKeys = new Set(user.flatMap((r) => r.from.map(key)));
+  const merged = [...user];
+  const unknown = [];
+  let dropped = 0;
+  for (const name2 of names) {
+    const preset = Object.hasOwn(ASR_REPLACEMENT_PRESETS, name2) ? ASR_REPLACEMENT_PRESETS[name2] : void 0;
+    if (!preset) {
+      unknown.push(name2);
+      continue;
+    }
+    for (const rule of preset) {
+      const from = rule.from.filter((f) => !userKeys.has(key(f)));
+      if (from.length === 0) continue;
+      const candidate = [...merged, { from, to: rule.to }];
+      if (replacementsPayloadBytes(candidate) > REPLACEMENTS_MAX_PAYLOAD_BYTES) {
+        dropped++;
+        continue;
+      }
+      merged.push({ from, to: rule.to });
+      for (const f of from) userKeys.add(key(f));
+    }
+  }
+  return { rules: merged, userCount: user.length, unknown, dropped };
 }
 
 // src/asr-replacements.ts
@@ -3890,18 +4262,18 @@ var RateLimiter = class {
     this.maxKeys = maxKeys;
   }
   /** 命中一次；返回是否允许。maxHits 次 / windowMs 毫秒。 */
-  hit(key, maxHits, windowMs) {
+  hit(key2, maxHits, windowMs) {
     const now = Date.now();
     const cutoff = now - windowMs;
-    let bucket = this.buckets.get(key);
+    let bucket = this.buckets.get(key2);
     if (!bucket) {
       if (this.buckets.size >= this.maxKeys) this.prune(now);
       if (this.buckets.size >= this.maxKeys) return false;
       bucket = [];
-      this.buckets.set(key, bucket);
+      this.buckets.set(key2, bucket);
     }
-    const prevWindow = this.windows.get(key) ?? 0;
-    if (windowMs > prevWindow) this.windows.set(key, windowMs);
+    const prevWindow = this.windows.get(key2) ?? 0;
+    if (windowMs > prevWindow) this.windows.set(key2, windowMs);
     while (bucket.length > 0 && bucket[0] <= cutoff) bucket.shift();
     if (bucket.length >= maxHits) return false;
     bucket.push(now);
@@ -3909,12 +4281,12 @@ var RateLimiter = class {
   }
   /** 定期清理（由调用方在低频路径触发即可）：每个桶按自身窗口判断是否全过期。 */
   prune(now = Date.now(), fallbackWindowMs = 6e4) {
-    for (const [key, bucket] of this.buckets) {
-      const cutoff = now - (this.windows.get(key) ?? fallbackWindowMs);
+    for (const [key2, bucket] of this.buckets) {
+      const cutoff = now - (this.windows.get(key2) ?? fallbackWindowMs);
       while (bucket.length > 0 && bucket[0] <= cutoff) bucket.shift();
       if (bucket.length === 0) {
-        this.buckets.delete(key);
-        this.windows.delete(key);
+        this.buckets.delete(key2);
+        this.windows.delete(key2);
       }
     }
   }
@@ -4350,6 +4722,8 @@ var en = {
   previewEngine: "Preview failed: engine not ready (local model downloading, init failed, or worker crashed) \u2014 retry later or check TTS status in settings",
   previewText: "Preview failed: the engine produced empty audio (voice and language may not match) \u2014 pick another voice",
   voiceHintChineseVoice: "Note: this is a Chinese voice. For English replies, pick an English voice (en-\u2026) from the list.",
+  // Maya patch P0-4
+  voiceHintHinglishChineseVoice: "Warning: spoken progress/attention lines are in Hinglish (progressSpeech.language is hinglish or auto) and a Chinese voice cannot pronounce Hinglish. Pick an English or Hindi voice (e.g. en-IN-\u2026, hi-IN-\u2026) or set language to en.",
   voiceHintEnglishVoice: "Note: this is an English voice and reads Chinese replies poorly. For Chinese conversations, pick a Chinese voice (zh-\u2026)."
 };
 
@@ -5253,7 +5627,7 @@ function parseLegacyVoiceSection(text) {
     if (!/^\s/.test(line)) break;
     const m = /^ {2}([A-Za-z][A-Za-z0-9]*):[ \t]*(.*?)[ \t]*$/.exec(line);
     if (!m) continue;
-    const [, key, raw] = m;
+    const [, key2, raw] = m;
     if (raw === "" || raw[0] === "|" || raw[0] === ">") continue;
     let v;
     if (raw[0] === '"') {
@@ -5271,7 +5645,7 @@ function parseLegacyVoiceSection(text) {
       else if (/^-?\d+(\.\d+)?$/.test(bare)) v = Number(bare);
       else v = bare;
     }
-    out[key] = v;
+    out[key2] = v;
   }
   return out;
 }
@@ -5497,6 +5871,7 @@ var RemoteAsrConfig = z2.object({
 });
 var ProgressSpeechSchema = z2.object({
   enabled: z2.union([z2.boolean(), z2.const("auto")]).default(PROGRESS_DEFAULTS.enabled).description("Speak a short line when the agent starts a tool, and once more if it is still running. 'auto' = only when remoteAsr is configured."),
+  language: z2.union([z2.const("auto"), z2.const("hinglish"), z2.const("en")]).default(PROGRESS_DEFAULTS.language).description("Language of the progress and attention lines. 'auto' = language of the user's last final transcript (Hinglish never goes to a Chinese Edge/Kokoro voice)."),
   startTemplate: z2.string().default(PROGRESS_DEFAULTS.startTemplate).description("Spoken when a tool starts; {tool} = spoken tool label."),
   stillTemplate: z2.string().default(PROGRESS_DEFAULTS.stillTemplate).description("Spoken once if the tool is still running after stillAfterMs."),
   stillAfterMs: z2.number().min(0).max(3e5).default(PROGRESS_DEFAULTS.stillAfterMs).description("0 = never say the still-working line."),
@@ -5510,6 +5885,10 @@ var AttentionSpeechSchema = z2.object({
   approvalTemplate: z2.string().default(ATTENTION_DEFAULTS.approvalTemplate).description("Spoken once per approval request; {tool} = spoken tool label."),
   questionTemplate: z2.string().default(ATTENTION_DEFAULTS.questionTemplate).description("Spoken when the agent asks the user a question on screen."),
   questionTools: z2.array(z2.string()).default(ATTENTION_DEFAULTS.questionTools).description('Tool-name substrings treated as "asking the user".')
+});
+var SpokenStyleSchema = z2.object({
+  enabled: z2.union([z2.boolean(), z2.const("auto")]).default(SPOKEN_STYLE_DEFAULTS.enabled).description("Add the Hinglish spoken-style rules to the voice prompt. 'auto' = only when remoteAsr is configured."),
+  hindiScript: z2.union([z2.const("roman"), z2.const("devanagari")]).default(SPOKEN_STYLE_DEFAULTS.hindiScript).description("Script for Hindi words in spoken replies: roman (for voices that read Roman text) or devanagari.")
 });
 var OpenAiTtsConfig = z2.object({
   baseUrl: z2.string().default("").description("API base URL, e.g. https://api.openai.com/v1, https://openrouter.ai/api/v1 or a self-hosted server."),
@@ -5578,6 +5957,8 @@ var Config = z2.object({
   remoteAsr: RemoteAsrConfig,
   progressSpeech: ProgressSpeechSchema,
   attentionSpeech: AttentionSpeechSchema,
+  spokenStyle: SpokenStyleSchema,
+  asrReplacementPresets: z2.array(z2.string()).default([]).description('Named replacement presets merged after asrReplacements (user rules win), e.g. ["team-zappian"].'),
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -5838,11 +6219,14 @@ function apply(ctx, config) {
   const rebuildReplacer = (rules) => {
     replacementRuleCount = rules.length;
     replacementHits = new Array(rules.length).fill(0);
-    replacerBox.fn = createAsrReplacer2(rules, (i) => {
-      replacementHits[i] = (replacementHits[i] ?? 0) + 1;
+    const merged = mergeAsrReplacementPresets(rules, config.asrReplacementPresets);
+    if (merged.unknown.length) console.warn(`[dsh-voice-mode] unknown asrReplacementPresets: ${merged.unknown.join(", ")}`);
+    replacerBox.fn = createAsrReplacer2(merged.rules, (i) => {
+      if (i < rules.length) replacementHits[i] = (replacementHits[i] ?? 0) + 1;
     });
   };
   rebuildReplacer(vset.asrReplacements ?? []);
+  const spokenLangs = new SessionLanguageTracker();
   const asr = createAsrRuntime({
     cacheDir: config.cacheDir,
     modelHost: () => vset.modelHost,
@@ -5873,7 +6257,9 @@ function apply(ctx, config) {
     // 待机态 push-to-talk 属产品决策（要改的是客户端手势开放条件），PM 已登记待用户拍板，
     // 此处不加功能；host 侧只保证「manual 时非按压帧不入流」这一既有语义不被悄悄扩大。
     bargeInMode: () => vset.bargeInMode,
-    replaceText: (text, isFinal) => replacerBox.fn(text, isFinal !== false)
+    replaceText: (text, isFinal) => replacerBox.fn(text, isFinal !== false),
+    // Maya patch P0-4: remember the language of the user's last final transcript (observe-only).
+    onFinalText: (sid, text) => spokenLangs.observeFinal(sid, text)
   });
   let pluginDisposed = false;
   let toggleGen = 0;
@@ -5978,8 +6364,9 @@ function apply(ctx, config) {
     awaitTurnEnd: true
   });
   const remoteAsrOn = () => !!config.remoteAsr?.baseUrl?.trim();
-  const progress = new ProgressSpeaker(queue, () => config.progressSpeech, Date.now, remoteAsrOn);
-  const attention = new AttentionAnnouncer(queue, progress, () => config.attentionSpeech, remoteAsrOn);
+  const spokenLang = (sid) => resolveSpokenLang(config.progressSpeech?.language, spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice));
+  const progress = new ProgressSpeaker(queue, () => config.progressSpeech, Date.now, remoteAsrOn, spokenLang);
+  const attention = new AttentionAnnouncer(queue, progress, () => config.attentionSpeech, remoteAsrOn, spokenLang);
   const narrator = combineNarrators(attention, progress);
   ctx.on("session/event", (session, event) => {
     const sid = session?.id;
@@ -6094,7 +6481,7 @@ function apply(ctx, config) {
     if (agentId !== void 0 && agentId === activeVoiceSession) {
       const spokenSection = {
         name: VOICE_SPOKEN_SECTION,
-        text: spokenPrompt(activeVoiceLang),
+        text: withSpokenStyle(spokenPrompt(activeVoiceLang), config.spokenStyle, remoteAsrOn()),
         order: VOICE_SPOKEN_SECTION_ORDER
       };
       assembly.sections.push(spokenSection);
@@ -6707,7 +7094,7 @@ function apply(ctx, config) {
         if (denyNonLoopback(req, res)) return;
         if (req.method === "GET") {
           const view = buildSettingsGetView(vset, config);
-          respondJson2(res, 200, { managedBy: settingsScopeRef ? "dsh" : "plugin", ...view });
+          respondJson2(res, 200, { managedBy: settingsScopeRef ? "dsh" : "plugin", ...view, ...mayaSettingsView(config.progressSpeech, config.attentionSpeech, !!config.remoteAsr?.baseUrl?.trim()) });
           return;
         }
         if (req.method !== "POST") {
@@ -7049,6 +7436,7 @@ export {
   OpenAiTtsConfig,
   ProgressSpeechSchema,
   RemoteAsrConfig,
+  SpokenStyleSchema,
   VoiceSettingsSchema,
   apply,
   createVoiceSettingsSchema,

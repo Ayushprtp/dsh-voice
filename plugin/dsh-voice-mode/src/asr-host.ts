@@ -100,6 +100,8 @@ export interface AsrRuntimeOptions {
   bargeInMode: () => 'auto' | 'manual' | 'detect'
   /** 转写文本出口改写（中间结果与定稿；isFinal=false 时不累加命中计数防膨胀）；缺省不改。 */
   replaceText?: (text: string, isFinal?: boolean) => string
+  /** Maya patch P0-4: observe each non-empty FINAL transcript (after replacements); observe-only. */
+  onFinalText?: (sessionId: string, text: string) => void
 }
 
 export interface AsrRuntime {
@@ -869,7 +871,9 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
   const feed: AsrRuntime['feed'] = async (...args) => {
     const out = await feedRaw(...args)
     const isFinal = Boolean(args[2])
-    return options.replaceText && out.text ? { ...out, text: options.replaceText(out.text, isFinal) } : out
+    const res = options.replaceText && out.text ? { ...out, text: options.replaceText(out.text, isFinal) } : out
+    if (isFinal && res.text && options.onFinalText) options.onFinalText(args[0], res.text)
+    return res
   }
 
   return {

@@ -212,16 +212,17 @@ Maya patch. Use an OpenAI-compatible speech-to-text server (e.g. Maya Transcribe
       failureNotice: 'Speech recognition is unavailable right now.'
     progressSpeech:
       enabled: auto              # auto = on when remoteAsr is set
-      startTemplate: 'One moment, running {tool}.'
-      stillTemplate: 'Still working on {tool}.'
+      language: auto             # auto | hinglish | en (also used by attentionSpeech)
       stillAfterMs: 20000
       minGapMs: 6000
       maxPerTurn: 6
       labels: { splitwise: Splitwise check }
     attentionSpeech:
       enabled: auto
-      approvalTemplate: 'Approval needed on screen: {tool}.'
-      questionTemplate: 'There is a question on screen, please answer it there.'
+    spokenStyle:
+      enabled: auto              # auto = on when remoteAsr is set
+      hindiScript: roman         # roman | devanagari
+    asrReplacementPresets: [team-zappian]
 ```
 
 | Key | Default | Meaning |
@@ -233,6 +234,18 @@ Maya patch. Use an OpenAI-compatible speech-to-text server (e.g. Maya Transcribe
 | `progressSpeech.*` | `auto` | Speak a short line when a tool starts and once more after `stillAfterMs` if it is still running. Trivial tools (`silentTools`) stay quiet. Cleared on the next step, turn end, error and barge-in. |
 
 An empty or whitespace-only result counts as "no speech", not an error. Barge-in cancels an in-flight request without counting a failure. **Privacy:** with `remoteAsr` set, your audio leaves the machine and goes to `baseUrl`. Use a server you control (LAN), and keep `allowLan` in mind for the plugin's own HTTP routes.
+
+#### Language of spoken lines, spoken style and team vocabulary (Maya P0-4, P1-8)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `progressSpeech.language` | `auto` | Language of the progress **and** attention lines. `hinglish` and `en` are fixed. `auto` follows the user's last **final** transcript in that session: Devanagari or common Hinglish words (`haan`, `karo`, `batao`, `kya` …) give Hinglish, anything else English; before the first final it is Hinglish. English lines: "One moment, running {tool}.", "Still working on {tool}.", "Approval needed on screen: {tool}.", "There is a question on screen, please answer it there." |
+| `progressSpeech.*Template`, `attentionSpeech.*Template` | shipped Hinglish | Set your own text to override the language choice. A value equal to a shipped template counts as "not set". |
+| `spokenStyle.enabled` | `auto` | Adds spoken-style rules to the voice prompt: reply in the user's language, say numbers the way people speak them, never read out code, commands, URLs or tables. `auto` = only when `remoteAsr` is set; `true` = always. When off, the prompt is identical to upstream. |
+| `spokenStyle.hindiScript` | `roman` | Script for Hindi words in replies: `roman` (for voices that read Roman text) or `devanagari`. |
+| `asrReplacementPresets` (config) | `[]` | Named replacement presets merged **after** `asrReplacements`. `team-zappian` fixes Zappian, ClickGo, zp2trk, Splitwise, LiveKit, Qwen, Maya, and the observed mishearings "paper lead" → "pay per lead" and "paper call" → "pay per call". Your own rules win: a preset spelling that is also in your table is dropped, and preset rules that would exceed the 12,000-byte table limit are skipped. Config only (not in the Settings panel). |
+
+Hinglish cannot be pronounced by a Chinese voice. With `auto`, lines that would be Hinglish are spoken in English when the engine is Edge or Kokoro with a Chinese voice. **Settings → Voice** shows a warning under the voice when spoken lines are active, the language is `hinglish` or `auto`, and the voice is a Chinese Edge/Kokoro voice: pick an English or Hindi voice (e.g. `en-IN-…`, `hi-IN-…`) or set `language: en`.
 
 ### Post-ASR Replacement Rules (`asrReplacements`)
 

@@ -107,7 +107,7 @@ await t('still-working timer is cancelled by next step, turn end and barge-in', 
 
 await t('wiring: index.ts hooks the speaker into stream tap, turn end, error and every queue.cancel', () => {
   const src = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8')
-  assert.match(src, /new ProgressSpeaker\(queue, \(\) => config\.progressSpeech, Date\.now, remoteAsrOn\)/)
+  assert.match(src, /new ProgressSpeaker\(queue, \(\) => config\.progressSpeech, Date\.now, remoteAsrOn, spokenLang\)/)
   assert.match(src, /progress\?\.onStepStart\(sessionId\)/)
   assert.match(src, /progress\?\.onToolCall\(sessionId, chunk\.name, \(\) => speak && !muted\(\)\)/)
   assert.match(src, /progress\?: ToolNarrator/)

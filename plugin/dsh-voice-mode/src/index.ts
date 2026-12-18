@@ -51,6 +51,9 @@ import { rm } from 'node:fs/promises'
 import { createAsrRuntime, handleAsrRequest } from './asr-host.ts'
 import { ProgressSpeaker, PROGRESS_DEFAULTS, type ProgressSpeechConfig, type ToolNarrator } from './progress-speech.ts'
 import { AttentionAnnouncer, ATTENTION_DEFAULTS, combineNarrators, type AttentionSpeechConfig } from './attention-speech.ts'
+import { SPOKEN_STYLE_DEFAULTS, withSpokenStyle, type SpokenStyleConfig } from './spoken-style.ts'
+import { mergeAsrReplacementPresets } from './asr-presets.ts'
+import { SessionLanguageTracker, isChineseEdgeOrKokoroVoice, mayaSettingsView, resolveSpokenLang } from './spoken-language.ts'
 import { AsrReplacementSchema, createAsrReplacer, type AsrReplacement } from './asr-replacements.ts'
 import { SentenceSegmenter } from './segmenter.ts'
 import { EdgeTtsEngine, TtsQueue, listEdgeVoices, type TtsEngine } from './tts-queue.ts'
@@ -606,6 +609,10 @@ export interface Config {
   progressSpeech: ProgressSpeechConfig
   /** Maya patch P0-2: announce on-screen approvals/questions by voice (never decides them). */
   attentionSpeech: AttentionSpeechConfig
+  /** Maya patch P1-8: Hinglish spoken style appended to the spokenFormat prompt (auto = only with remoteAsr). */
+  spokenStyle: SpokenStyleConfig
+  /** Maya patch P1-8: named asrReplacements presets (e.g. team-zappian); merged after the user's rules. */
+  asrReplacementPresets: string[]
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -655,6 +662,7 @@ export const RemoteAsrConfig: z<RemoteAsrConfig> = z.object({
 /** Maya patch: spoken tool-progress lines ("Ek second, … kar raha hoon"). */
 export const ProgressSpeechSchema: z<ProgressSpeechConfig> = z.object({
   enabled: z.union([z.boolean(), z.const('auto')]).default(PROGRESS_DEFAULTS.enabled).description("Speak a short line when the agent starts a tool, and once more if it is still running. 'auto' = only when remoteAsr is configured."),
+  language: z.union([z.const('auto'), z.const('hinglish'), z.const('en')]).default(PROGRESS_DEFAULTS.language).description("Language of the progress and attention lines. 'auto' = language of the user's last final transcript (Hinglish never goes to a Chinese Edge/Kokoro voice)."),
   startTemplate: z.string().default(PROGRESS_DEFAULTS.startTemplate).description('Spoken when a tool starts; {tool} = spoken tool label.'),
   stillTemplate: z.string().default(PROGRESS_DEFAULTS.stillTemplate).description('Spoken once if the tool is still running after stillAfterMs.'),
   stillAfterMs: z.number().min(0).max(300000).default(PROGRESS_DEFAULTS.stillAfterMs).description('0 = never say the still-working line.'),
@@ -670,6 +678,12 @@ export const AttentionSpeechSchema: z<AttentionSpeechConfig> = z.object({
   approvalTemplate: z.string().default(ATTENTION_DEFAULTS.approvalTemplate).description('Spoken once per approval request; {tool} = spoken tool label.'),
   questionTemplate: z.string().default(ATTENTION_DEFAULTS.questionTemplate).description('Spoken when the agent asks the user a question on screen.'),
   questionTools: z.array(z.string()).default(ATTENTION_DEFAULTS.questionTools).description('Tool-name substrings treated as "asking the user".'),
+})
+
+/** Maya patch P1-8: spoken style for Hinglish users (appended to the spokenFormat prompt only when active). */
+export const SpokenStyleSchema: z<SpokenStyleConfig> = z.object({
+  enabled: z.union([z.boolean(), z.const('auto')]).default(SPOKEN_STYLE_DEFAULTS.enabled).description("Add the Hinglish spoken-style rules to the voice prompt. 'auto' = only when remoteAsr is configured."),
+  hindiScript: z.union([z.const('roman'), z.const('devanagari')]).default(SPOKEN_STYLE_DEFAULTS.hindiScript).description('Script for Hindi words in spoken replies: roman (for voices that read Roman text) or devanagari.'),
 })
 
 export interface OpenAiTtsConfig {
@@ -778,6 +792,8 @@ export const Config: z<Config> = z.object({
   remoteAsr: RemoteAsrConfig,
   progressSpeech: ProgressSpeechSchema,
   attentionSpeech: AttentionSpeechSchema,
+  spokenStyle: SpokenStyleSchema,
+  asrReplacementPresets: z.array(z.string()).default([]).description('Named replacement presets merged after asrReplacements (user rules win), e.g. ["team-zappian"].'),
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -1171,11 +1187,16 @@ export function apply(ctx: Context, config: Config): void {
   const rebuildReplacer = (rules: readonly AsrReplacement[]): void => {
     replacementRuleCount = rules.length
     replacementHits = new Array<number>(rules.length).fill(0)
-    replacerBox.fn = createAsrReplacer(rules, (i) => {
-      replacementHits[i] = (replacementHits[i] ?? 0) + 1
+    // Maya patch P1-8: presets go after the user's rules (user wins; only user-rule hits are counted).
+    const merged = mergeAsrReplacementPresets(rules, config.asrReplacementPresets)
+    if (merged.unknown.length) console.warn(`[dsh-voice-mode] unknown asrReplacementPresets: ${merged.unknown.join(', ')}`)
+    replacerBox.fn = createAsrReplacer(merged.rules, (i) => {
+      if (i < rules.length) replacementHits[i] = (replacementHits[i] ?? 0) + 1
     })
   }
   rebuildReplacer(vset.asrReplacements ?? [])
+  /** Maya patch P0-4: language of each session's last final transcript. */
+  const spokenLangs = new SessionLanguageTracker()
   // --- zipformer2 流式 ASR runtime（模型懒下载 + SHA256 校验，§8.3）。 ---
   // modelHost 用 getter：下载期读取最新设置（国内可切 hf-mirror，无需改 YAML）。
   const asr = createAsrRuntime({
@@ -1209,6 +1230,8 @@ export function apply(ctx: Context, config: Config): void {
     // 此处不加功能；host 侧只保证「manual 时非按压帧不入流」这一既有语义不被悄悄扩大。
     bargeInMode: () => vset.bargeInMode,
     replaceText: (text: string, isFinal?: boolean) => replacerBox.fn(text, isFinal !== false),
+    // Maya patch P0-4: remember the language of the user's last final transcript (observe-only).
+    onFinalText: (sid, text) => spokenLangs.observeFinal(sid, text),
   })
   // 卸载/热重载时释放 ASR runtime（清段 + 定时器，防悬挂）并作废在途 /toggle 预热（I14）。
   let pluginDisposed = false
@@ -1334,9 +1357,12 @@ export function apply(ctx: Context, config: Config): void {
   })
   // Maya patch: spoken tool progress through the same TTS queue (barge-in / epochs apply).
   const remoteAsrOn = (): boolean => !!config.remoteAsr?.baseUrl?.trim()
-  const progress = new ProgressSpeaker(queue, () => config.progressSpeech, Date.now, remoteAsrOn)
+  // P0-4: one template language for progress + attention lines (progressSpeech.language).
+  const spokenLang = (sid: string) =>
+    resolveSpokenLang(config.progressSpeech?.language, spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice))
+  const progress = new ProgressSpeaker(queue, () => config.progressSpeech, Date.now, remoteAsrOn, spokenLang)
   // Maya patch P0-2: announce (never decide) on-screen approvals/questions; pauses the still-working timer.
-  const attention = new AttentionAnnouncer(queue, progress, () => config.attentionSpeech, remoteAsrOn)
+  const attention = new AttentionAnnouncer(queue, progress, () => config.attentionSpeech, remoteAsrOn, spokenLang)
   const narrator = combineNarrators(attention, progress)
   ctx.on('session/event', (session, event) => {
     const sid = session?.id
@@ -1496,7 +1522,7 @@ export function apply(ctx: Context, config: Config): void {
       // excess property 检查（对象字面量赋给已声明 order 的交叉类型）；name/text 仍受校验。
       const spokenSection: AssembledSection & { order: number } = {
         name: VOICE_SPOKEN_SECTION,
-        text: spokenPrompt(activeVoiceLang),
+        text: withSpokenStyle(spokenPrompt(activeVoiceLang), config.spokenStyle, remoteAsrOn()),
         order: VOICE_SPOKEN_SECTION_ORDER,
       }
       assembly.sections.push(spokenSection)
@@ -2358,7 +2384,7 @@ export function apply(ctx: Context, config: Config): void {
           // 密钥字段**永不回传**（ADR-0013）：空串表示「未在此层覆盖」，由 has* 说明是否已配置。
           // 组装逻辑收敛在 settings-view.buildSettingsGetView（行数守卫见 settings-store.test.mjs）。
           const view = buildSettingsGetView(vset, config)
-          respondJson(res, 200, { managedBy: settingsScopeRef ? 'dsh' : 'plugin', ...view })
+          respondJson(res, 200, { managedBy: settingsScopeRef ? 'dsh' : 'plugin', ...view, ...mayaSettingsView(config.progressSpeech, config.attentionSpeech, !!config.remoteAsr?.baseUrl?.trim()) })
           return
         }
         // 同 I2 铁律：错误响应走 respondJson，不留隐式头三段式（第三方 gzip 包装器下断链）。

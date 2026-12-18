@@ -17,6 +17,7 @@ import * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { t as tr, useLang, activeLocale, type TKey } from './i18n.ts'
 import { errorText } from './error-text.ts'
+import { hinglishVoiceWarning } from './spoken-language.ts'
 import { edgeAllOptions, edgeCommonOptions, hostOptions, kokoroOptions, vitsOptions, voiceLangHint, type EdgeRawVoice } from './voice-labels.ts'
 import { MIMO_VOICES } from './voice-catalog.ts'
 
@@ -2668,6 +2669,8 @@ export function VoiceSettingsCard({
     for (const k of Object.keys(v)) out[k] = Boolean((v as Record<string, boolean>)[k])
     return out
   }
+  /** Maya patch P0-4: optional `maya` block of GET /settings (present only when spoken lines are active). */
+  const [mayaView, setMayaView] = useState<{ speechLanguage?: unknown; spokenLinesActive?: unknown } | null>(null)
   const refreshSecretKeys = (): void => {
     void fetch(location.origin + BASE_PATH + '/settings', { signal: AbortSignal.timeout(8000) })
       .then((res) =>
@@ -2675,10 +2678,12 @@ export function VoiceSettingsCard({
           ? (res.json() as Promise<{
               keys?: { openaiApiKey?: boolean; mimoApiKey?: boolean; openaiApiKeys?: Record<string, boolean> }
               keysFromConfig?: { openaiApiKey?: boolean; mimoApiKey?: boolean; openaiApiKeys?: Record<string, boolean> }
+              maya?: { speechLanguage?: unknown; spokenLinesActive?: unknown }
             }>)
           : null,
       )
       .then((data) => {
+        setMayaView(data?.maya && typeof data.maya === 'object' ? data.maya : null)
         if (data?.keys) {
           setSecretKeys({
             openaiApiKey: Boolean(data.keys.openaiApiKey),
@@ -3095,7 +3100,8 @@ export function VoiceSettingsCard({
                           : engine === 'mimo'
                             ? tr('descVoiceMimo')
                             : tr('descVoiceLocal')) +
-                    voiceLangHint(engine, String(value.voice ?? ''))
+                    voiceLangHint(engine, String(value.voice ?? '')) +
+                    (hinglishVoiceWarning(engine, String(value.voice ?? ''), mayaView) ? ' ' + tr('voiceHintHinglishChineseVoice') : '')
                   }
                 >
                   <VoiceSelect
