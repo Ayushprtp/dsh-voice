@@ -6,9 +6,10 @@
 - `test/fixtures/hinglish/`: 66 Maya-TTS clips (22 hi / 22 hinglish / 22 en, 6 voices, 16 kHz mono, 5.5 MB) with
   Zappian vocabulary; manifest with id, language, voice, reference, file, duration, SHA-256, `source: tts-generated`.
   `real/` = documented folder and format for the human real-voice set (`*.wav` git-ignored; consent rule).
-- `scripts/eval-asr.mjs` (+ `scripts/asr-eval-core.mjs`): plugin request shape via `remoteTranscribe`; strict WER,
-  translit WER, CER, S/D/I, vocabulary hits, latency; `replaced` variant with presets; `--baseline` gate (exit 1);
-  `--stub identity|corrupt`; `--rescore`. `scripts/gen-hinglish-fixtures.mjs` regenerates the clips.
+- `scripts/eval-asr.mjs`: plugin request shape via `remoteTranscribe`; strict WER, translit WER, CER, S/D/I,
+  vocabulary hits, latency; "replaced" variant with presets; baseline gate (exit 1); stub mode; re-score mode.
+- Scoring helpers (`normalizeTokens`, `wordEdits`, `looseKey`) live in `scripts/asr-eval-core.mjs`.
+- The clips are regenerated with `scripts/gen-hinglish-fixtures.mjs` (function `synth`).
 - One real run against Maya STT (66 sequential requests): `docs/maya-asr-baseline.md`,
   `test/fixtures/hinglish/baseline.json` (labelled "TTS-generated audio; real-voice WER still required").
 - No runtime change (no `src/` edit; lib/ rebuilt only for the build tag).
@@ -22,3 +23,17 @@ identity/corrupt = 5/13, gate exit codes, re-score). Full suite Node 22: 136/136
 - The baseline was derived on the same clips later used to tune the preset (see the preset entry): over-fit risk.
 
 **Needs a human**: record the real-voice set (20+ per language, consent), run `eval-asr.mjs` on it, report it.
+
+## B1 (follow-up) — `team-zappian` preset additions
+
+**Changed**: `src/asr-presets.ts` gains ClickGo (`cligo`, `cliggo`, `clickto`), `zp to` → zp2trk, `post back(s)` /
+`post bag(s)` → postback(s), sub IDs (`s 2`, `s एक`, `एस 3`, `s two` … → s1–s7) and `यूआर l` → URL. `s one` left out
+(would hit "sone"). Only active when `asrReplacementPresets: [team-zappian]` is configured (default `[]`).
+
+**Result** (same 66 TTS clips, replaced variant): overall WER 40.1% → 33.5%, translit 15.1% → 8.8%; English
+17.3% → 8.6%. `baseline.json` refreshed with the after-numbers. Tests: `eval-asr` 18/18, `spoken-style` 9/9.
+
+**Open risks**: rules come from the scored data (upper bound). The replacer ignores spaces inside a spelling, so
+every new spelling also matches its joined form (checked: `sone`, `zp tour`, `its 2 s` untouched).
+
+**Needs a human**: approve the preset spellings (vocabulary is a team decision); re-check on real voices.

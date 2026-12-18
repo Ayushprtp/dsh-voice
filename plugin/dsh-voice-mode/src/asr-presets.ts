@@ -9,6 +9,18 @@
  */
 import { REPLACEMENTS_MAX_PAYLOAD_BYTES, replacementsPayloadBytes, type AsrReplacement } from '@voice-mode/core'
 
+/**
+ * Sub IDs s1-s7: Maya splits them ("s 2", "s एक", "एस 3", "s two"). The replacer ignores spaces inside a spelling,
+ * so "s one" would also turn the Hinglish word "sone" (to sleep) into "s1": that spelling is left out on purpose.
+ */
+const SUB_ID_WORDS: readonly (readonly [string | null, string])[] = [
+  [null, 'एक'], ['two', 'दो'], ['three', 'तीन'], ['four', 'चार'], ['five', 'पांच'], ['six', 'छह'], ['seven', 'सात'],
+]
+const SUB_ID_RULES: AsrReplacement[] = SUB_ID_WORDS.map(([en, hi], i) => ({
+  from: [`s ${i + 1}`, ...(en ? [`s ${en}`] : []), `s ${hi}`, `एस ${i + 1}`],
+  to: `s${i + 1}`,
+}))
+
 export const ASR_REPLACEMENT_PRESETS: Readonly<Record<string, readonly AsrReplacement[]>> = {
   'team-zappian': [
     { from: ['zapian', 'zappion', 'zapien', 'zappien', 'zap ian', 'zappy an', 'sapian', 'jappian'], to: 'Zappian' },
@@ -23,6 +35,13 @@ export const ASR_REPLACEMENT_PRESETS: Readonly<Record<string, readonly AsrReplac
     { from: ['paper leads'], to: 'pay per leads' },
     { from: ['paper call', 'pe per call'], to: 'pay per call' },
     { from: ['paper calls'], to: 'pay per calls' },
+    // B1 (scripts/eval-asr.mjs on test/fixtures/hinglish, 2026-12-19): misses seen in Maya Transcribe output.
+    { from: ['cligo', 'cliggo', 'clickto'], to: 'ClickGo' },
+    { from: ['zp to'], to: 'zp2trk' },
+    { from: ['post back', 'post bag'], to: 'postback' },
+    { from: ['post backs', 'post bags'], to: 'postbacks' },
+    { from: ['यूआर l', 'यू rl'], to: 'URL' },
+    ...SUB_ID_RULES,
   ],
 }
 

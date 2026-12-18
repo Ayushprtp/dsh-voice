@@ -299,7 +299,7 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
 | `progressSpeech.*Template`、`attentionSpeech.*Template` | 内置 Hinglish | 填写自定义文本即覆盖语言选择；与内置模板相同的值视为「未设置」。 |
 | `spokenStyle.enabled` | `auto` | 在语音提示词末尾追加口语风格规则：用用户的语言回答、数字按口语说法读、绝不朗读代码/命令/URL/表格。`auto` = 仅配置 `remoteAsr` 时；`true` = 始终。关闭时提示词与上游逐字节一致。 |
 | `spokenStyle.hindiScript` | `roman` | 回答中印地语的书写方式：`roman`（适合读拉丁字母的音色）或 `devanagari`（天城文）。 |
-| `asrReplacementPresets`（配置） | `[]` | 命名纠错预设，合并在 `asrReplacements` **之后**。`team-zappian` 纠正 Zappian、ClickGo、zp2trk、Splitwise、LiveKit、Qwen、Maya，以及实测误识别「paper lead」→「pay per lead」、「paper call」→「pay per call」。用户规则优先：与用户词表相同的预设写法被丢弃；超出 12000 字节上限的预设规则被跳过。仅配置文件（设置面板中没有此项）。 |
+| `asrReplacementPresets`（配置） | `[]` | 命名纠错预设，合并在 `asrReplacements` **之后**。`team-zappian` 纠正 Zappian、ClickGo、zp2trk、Splitwise、LiveKit、Qwen、Maya，以及实测误识别「paper lead」→「pay per lead」、「paper call」→「pay per call」。B1 起还纠正 Hinglish 评测中 Maya Transcribe 的实际输出：「cligo」「clickto」→ ClickGo、「zp to」→ zp2trk、「post back」「post bag(s)」→ postback(s)、被拆开的 sub ID（「s 2」「s एक」「एस 3」「s two」→ s1–s7；不收「s one」，因为它也会命中印地语词「sone」）、「यूआर l」→ URL。注意预设写法忽略内部空格匹配（「post back」也命中「postback」）。用户规则优先：与用户词表相同的预设写法被丢弃；超出 12000 字节上限的预设规则被跳过。仅配置文件（设置面板中没有此项）。 |
 
 中文音色读不准 Hinglish。`auto` 时，若引擎为 Edge 或 Kokoro 且音色为中文，本应为 Hinglish 的播报改用英语。**设置 → 音色** 在播报已启用、语言为 `hinglish` 或 `auto`、且音色为 Edge/Kokoro 中文音色时显示警告：请改选英语或印地语音色（如 `en-IN-…`、`hi-IN-…`），或设 `language: en`。
 

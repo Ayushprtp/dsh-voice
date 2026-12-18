@@ -159,3 +159,24 @@ sub IDs (`s one`, `s 2`), `post back`.
 CI: `test/eval-asr.test.mjs` checks the WER maths on hand-computed cases, the normalisation rules, the fixture
 set (count, languages, voices, format, hashes, size), and runs the script end to end against the stub
 (identity = 0, corrupt = 5/13 by hand, gate exit codes, re-score).
+
+### Preset proposal (B1)
+
+The baseline showed Zappian words that Maya splits or mishears. Added to the `team-zappian` preset (`src/asr-presets.ts`,
+separate commit): `cligo`/`cliggo`/`clickto` → ClickGo, `zp to` → zp2trk, `post back`/`post bag` → postback,
+`post backs`/`post bags` → postbacks, sub IDs `s 2` / `s एक` / `एस 3` / `s two` … → s1–s7, `यूआर l` / `यू rl` → URL.
+Left out on purpose: `s one` (the replacer ignores spaces inside a spelling, so it would turn the Hinglish word
+"sone" into "s1"); `ई bc` for EBC and `ज़ेपी डोटर के` for zp2trk (seen once, too specific).
+
+Re-scored on the same Maya output (66 TTS clips, "replaced" variant, before → after):
+
+| Scope | WER | WER (translit) |
+|---|---|---|
+| overall | 40.1% → 33.5% | 15.1% → 8.8% |
+| hi | 31.4% → 26.0% | 16.0% → 10.7% |
+| hinglish | 72.8% → 67.1% | 15.2% → 9.5% |
+| en | 17.3% → 8.6% | 14.2% → 6.2% |
+
+Vocabulary heard correctly after replacement: ClickGo 2/5 → 4/5, postback 2/5 → 5/5, sub IDs 0/11 → 8/11,
+zp2trk 0/3 → 1/3. **Caveat:** the rules come from the same clips they are scored on, so this is an upper bound;
+the real-voice set must confirm it. `baseline.json` now stores the after-numbers, so the gate locks them in.

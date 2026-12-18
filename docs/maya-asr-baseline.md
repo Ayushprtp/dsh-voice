@@ -41,13 +41,24 @@ i.e. what the user sees. WER (translit) counts a Devanagari word and its romanis
 3. **Numbers.** `2 lakh` came back once as `200000` (correct, normalised as equal) and once as `2000000` (wrong
    by 10×). `December 15` came back as `15 december` (word order, counted as an error).
 4. **Artifacts.** Three clips end with a stray ` l`; `EBC` once became `ई bc`; `10 AM` → `10 ए m`.
-5. **The `team-zappian` preset** (before this work) lowers English WER from 19.8% to 17.3% and changes nothing on
+5. **The `team-zappian` preset** (as of 0945050, before the additions below) lowers English WER from 19.8% to 17.3% and changes nothing on
    Hindi/Hinglish. See "Preset proposal" below for the additions measured on this run.
 
-## Preset proposal
+## Preset proposal (separate commit)
 
-See the "Preset proposal (B1)" section of `docs/maya-integration.md` — kept in a separate commit with its own
-before/after numbers.
+Added to `team-zappian` from these misses: `cligo`/`cliggo`/`clickto` → ClickGo, `zp to` → zp2trk,
+`post back`/`post bag(s)` → postback(s), split sub IDs (`s 2`, `s एक`, `एस 3`, `s two` … → s1–s7; `s one` left out
+because it would also hit the word "sone"), `यूआर l` → URL. Same Maya output re-scored ("replaced", before → after):
+
+| Scope | WER | WER (translit) |
+|---|---|---|
+| overall | 40.1% → 33.5% | 15.1% → 8.8% |
+| hi | 31.4% → 26.0% | 16.0% → 10.7% |
+| hinglish | 72.8% → 67.1% | 15.2% → 9.5% |
+| en | 17.3% → 8.6% | 14.2% → 6.2% |
+
+The rules were derived from these clips, so the gain is an upper bound until the real-voice set confirms it.
+`baseline.json` holds the after-numbers (raw numbers unchanged), so the gate keeps them.
 
 ## Rerun
 

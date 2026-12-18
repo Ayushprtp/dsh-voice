@@ -1,7 +1,7 @@
 {
   "schema": "dsh-voice-mode/asr-eval-result@1",
   "label": "maya-transcribe 2026-12-19 (TTS-generated audio)",
-  "generatedAt": "2026-12-18T18:33:54.102Z",
+  "generatedAt": "2026-12-18T18:44:18.173Z",
   "source": "tts-generated",
   "note": "TTS-generated audio; real-voice WER still required.",
   "endpoint": "http://<maya-host>:8201/v1",
@@ -72,46 +72,46 @@
       "overall": {
         "utterances": 66,
         "refWords": 489,
-        "substitutions": 165,
+        "substitutions": 148,
         "deletions": 4,
-        "insertions": 27,
-        "wer": 0.4008,
-        "werTranslit": 0.1513,
-        "cer": 0.2913,
-        "exact": 11
+        "insertions": 12,
+        "wer": 0.3354,
+        "werTranslit": 0.0879,
+        "cer": 0.2835,
+        "exact": 16
       },
       "hi": {
         "utterances": 22,
         "refWords": 169,
-        "substitutions": 44,
+        "substitutions": 39,
         "deletions": 1,
-        "insertions": 8,
-        "wer": 0.3136,
-        "werTranslit": 0.1598,
-        "cer": 0.3417,
-        "exact": 2
+        "insertions": 4,
+        "wer": 0.2604,
+        "werTranslit": 0.1065,
+        "cer": 0.3307,
+        "exact": 3
       },
       "hinglish": {
         "utterances": 22,
         "refWords": 158,
-        "substitutions": 104,
+        "substitutions": 99,
         "deletions": 2,
-        "insertions": 9,
-        "wer": 0.7278,
-        "werTranslit": 0.1519,
-        "cer": 0.5138,
+        "insertions": 5,
+        "wer": 0.6709,
+        "werTranslit": 0.0949,
+        "cer": 0.5109,
         "exact": 0
       },
       "en": {
         "utterances": 22,
         "refWords": 162,
-        "substitutions": 17,
+        "substitutions": 10,
         "deletions": 1,
-        "insertions": 10,
-        "wer": 0.1728,
-        "werTranslit": 0.142,
-        "cer": 0.0347,
-        "exact": 9
+        "insertions": 3,
+        "wer": 0.0864,
+        "werTranslit": 0.0617,
+        "cer": 0.025,
+        "exact": 13
       }
     }
   },
@@ -193,19 +193,19 @@
     "replaced": {
       "clickgo": {
         "inRef": 5,
-        "heard": 2
+        "heard": 4
       },
       "zp2trk": {
         "inRef": 3,
-        "heard": 0
+        "heard": 1
       },
       "postback": {
         "inRef": 5,
-        "heard": 2
+        "heard": 5
       },
       "postbacks": {
         "inRef": 1,
-        "heard": 0
+        "heard": 1
       },
       "payout": {
         "inRef": 5,
@@ -229,27 +229,27 @@
       },
       "s1": {
         "inRef": 3,
-        "heard": 0
+        "heard": 1
       },
       "s2": {
         "inRef": 3,
-        "heard": 0
+        "heard": 3
       },
       "s3": {
         "inRef": 2,
-        "heard": 0
+        "heard": 1
       },
       "s4": {
         "inRef": 1,
-        "heard": 0
+        "heard": 1
       },
       "s5": {
         "inRef": 1,
-        "heard": 0
+        "heard": 1
       },
       "s7": {
         "inRef": 1,
-        "heard": 0
+        "heard": 1
       },
       "campaign": {
         "inRef": 9,
@@ -294,10 +294,10 @@
       "voice": "Nakul",
       "ref": "ClickGo पर आज कितने postback आए?",
       "hyp": "लिक्कू पर आज कितने post back आए",
-      "hypReplaced": "लिक्कू पर आज कितने post back आए",
+      "hypReplaced": "लिक्कू पर आज कितने postback आए",
       "ms": 335,
       "wer": 0.5,
-      "werReplaced": 0.5
+      "werReplaced": 0.1667
     },
     {
       "id": "hi04",
@@ -426,10 +426,10 @@
       "voice": "Nakul",
       "ref": "नया ऑफर ClickGo पर लाइव कर दो।",
       "hyp": "नया offer clickto पर live कर दो",
-      "hypReplaced": "नया offer clickto पर live कर दो",
+      "hypReplaced": "नया offer ClickGo पर live कर दो",
       "ms": 227,
       "wer": 0.4286,
-      "werReplaced": 0.4286
+      "werReplaced": 0.2857
     },
     {
       "id": "hi16",
@@ -481,10 +481,10 @@
       "voice": "Vaidehi",
       "ref": "postback URL में s1 और s2 दोनों भेजो।",
       "hyp": "postback यूआर l में s एक और s दो दोनों भेजो",
-      "hypReplaced": "postback यूआर l में s एक और s दो दोनों भेजो",
+      "hypReplaced": "postback URL में s1 और s2 दोनों भेजो",
       "ms": 472,
       "wer": 0.75,
-      "werReplaced": 0.75
+      "werReplaced": 0
     },
     {
       "id": "hi21",
@@ -525,10 +525,10 @@
       "voice": "Charvi",
       "ref": "ClickGo pe aaj kitne postback aaye?",
       "hyp": "cligo पे आज कितने post back आए",
-      "hypReplaced": "cligo पे आज कितने post back आए",
+      "hypReplaced": "ClickGo पे आज कितने postback आए",
       "ms": 269,
       "wer": 1.1667,
-      "werReplaced": 1.1667
+      "werReplaced": 0.6667
     },
     {
       "id": "hg03",
@@ -569,10 +569,10 @@
       "voice": "Malini",
       "ref": "s1 aur s2 dono postback mein bhejo.",
       "hyp": "s one और s 2 दोनों postback में भेजो",
-      "hypReplaced": "s one और s 2 दोनों postback में भेजो",
+      "hypReplaced": "s one और s2 दोनों postback में भेजो",
       "ms": 358,
       "wer": 1.1429,
-      "werReplaced": 1.1429
+      "werReplaced": 0.8571
     },
     {
       "id": "hg07",
@@ -635,10 +635,10 @@
       "voice": "Malini",
       "ref": "Sub ID s4 mein kaunsa publisher hai?",
       "hyp": "sub आई d s 4 में कौन सा publisher है",
-      "hypReplaced": "sub आई d s 4 में कौन सा publisher है",
+      "hypReplaced": "sub आई d s4 में कौन सा publisher है",
       "ms": 303,
       "wer": 1.1429,
-      "werReplaced": 1.1429
+      "werReplaced": 0.8571
     },
     {
       "id": "hg13",
@@ -723,10 +723,10 @@
       "voice": "Charvi",
       "ref": "Tracking link mein s5 parameter missing hai.",
       "hyp": "tracking link में s 5 parameter missing है",
-      "hypReplaced": "tracking link में s 5 parameter missing है",
+      "hypReplaced": "tracking link में s5 parameter missing है",
       "ms": 209,
       "wer": 0.5714,
-      "werReplaced": 0.5714
+      "werReplaced": 0.2857
     },
     {
       "id": "hg21",
@@ -767,10 +767,10 @@
       "voice": "Malini",
       "ref": "How many postbacks did ClickGo receive today?",
       "hyp": "how many post bags did click go receive today",
-      "hypReplaced": "how many post bags did ClickGo receive today",
+      "hypReplaced": "how many postbacks did ClickGo receive today",
       "ms": 163,
       "wer": 0.5714,
-      "werReplaced": 0.2857
+      "werReplaced": 0
     },
     {
       "id": "en03",
@@ -789,10 +789,10 @@
       "voice": "Charvi",
       "ref": "The zp2trk tracking link is returning an error.",
       "hyp": "the zp to tracking link is returning an error",
-      "hypReplaced": "the zp to tracking link is returning an error",
+      "hypReplaced": "the zp2trk tracking link is returning an error",
       "ms": 173,
       "wer": 0.25,
-      "werReplaced": 0.25
+      "werReplaced": 0
     },
     {
       "id": "en05",
@@ -811,10 +811,10 @@
       "voice": "Vaidehi",
       "ref": "Send s1 and s2 in the postback URL.",
       "hyp": "send s one and s 2 in the post back यू rl",
-      "hypReplaced": "send s one and s 2 in the post back यू rl",
+      "hypReplaced": "send s one and s2 in the postback URL",
       "ms": 243,
       "wer": 1,
-      "werReplaced": 1
+      "werReplaced": 0.25
     },
     {
       "id": "en07",
@@ -866,10 +866,10 @@
       "voice": "Siddhant",
       "ref": "Which publisher is mapped to sub ID s3?",
       "hyp": "which publisher is mapped to sub id s 3",
-      "hypReplaced": "which publisher is mapped to sub id s 3",
+      "hypReplaced": "which publisher is mapped to sub id s3",
       "ms": 174,
       "wer": 0.25,
-      "werReplaced": 0.25
+      "werReplaced": 0
     },
     {
       "id": "en12",
@@ -943,10 +943,10 @@
       "voice": "Vaidehi",
       "ref": "Add the s7 parameter to the tracking link.",
       "hyp": "add the s 7 parameter to the tracking link",
-      "hypReplaced": "add the s 7 parameter to the tracking link",
+      "hypReplaced": "add the s7 parameter to the tracking link",
       "ms": 181,
       "wer": 0.25,
-      "werReplaced": 0.25
+      "werReplaced": 0
     },
     {
       "id": "en19",
@@ -992,5 +992,6 @@
       "wer": 0.3,
       "werReplaced": 0.1
     }
-  ]
+  ],
+  "presetsVersion": "team-zappian incl. B1 additions"
 }

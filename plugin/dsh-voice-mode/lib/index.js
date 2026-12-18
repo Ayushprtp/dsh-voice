@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "0945050";
+globalThis.__DSHVM_BUILD_TAG__ = "35ac889";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -3503,6 +3503,19 @@ ${spokenStyleText(cfg?.hindiScript ?? SPOKEN_STYLE_DEFAULTS.hindiScript)}`;
 }
 
 // src/asr-presets.ts
+var SUB_ID_WORDS = [
+  [null, "\u090F\u0915"],
+  ["two", "\u0926\u094B"],
+  ["three", "\u0924\u0940\u0928"],
+  ["four", "\u091A\u093E\u0930"],
+  ["five", "\u092A\u093E\u0902\u091A"],
+  ["six", "\u091B\u0939"],
+  ["seven", "\u0938\u093E\u0924"]
+];
+var SUB_ID_RULES = SUB_ID_WORDS.map(([en2, hi], i) => ({
+  from: [`s ${i + 1}`, ...en2 ? [`s ${en2}`] : [], `s ${hi}`, `\u090F\u0938 ${i + 1}`],
+  to: `s${i + 1}`
+}));
 var ASR_REPLACEMENT_PRESETS = {
   "team-zappian": [
     { from: ["zapian", "zappion", "zapien", "zappien", "zap ian", "zappy an", "sapian", "jappian"], to: "Zappian" },
@@ -3516,7 +3529,14 @@ var ASR_REPLACEMENT_PRESETS = {
     { from: ["paper lead", "pay per leed", "pe per lead"], to: "pay per lead" },
     { from: ["paper leads"], to: "pay per leads" },
     { from: ["paper call", "pe per call"], to: "pay per call" },
-    { from: ["paper calls"], to: "pay per calls" }
+    { from: ["paper calls"], to: "pay per calls" },
+    // B1 (scripts/eval-asr.mjs on test/fixtures/hinglish, 2026-12-19): misses seen in Maya Transcribe output.
+    { from: ["cligo", "cliggo", "clickto"], to: "ClickGo" },
+    { from: ["zp to"], to: "zp2trk" },
+    { from: ["post back", "post bag"], to: "postback" },
+    { from: ["post backs", "post bags"], to: "postbacks" },
+    { from: ["\u092F\u0942\u0906\u0930 l", "\u092F\u0942 rl"], to: "URL" },
+    ...SUB_ID_RULES
   ]
 };
 var key = (s) => s.replace(/\s+/g, "").toLowerCase();

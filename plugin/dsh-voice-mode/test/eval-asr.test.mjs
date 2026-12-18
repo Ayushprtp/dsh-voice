@@ -146,6 +146,30 @@ t('baseline.json: real Maya run, labelled "TTS-generated audio; real-voice WER s
   assert.ok(!JSON.stringify(b).match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/), 'no IP address in the baseline')
 })
 
+{
+  const { mergeAsrReplacementPresets } = await import('../src/asr-presets.ts')
+  const { createAsrReplacer } = await import('../src/asr-replacements.ts')
+  const fix = createAsrReplacer(mergeAsrReplacementPresets([], ['team-zappian']).rules)
+  t('team-zappian preset (B1 additions): fixes the Maya misses seen in the baseline, leaves look-alikes alone', () => {
+    for (const [heard, want] of [
+      ['cligo पे आज कितने post back आए', 'ClickGo पे आज कितने postback आए'],
+      ['नया offer clickto पर live कर दो', 'नया offer ClickGo पर live कर दो'],
+      ['the zp to tracking link is returning an error', 'the zp2trk tracking link is returning an error'],
+      ['how many post bags did click go receive today', 'how many postbacks did ClickGo receive today'],
+      ['send s one and s 2 in the post back यू rl', 'send s one and s2 in the postback URL'], // no 's one': it would hit 'sone'
+      ['postback यूआर l में s एक और s दो दोनों भेजो', 'postback URL में s1 और s2 दोनों भेजो'],
+      ['और फिर एस 3 का data भेजो', 'और फिर s3 का data भेजो'],
+    ]) assert.equal(fix(heard, false), want)
+    for (const keep of ['its 2 s', 's 8', 'postbacks', 'sone', 'main sone ja raha hoon', 'zp', 'zp tour']) assert.equal(fix(keep, false), keep)
+  })
+  const b = JSON.parse(readFileSync(join(fixtures, 'baseline.json'), 'utf8'))
+  t('baseline: with the preset, WER (translit) drops vs raw in every language (measured on the same clips)', () => {
+    for (const s of ['overall', 'hi', 'hinglish', 'en']) assert.ok(b.variants.replaced[s].werTranslit < b.variants.raw[s].werTranslit, s)
+    // before the B1 additions the preset gave 40.1% strict / 15.1% translit overall (docs/maya-asr-baseline.md)
+    assert.ok(b.variants.replaced.overall.wer < 0.40 && b.variants.replaced.overall.werTranslit < 0.10, JSON.stringify(b.variants.replaced.overall))
+  })
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // End to end through the stub server (same request shape as the plugin: remoteTranscribe from src/remote-asr.ts).
 const tmp = mkdtempSync(join(tmpdir(), 'dsh-eval-asr-'))
