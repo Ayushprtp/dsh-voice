@@ -303,6 +303,28 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
 
 中文音色读不准 Hinglish。`auto` 时，若引擎为 Edge 或 Kokoro 且音色为中文，本应为 Hinglish 的播报改用英语。**设置 → 音色** 在播报已启用、语言为 `hinglish` 或 `auto`、且音色为 Edge/Kokoro 中文音色时显示警告：请改选英语或印地语音色（如 `en-IN-…`、`hi-IN-…`），或设 `language: en`。
 
+#### 语音指令确认、复述与语音日志（Maya A2、A3、A5）
+
+原则：**语音永远不能自己批准、发送风险指令或回答屏幕上的提问。** 语音指令自动发送前，浏览器先询问宿主（`POST /voice-mode/voice-policy`）。宿主只做判断；只有点击才会发送。
+
+- **风险指令（A2）。** delete、remove、deploy、push、send、email、pay、payment、transfer、refund、rm、drop、truncate、merge、force、reset、revert、revoke、publish、release、approve、upload、share、kill，以及 Hinglish / 印地语形式（hatao、mita do、bhej do、bhugtan、uda do、मिटा दो、हटाओ、भेज दो、भुगतान…）。按整词或词干匹配；拿不准即算风险。`strict` 模式下该指令**不发送**：语音状态条显示「发送 / 编辑 / 取消」确认卡，并朗读「Screen pe confirm karo」（说英语时为「Please confirm on screen」）。卡片打开期间说「haan」「yes」「send」不会发送：这些话只会追加到草稿并继续等待。
+- **复述（A3）。** 超过 `readBack.minWords` 个词的指令（或风险指令）朗读一句「Aap keh rahe ho: <前 12 个词>…」/「You said: …」，并显示同一张确认卡。简短且无风险的指令照常发送。使用 Edge 公共云音色时不复述原文，只提示查看屏幕。
+- **语音日志（A5）。** 每天一个 JSONL 文件，位于 `<配置目录>/voice-audit/`（目录 0700、文件 0600）。每行：时间、会话、识别文本、发送文本、动作（`sent`、`held`、`confirmed`、`edited`、`dropped`、`status-answered`）、策略决定。文本经 `redactSecrets` 脱敏。**不保存任何音频。** 超过 `retentionDays` 的文件在启动时和每天清理。可在 **设置 → 语音 → 语音日志** 或 `GET /voice-mode/voice-audit?days=N` 查看。
+- 宿主检查失败或被限流时，同样显示确认卡（失败即暂停）。
+
+| 键 | 默认 | 含义 |
+|---|---|---|
+| `voicePolicy.mode` | `auto` | `strict` = 风险指令等待屏幕上点「发送」；`standard` = 不暂停（只记日志）；`off`；`auto` = 配置了远程 ASR 时为 `strict`，否则关闭。 |
+| `voicePolicy.riskyPatterns` | `[]` | 追加的风险模式：`word`、`stem*` 或短语（`pause all`），与内置列表合并。 |
+| `voicePolicy.safeTools` | `[]` | 永不算风险的短语或工具 / 命令名（例如 `send test event`）。内置：`drop-down`、`dropdown`、`push notification`、`push to talk`、`post request`、`git status`、`git diff`、`git log`。 |
+| `readBack.enabled` | `auto` | `true` / `false` / `auto`（= 配置了远程 ASR 时开启）。 |
+| `readBack.minWords` | `25` | 超过此词数的指令会被复述。 |
+| `readBack.maxSpokenWords` | `12` | 复述时朗读的词数上限。 |
+| `voiceAudit.enabled` | `auto` | `true` / `false` / `auto`（= 配置了远程 ASR 时开启）。 |
+| `voiceAudit.retentionDays` | `14` | 日志文件保留天数。 |
+
+未配置远程 ASR 且以上键保持默认时，一切不变：没有请求、没有确认卡、没有新朗读、不写文件。插件不会切换 dsh 的权限预设或计划模式（见 `docs/maya-integration.md`）。
+
 ### 流式 Maya 朗读（`mayaTts`）
 
 Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.stream: true`，每句朗读改走 Maya 的 `WS /v1/tts/stream`：服务端边合成边下发 80 ms PCM 帧，客户端到达即播，句子约 50 ms 后开始发声，而不必等整句合成完（`/audio/speech` 约 1.85 s，在我们的服务上实测 5 句）。`stream: false`（默认）时不变：不建连接、无新增请求。
@@ -375,6 +397,9 @@ Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.
 | `POST /voice-mode/correct` | 发送前轻量大模型文本纠错接口（失败或超时自动回退原文） |
 | `GET /voice-mode/config` | 客户端启动运行参数快照 |
 | `GET /voice-mode/voices` | 获取当前可用音色目录 |
+| `POST /voice-mode/voice-policy` | Maya A2/A3：自动发送前检查语音指令（暂停或放行；从不发送） |
+| `POST /voice-mode/voice-policy/decision` | Maya A5：记录屏幕上「发送 / 编辑 / 取消」点击 |
+| `GET /voice-mode/voice-audit` | Maya A5：最近 `days` 天的语音日志 |
 
 ---
 
