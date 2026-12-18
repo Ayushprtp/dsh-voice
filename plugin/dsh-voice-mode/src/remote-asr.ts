@@ -105,7 +105,7 @@ export async function remoteTranscribe(chunks: Float32Array[], o: RemoteAsrOptio
 export type RemoteAsrResult =
   | { status: 'ok'; text: string }
   | { status: 'aborted' }
-  | { status: 'failed'; error: unknown; streakStart: boolean }
+  | { status: 'failed'; error: unknown; streakStart: boolean; skipped?: true }
 
 /**
  * Per-session in-flight tracking (abort on barge-in/reset) and failure streaks (notice once per streak).
@@ -114,12 +114,16 @@ export class RemoteAsrGate {
   private readonly inflight = new Map<string, Set<AbortController>>()
   private readonly failing = new Set<string>()
   private readonly transcribe: typeof remoteTranscribe
+  private readonly isDown?: () => boolean
 
-  constructor(transcribe: typeof remoteTranscribe = remoteTranscribe) {
+  /** `isDown` (Maya patch B4): circuit breaker open → fail at once without a request (`skipped`, no new streak). */
+  constructor(transcribe: typeof remoteTranscribe = remoteTranscribe, isDown?: () => boolean) {
     this.transcribe = transcribe
+    this.isDown = isDown
   }
 
   async run(sessionId: string, chunks: Float32Array[], o: RemoteAsrOptions): Promise<RemoteAsrResult> {
+    if (this.isDown?.()) return { status: 'failed', error: new Error('remote ASR down (circuit breaker)'), streakStart: false, skipped: true }
     const ac = new AbortController()
     let set = this.inflight.get(sessionId)
     if (!set) {

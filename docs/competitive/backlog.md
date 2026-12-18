@@ -65,7 +65,7 @@
 | 条目 | 状态 | 估算 | 关键锚点（file:line） | 推迟原因 / 触发条件 |
 |---|---|---|---|---|
 | A2 会后「3 条要点 + 行动项」摘要卡片 | Ready | 1.5-2 天 | `index.ts` 的 `/config` exact 路由（`kind:'exact'` + `path:\`${base}/config\``，仿 `/recap` 增同形路由；HEAD 全仓无 `/recap`，属待新增范式）+ `client.tsx` 的 `VoiceStatusBar`（原值 `index.ts:629-664` 落在限流 bucket 注释 / `client.tsx:2423` 是 `await cancelP`，以及 2026-10-21 前快照的 `index.ts:1051-1091` / `client.tsx:3507`，均已漂移——2026-10-21 R15-J 改按**符号锚**重锚，行号待最终 HEAD 稳定后统一回填） | 无需求牵引推迟 |
-| A5 `interruptThreshold_ms` + `eagerness` 暴露 | Ready | 0.5-1 天 | `index.ts:294-409` 设置 zod schema 主体（`createVoiceSettingsSchema` 的 `return z.object({`）+ `index.ts:260-289`（历史时点） `DESC` 字段说明块（schema `.description()` 的取值来源，原写的行号快照实际落在 `DESC` 块、非 schema 主体（行号随源码变动，此后只记符号））+ `asr.ts:125-150` config 接口（原写 `asr.ts` 越界跨到 `SegmentMeta`）+ strings.ts `*Label` 镜像键（行标题唯一真源；FIELD_LABELS 全仓 0 命中，已随整合批删除） | 无需求牵引推迟（竞品对齐，本仓无迁移用户） |
+| A5 `interruptThreshold_ms` + `eagerness` 暴露 | Ready | 0.5-1 天 | `index.ts:296-411` 设置 zod schema 主体（`createVoiceSettingsSchema` 的 `return z.object({`）+ `index.ts:260-289`（历史时点） `DESC` 字段说明块（schema `.description()` 的取值来源，原写的行号快照实际落在 `DESC` 块、非 schema 主体（行号随源码变动，此后只记符号））+ `asr.ts:125-150` config 接口（原写 `asr.ts` 越界跨到 `SegmentMeta`）+ strings.ts `*Label` 镜像键（行标题唯一真源；FIELD_LABELS 全仓 0 命中，已随整合批删除） | 无需求牵引推迟（竞品对齐，本仓无迁移用户） |
 | A6 浮动状态条 + 启动 chime | Ready | 0.5-1 天 | `client.tsx` 的 `beepCtx` 声明 + `client.tsx` 的 holding CSS（`html.dshvm-holding`）+ `client.tsx` 的 holding state（`const [holding, setHolding] = useState`）；原写 `:168-174` 是文件头注释/`BUILD_TAG`、`:1233` 与 `:2156` 均为 `} catch {`，以及 2026-10-21 前快照的 `:201`/`:1675`/`:3114`，均已漂移——2026-10-21 R15-J 改按**符号锚**重锚 | 无需求牵引推迟 |
 | A10 AI 主播开场问候 | Ready | 1.5-2 天 | `index.ts` 的 `/config` exact 路由仿 `/greeting`（HEAD 全仓无 `/greeting`，属待新增范式）+ `tts-queue.ts` 的 `enqueue`（原写 `tts-queue.ts` 的 `backoffTimers` 字段区（`backoffTimers` 字段区），以及 2026-10-21 前快照的 `index.ts` `/config` 路由 / `tts-queue.ts:427-445`，均已漂移——2026-10-21 R15-J 改按**符号锚**重锚） | 无需求牵引推迟（建议固定模板不调 LLM） |
 | B3 WebRTC APM3 替代自研 NLMS | Need-PoC | PoC 1-2 周 | `aec.ts`（`NlmsAec`，NLMS 自研兜底，无 bypass 开关，按符号定位） + `audio-worklet.ts` + ADR-0001/0005 | 需 PoC 实证 ERLE > 自研 NLMS |
@@ -118,6 +118,6 @@
 - **4 缺口测试已全补**：`zh-60s.wav` fixture（批 7N `b0e45fe`）/ `backchannel-yield` 守卫（批 7N `ee4312b`）/ `yieldMs` wiring E2E（批 7N `58f6d77`）/ `preview-error-classify`（批 7O `cbcdd61`）+ `settings-load` zod strip（批 7O `390f292`）。
 - **Q1**：旧 settings 持久化文件含已砍键时 zod strip 行为——批 7O 已补 `test/settings-load.test.mjs` 自动化断言；生产环境亲跑仍待用户实测。
 - **P3 登记（批 7P，只登记不实现）**：
-  - host 侧 VAD 重放脚本（待真机 fixture；锚点 `src/asr-host.ts:689-692` 与 detect 区块 `src/asr-host.ts:899-900`（`vad.acceptWaveform` → `isSpeech = vad.isDetected()`）——原写 `:613-617`/`:752-764` 已漂移；scripts/analyze-fixture.mjs）。
+  - host 侧 VAD 重放脚本（待真机 fixture；锚点 `src/asr-host.ts:693-696` 与 detect 区块 `src/asr-host.ts:899-900`（`vad.acceptWaveform` → `isSpeech = vad.isDetected()`）——原写 `:613-617`/`:752-764` 已漂移；scripts/analyze-fixture.mjs）。
   - ADR-0006 二级标定（待真机样本；`docs/findings/2026-09-14-fixture-verdict.md` 现仅单设备样本，需更多设备）。
   - fixture-recorder 单测 vs 书面豁免二选一（C；锚点 `src/fixture-recorder.ts`）。

@@ -65,6 +65,8 @@ export interface MayaStreamOptions {
   /** Test injection; default = global WebSocket (Node 22+). null = no WebSocket available. */
   createSocket?: MayaSocketFactory | null
   now?: () => number
+  /** Maya patch B4: circuit breaker port for the WebSocket path (down = HTTP at once). */
+  health?: { isDown(): boolean; report(ok: boolean, error?: unknown): void }
 }
 
 export class MayaStreamError extends Error {
@@ -183,7 +185,7 @@ export class MayaStreamTtsEngine implements TtsEngine {
       }
       return this.viaHttp(text, options)
     }
-    if (this.now() < this.downUntil) return this.viaHttp(text, options)
+    if (this.now() < this.downUntil || this.options.health?.isDown()) return this.viaHttp(text, options)
     const voice = (options.voice || this.voice || '').trim()
     let emitted = 0
     try {
@@ -192,12 +194,14 @@ export class MayaStreamTtsEngine implements TtsEngine {
         if (ok) emitted++
         return ok
       })
+      this.options.health?.report(true) // Maya patch B4
       return emitted > 0 ? null : { buf: Buffer.alloc(0), mime: 'audio/wav' }
     } catch (e) {
       if (this.closed) throw new MayaStreamError('maya_closed', 'stream TTS engine closed')
       if ((e as Error).name === 'AbortError') throw e
       const err = e instanceof MayaStreamError ? e : new MayaStreamError('maya_ws_failed', String(e))
       this.lastStreamError = err
+      this.options.health?.report(false, err) // Maya patch B4
       if (emitted > 0) {
         // Audio already played: re-synthesizing would repeat it. The sentence ends with what arrived.
         console.warn(`[dsh-voice-mode] Maya stream broke mid-sentence; the sentence ends early: ${redactSecrets(err)}`)

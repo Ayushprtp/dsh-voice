@@ -80,6 +80,8 @@ import { normalizePromptLang, previewSample, spokenPrompt, type PromptLang } fro
 import { pickKnownKeys, readLegacyVoiceSettings, readOverrides, settingsFilePath, unknownKeys, writeOverrides } from './settings-store.ts'
 import { effectiveRemoteAsr, REMOTE_ASR_SETTING_DEFAULTS, REMOTE_ASR_URL_PATTERN, remoteAsrSettingsFromConfig, type RemoteAsrSettings } from './remote-asr-settings.ts'
 import { REMOTE_ASR_TEST_PATH, remoteAsrTestHandler } from './remote-asr-route.ts'
+import { ServiceHealth, SERVICE_HEALTH_DEFAULTS, healthTalker, type ServiceHealthConfig } from './service-health.ts'
+import { createHealthWiring } from './service-health-host.ts'
 
 export const name = 'voice-mode'
 
@@ -640,6 +642,8 @@ export interface Config {
   talker: TalkerConfig
   /** Maya patch P2-10: one spoken outcome line before the answer of a long turn. */
   turnSummary: TurnSummaryConfig
+  /** Maya patch B4: circuit breaker + health probes for the remote voice services (auto = only with remoteAsr). */
+  serviceHealth: ServiceHealthConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -731,6 +735,15 @@ export const MayaTtsSchema: z<MayaTtsConfig> = z.object({
   language: z.string().default('').description('Optional language hint (hi, en, ...). Empty = the server guesses from the script.'),
   firstAudioTimeoutMs: z.number().min(500).max(30000).default(3000).description('No audio within this time = use /audio/speech for this sentence.'),
   idleTimeoutMs: z.number().min(500).max(30000).default(3000).description('Longest gap between audio frames once a sentence started.'),
+})
+
+/** Maya patch B4: circuit breaker + background health probes for Maya STT/TTS and the talker. */
+export const ServiceHealthSchema: z<ServiceHealthConfig> = z.object({
+  enabled: z.union([z.boolean(), z.const('auto')]).default(SERVICE_HEALTH_DEFAULTS.enabled).description("Circuit breaker for the remote voice services. 'auto' = only when remoteAsr is configured."),
+  failuresToTrip: z.number().min(1).max(20).default(SERVICE_HEALTH_DEFAULTS.failuresToTrip).description('Consecutive failures that mark a service down.'),
+  downForMs: z.number().min(1000).max(600000).default(SERVICE_HEALTH_DEFAULTS.downForMs).description('How long a service stays down before it is tried again (ms).'),
+  probe: z.boolean().default(SERVICE_HEALTH_DEFAULTS.probe).description('Probe a down service in the background (only while a voice session is active).'),
+  recoveryNotice: z.boolean().default(SERVICE_HEALTH_DEFAULTS.recoveryNotice).description('Speak a short line when the service is back.'),
 })
 
 /** Maya patch P2-9: spoken answer to "status?" / "kya hua" while a turn runs (the question is not sent to the agent). */
@@ -887,6 +900,7 @@ export const Config: z<Config> = z.object({
   statusSpeech: StatusSpeechSchema,
   talker: TalkerSchema,
   turnSummary: TurnSummarySchema,
+  serviceHealth: ServiceHealthSchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -1297,6 +1311,17 @@ export function apply(ctx: Context, config: Config): void {
   // modelHost 用 getter：下载期读取最新设置（国内可切 hf-mirror，无需改 YAML）。
   // Maya patch P1-5: rolling latency window (passive; filled by remote ASR timing and opt-in browser reports).
   const latency = new LatencyRecorder()
+  // Maya patch B4: circuit breaker (inactive = no-op when no remote service is configured; see service-health.ts).
+  const health = new ServiceHealth({
+    config: () => config.serviceHealth,
+    remoteConfigured: () => effectiveRemoteAsr(vset, config.remoteAsr) !== null,
+    sessionActive: () => activeVoiceSession !== null,
+    probeFor: (service) => healthWiring.probeFor(service),
+    onOutage: (_group, kind) => healthWiring.speak(kind),
+    onRecovered: () => healthWiring.speak('recovered'),
+    redact: (t) => redactSecrets(t),
+  })
+  ctx.effect(() => () => health.dispose())
   const asr = createAsrRuntime({
     cacheDir: config.cacheDir,
     modelHost: () => vset.modelHost,
@@ -1306,9 +1331,13 @@ export function apply(ctx: Context, config: Config): void {
     remoteAsr: () => effectiveRemoteAsr(vset, config.remoteAsr),
     // P0-1: tell the voice user once per failure streak (never auto-send a dropped segment).
     onRemoteAsrFailure: (sid, streakStart) => {
+      if (streakStart && !health.claimNotice('maya-stt')) return // Maya patch B4: one notice per outage (shared slot)
       const notice = effectiveRemoteAsr(vset, config.remoteAsr)?.failureNotice?.trim()
       if (streakStart && notice && sid === activeVoiceSession && vset.readAloud !== 'off') queue.enqueue(sid, notice)
     },
+    // Maya patch B4: circuit breaker (skip while down; each real request reported).
+    remoteAsrDown: () => health.isDown('maya-stt'),
+    onRemoteAsrOutcome: (ok, error) => health.report('maya-stt', ok, error),
     // Maya patch P1-5: passive remote ASR timing (only called when remote ASR is configured).
     onRemoteAsrTiming: (sid, ms, status) => latency.noteRemoteAsr(sid, ms, status, Date.now()),
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
@@ -1379,6 +1408,7 @@ export function apply(ctx: Context, config: Config): void {
       firstAudioTimeoutMs: m.firstAudioTimeoutMs,
       idleTimeoutMs: m.idleTimeoutMs,
       prewarm: true,
+      health: health.port('maya-tts-ws'), // Maya patch B4
     })
   }
 
@@ -1434,6 +1464,7 @@ export function apply(ctx: Context, config: Config): void {
         instructions: o.instructions || undefined,
         responseFormat: o.responseFormat,
         timeoutMs: o.timeoutMs,
+        health: health.port('maya-tts-http'), // Maya patch B4
         fallback:
           fallbackKind === 'none'
             ? undefined
@@ -1484,13 +1515,39 @@ export function apply(ctx: Context, config: Config): void {
   // P0-4: one template language for progress + attention lines (progressSpeech.language).
   const spokenLang = (sid: string) =>
     resolveSpokenLang(config.progressSpeech?.language, spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice))
+  // Maya patch B4: breaker probes + spoken outage/recovery lines (service-health-host.ts).
+  const openaiTarget = (): { baseUrl: string; apiKey: string } | null => {
+    if (engineKind !== 'openai') return null
+    const o = config.openaiTts
+    const r = resolveOnlineTts(
+      { presetId: vset.openaiPreset ?? '', baseUrl: vset.openaiBaseUrl ?? '', model: vset.openaiModel ?? '', apiKey: vset.openaiApiKey ?? '', apiKeys: (vset.openaiApiKeys ?? {}) as Record<string, string>, voice: '' },
+      { baseUrl: o.baseUrl, model: o.model, voice: o.voice, apiKey: o.apiKey, apiKeys: o.apiKeys },
+    )
+    return { baseUrl: r.baseUrl, apiKey: r.apiKey }
+  }
+  const healthWiring = createHealthWiring({
+    stt: () => effectiveRemoteAsr(vset, config.remoteAsr),
+    ttsHttp: openaiTarget,
+    ttsWs: () => {
+      const t = openaiTarget()
+      return t && config.mayaTts?.stream ? { url: config.mayaTts.wsUrl.trim() || t.baseUrl, apiKey: t.apiKey } : null
+    },
+    talker: () => (config.talker?.baseUrl?.trim() ? { baseUrl: config.talker.baseUrl, apiKey: config.talker.apiKey ?? '' } : null),
+    activeSession: () => activeVoiceSession,
+    canSpeak: (sid) => vset.readAloud !== 'off' && !readMuted.has(sid),
+    enqueue: (sid, text) => queue.enqueue(sid, text),
+    spokenLang,
+    detectedLang: (sid) => spokenLangs.get(sid),
+    chineseVoice: () => isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice),
+  })
   const progress = new ProgressSpeaker(queue, () => config.progressSpeech, Date.now, remoteAsrOn, spokenLang)
   // Maya patch P0-2: announce (never decide) on-screen approvals/questions; pauses the still-working timer.
   const attention = new AttentionAnnouncer(queue, progress, () => config.attentionSpeech, remoteAsrOn, spokenLang)
   const narrator = combineNarrators(attention, progress)
   // Maya patch P2-9: running-turn state (read-only) + spoken status answers; question never reaches the agent.
   const tracker = new TurnTracker()
-  const talk = createTalker(() => config.talker, ctx)
+  // Maya patch B4: the talker skips while down (template spoken) and reports each call.
+  const talk = healthTalker(createTalker(() => config.talker, ctx), health, () => Boolean(config.talker?.baseUrl?.trim()))
   const status = new StatusResponder({
     tracker,
     config: () => config.statusSpeech,

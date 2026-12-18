@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "3d2da96";
+globalThis.__DSHVM_BUILD_TAG__ = "0945050";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -1515,10 +1515,14 @@ var RemoteAsrGate = class {
   inflight = /* @__PURE__ */ new Map();
   failing = /* @__PURE__ */ new Set();
   transcribe;
-  constructor(transcribe = remoteTranscribe) {
+  isDown;
+  /** `isDown` (Maya patch B4): circuit breaker open → fail at once without a request (`skipped`, no new streak). */
+  constructor(transcribe = remoteTranscribe, isDown) {
     this.transcribe = transcribe;
+    this.isDown = isDown;
   }
   async run(sessionId, chunks, o) {
+    if (this.isDown?.()) return { status: "failed", error: new Error("remote ASR down (circuit breaker)"), streakStart: false, skipped: true };
     const ac = new AbortController();
     let set = this.inflight.get(sessionId);
     if (!set) {
@@ -2361,7 +2365,7 @@ function createAsrRuntime(options) {
     const r = options.remoteAsr?.();
     return r && r.baseUrl.trim() ? r : null;
   };
-  const remoteGate = new RemoteAsrGate();
+  const remoteGate = new RemoteAsrGate(void 0, () => options.remoteAsrDown?.() === true);
   const remotePreview = new RemoteAsrPreview();
   let lastProgress = null;
   const localBroadcast = (event, payload) => {
@@ -2733,9 +2737,10 @@ function createAsrRuntime(options) {
           options.onRemoteAsrTiming
           /* P1-5 passive timing */
         ).then((r) => {
+          if (r.status === "ok" || r.status === "failed" && !r.skipped) options.onRemoteAsrOutcome?.(r.status === "ok", r.status === "failed" ? r.error : void 0);
           if (r.status === "ok") return r.text === "" ? REMOTE_EMPTY : r.text;
           if (r.status === "aborted") return REMOTE_EMPTY;
-          console.warn("[dsh-voice-mode] remote ASR (Maya patch) failed (" + remote.onFailure + "): " + redactSecrets(r.error));
+          if (!r.skipped) console.warn("[dsh-voice-mode] remote ASR (Maya patch) failed (" + remote.onFailure + "): " + redactSecrets(r.error));
           broadcast?.("asr-notice", { code: "remote_asr_unavailable", sessionId });
           options.onRemoteAsrFailure?.(sessionId, r.streakStart, remote.onFailure);
           return remote.onFailure === "local" ? null : REMOTE_EMPTY;
@@ -6006,16 +6011,18 @@ var OpenAiTtsEngine = class {
     if (this.closed) throw new OpenAiTtsError("openai_closed", "remote TTS engine closed");
     const input = stripEmotionTags(text).replace(/\s+/g, " ").trim();
     if (input === "") return { buf: Buffer.alloc(0), mime: this.lastMime };
-    if (this.now() >= this.downUntil) {
+    if (this.now() >= this.downUntil && !this.options.health?.isDown()) {
       try {
         const res = await this.remote(input, options);
         this.lastError = void 0;
+        this.options.health?.report(true);
         return res;
       } catch (e) {
         if (this.closed) throw new OpenAiTtsError("openai_closed", "remote TTS engine closed");
         if (e.name === "AbortError" && !(e instanceof OpenAiTtsError)) throw e;
         const err = e instanceof OpenAiTtsError ? e : new OpenAiTtsError("openai_unreachable", String(e));
         this.lastError = err;
+        this.options.health?.report(false, err);
         this.downUntil = this.now() + this.cooldownMs;
         if (!this.options.fallback) throw err;
         console.warn(`[dsh-voice-mode] remote TTS failed, using the local fallback for ${this.cooldownMs} ms: ${redactSecrets(err)}`);
@@ -6314,7 +6321,7 @@ var MayaStreamTtsEngine = class {
       }
       return this.viaHttp(text, options);
     }
-    if (this.now() < this.downUntil) return this.viaHttp(text, options);
+    if (this.now() < this.downUntil || this.options.health?.isDown()) return this.viaHttp(text, options);
     const voice = (options.voice || this.voice || "").trim();
     let emitted = 0;
     try {
@@ -6323,12 +6330,14 @@ var MayaStreamTtsEngine = class {
         if (ok) emitted++;
         return ok;
       });
+      this.options.health?.report(true);
       return emitted > 0 ? null : { buf: Buffer.alloc(0), mime: "audio/wav" };
     } catch (e) {
       if (this.closed) throw new MayaStreamError("maya_closed", "stream TTS engine closed");
       if (e.name === "AbortError") throw e;
       const err = e instanceof MayaStreamError ? e : new MayaStreamError("maya_ws_failed", String(e));
       this.lastStreamError = err;
+      this.options.health?.report(false, err);
       if (emitted > 0) {
         console.warn(`[dsh-voice-mode] Maya stream broke mid-sentence; the sentence ends early: ${redactSecrets(err)}`);
         return null;
@@ -7164,6 +7173,399 @@ function remoteAsrTestHandler(d) {
   };
 }
 
+// src/health-lines.ts
+var HEALTH_NOTICES = {
+  hinglish: {
+    stt: "Maya abhi sun nahi pa raha. Thodi der mein apne aap phir try karunga.",
+    tts: "Maya ki awaaz abhi band hai, thodi der local awaaz se bolunga.",
+    recovered: "Maya wapas aa gaya."
+  },
+  en: {
+    stt: "Maya speech recognition is down. I will retry by myself in a moment.",
+    tts: "Maya voice is down; using the local voice for now.",
+    recovered: "Maya is back."
+  },
+  zh: {
+    stt: "Maya \u8BED\u97F3\u8BC6\u522B\u6682\u65F6\u4E0D\u53EF\u7528\uFF0C\u7A0D\u540E\u81EA\u52A8\u91CD\u8BD5\u3002",
+    tts: "Maya \u8BED\u97F3\u6682\u65F6\u4E0D\u53EF\u7528\uFF0C\u5148\u7528\u672C\u5730\u8BED\u97F3\u3002",
+    recovered: "Maya \u5DF2\u6062\u590D\u3002"
+  }
+};
+
+// src/service-health.ts
+var SERVICE_NAMES = ["maya-stt", "maya-tts-http", "maya-tts-ws", "talker"];
+var GROUP_OF = {
+  "maya-stt": "maya",
+  "maya-tts-http": "maya",
+  "maya-tts-ws": "maya",
+  talker: "talker"
+};
+var SPOKEN_GROUPS = /* @__PURE__ */ new Set(["maya"]);
+var SERVICE_HEALTH_DEFAULTS = {
+  enabled: "auto",
+  failuresToTrip: 3,
+  downForMs: 3e4,
+  probe: true,
+  recoveryNotice: true
+};
+function scrubErrorText(text) {
+  return String(text ?? "").replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]*@/gi, "$1").replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#]*)[?#][^\s]*/gi, "$1").replace(/\b(bearer)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [redacted]").replace(/\s+/g, " ").trim().slice(0, 200);
+}
+function errorText(e) {
+  if (e === void 0 || e === null) return "failed";
+  if (typeof e === "string") return e;
+  const err = e;
+  const code = typeof err.code === "string" ? err.code : "";
+  const msg = typeof err.message === "string" ? err.message : String(e);
+  return code && !msg.includes(code) ? `${code}: ${msg}` : msg;
+}
+function clampInt(v, min, max, dflt) {
+  const n = typeof v === "number" && Number.isFinite(v) ? Math.round(v) : dflt;
+  return Math.min(max, Math.max(min, n));
+}
+function resolveServiceHealthConfig(raw) {
+  const c = raw ?? {};
+  return {
+    enabled: c.enabled === true || c.enabled === false ? c.enabled : "auto",
+    failuresToTrip: clampInt(c.failuresToTrip, 1, 20, SERVICE_HEALTH_DEFAULTS.failuresToTrip),
+    downForMs: clampInt(c.downForMs, 1e3, 6e5, SERVICE_HEALTH_DEFAULTS.downForMs),
+    probe: c.probe !== false,
+    recoveryNotice: c.recoveryNotice !== false
+  };
+}
+var ServiceHealth = class _ServiceHealth {
+  o;
+  now;
+  random;
+  setTimer;
+  clearTimer;
+  entries = /* @__PURE__ */ new Map();
+  episodes = /* @__PURE__ */ new Map();
+  disposed = false;
+  constructor(options) {
+    this.o = options;
+    this.now = options.now ?? Date.now;
+    this.random = options.random ?? Math.random;
+    this.setTimer = options.setTimer ?? ((fn, ms) => {
+      const t = setTimeout(fn, ms);
+      t.unref?.();
+      return t;
+    });
+    this.clearTimer = options.clearTimer ?? ((t) => clearTimeout(t));
+    for (const s of SERVICE_NAMES) this.entries.set(s, _ServiceHealth.freshEntry());
+  }
+  static freshEntry() {
+    return {
+      state: "up",
+      consecutive: 0,
+      ok: 0,
+      failed: 0,
+      trips: 0,
+      downUntil: 0,
+      lastOkAt: 0,
+      lastErrorAt: 0,
+      lastError: null,
+      probeOk: 0,
+      probeFailed: 0,
+      probeTimer: null,
+      probeAbort: null
+    };
+  }
+  cfg() {
+    return resolveServiceHealthConfig(this.o.config());
+  }
+  /** Breaker on? `enabled: true`, or 'auto' with remote services configured. Never on after dispose. */
+  active() {
+    if (this.disposed) return false;
+    const e = this.cfg().enabled;
+    if (e === false) return false;
+    try {
+      return e === true || this.o.remoteConfigured();
+    } catch {
+      return false;
+    }
+  }
+  entry(service) {
+    return this.entries.get(service);
+  }
+  episode(group) {
+    let ep = this.episodes.get(group);
+    if (!ep) {
+      ep = { open: false, noticeSpoken: false, tripped: false };
+      this.episodes.set(group, ep);
+    }
+    return ep;
+  }
+  /** Report one real request. `ok` false = failure (callers must NOT report aborts / barge-ins). */
+  report(service, ok, error) {
+    if (!this.active()) return;
+    const e = this.entry(service);
+    if (!e) return;
+    const now = this.now();
+    if (ok) {
+      e.ok++;
+      e.lastOkAt = now;
+      e.consecutive = 0;
+      if (e.state !== "up") this.recover(service, e);
+      else this.maybeCloseEpisode(GROUP_OF[service]);
+      return;
+    }
+    e.failed++;
+    e.consecutive++;
+    e.lastErrorAt = now;
+    e.lastError = this.cleanError(error);
+    const ep = this.episode(GROUP_OF[service]);
+    ep.open = true;
+    const cfg = this.cfg();
+    if (e.state === "up" && e.consecutive >= cfg.failuresToTrip) {
+      this.trip(service, e, cfg);
+    } else if (e.state !== "up" && now >= e.downUntil) {
+      e.state = "down";
+      e.downUntil = now + cfg.downForMs;
+      this.scheduleProbe(service, e, cfg);
+    }
+  }
+  cleanError(error) {
+    let t = errorText(error);
+    try {
+      if (this.o.redact) t = this.o.redact(t);
+    } catch {
+    }
+    return scrubErrorText(t);
+  }
+  trip(service, e, cfg) {
+    e.state = "down";
+    e.trips++;
+    e.downUntil = this.now() + cfg.downForMs;
+    const group = GROUP_OF[service];
+    const ep = this.episode(group);
+    ep.open = true;
+    ep.tripped = true;
+    if (SPOKEN_GROUPS.has(group) && !ep.noticeSpoken) {
+      ep.noticeSpoken = true;
+      try {
+        this.o.onOutage?.(group, service === "maya-stt" ? "stt" : "tts");
+      } catch {
+      }
+    }
+    this.scheduleProbe(service, e, cfg);
+  }
+  recover(service, e) {
+    e.state = "up";
+    e.consecutive = 0;
+    e.downUntil = 0;
+    this.cancelProbe(e);
+    this.maybeCloseEpisode(GROUP_OF[service]);
+  }
+  /** An episode ends when no service of the group is failing; recovery notice if an outage was announced. */
+  maybeCloseEpisode(group) {
+    const ep = this.episodes.get(group);
+    if (!ep || !ep.open) return;
+    for (const s of SERVICE_NAMES) {
+      if (GROUP_OF[s] !== group) continue;
+      const e = this.entries.get(s);
+      if (e && (e.state !== "up" || e.consecutive > 0)) return;
+    }
+    const announce = ep.tripped && ep.noticeSpoken && this.cfg().recoveryNotice && SPOKEN_GROUPS.has(group);
+    ep.open = false;
+    ep.noticeSpoken = false;
+    ep.tripped = false;
+    if (announce) {
+      try {
+        this.o.onRecovered?.(group);
+      } catch {
+      }
+    }
+  }
+  /**
+   * Claim the one spoken notice of the current outage of the service's group (the P0-1 remote ASR streak
+   * notice calls this). Returns true once per outage; when the breaker is inactive it always returns true
+   * (upstream/P0-1 behaviour unchanged).
+   */
+  claimNotice(service) {
+    if (!this.active()) return true;
+    const ep = this.episode(GROUP_OF[service]);
+    ep.open = true;
+    if (ep.noticeSpoken) return false;
+    ep.noticeSpoken = true;
+    return true;
+  }
+  /** Down now (skip the remote call)? Half-open (down time over) = false: the next request is a trial. */
+  isDown(service) {
+    if (!this.active()) return false;
+    const e = this.entry(service);
+    if (!e || e.state === "up") return false;
+    if (this.now() < e.downUntil) return true;
+    e.state = "half-open";
+    return false;
+  }
+  /** Port for one service (what engines take: no service names inside them). */
+  port(service) {
+    return {
+      isDown: () => this.isDown(service),
+      report: (ok, error) => this.report(service, ok, error)
+    };
+  }
+  scheduleProbe(service, e, cfg) {
+    this.cancelProbe(e);
+    if (!cfg.probe || !this.o.probeFor) return;
+    const delay = Math.max(250, Math.round(cfg.downForMs * (0.5 + 0.4 * this.random())));
+    e.probeTimer = this.setTimer(() => {
+      e.probeTimer = null;
+      void this.runProbe(service, e);
+    }, delay);
+  }
+  cancelProbe(e) {
+    if (e.probeTimer !== null) this.clearTimer(e.probeTimer);
+    e.probeTimer = null;
+    if (e.probeAbort) e.probeAbort.abort();
+    e.probeAbort = null;
+  }
+  async runProbe(service, e) {
+    if (!this.active() || e.state === "up") return;
+    let session = false;
+    try {
+      session = this.o.sessionActive ? this.o.sessionActive() : true;
+    } catch {
+      session = false;
+    }
+    if (!session) return;
+    let probe = null;
+    try {
+      probe = this.o.probeFor?.(service) ?? null;
+    } catch {
+      probe = null;
+    }
+    if (!probe) return;
+    const ac = new AbortController();
+    e.probeAbort = ac;
+    const timer = this.setTimer(() => ac.abort(new Error("probe timeout")), this.o.probeTimeoutMs ?? 5e3);
+    let ok = false;
+    try {
+      ok = await probe(ac.signal) === true && !ac.signal.aborted;
+    } catch {
+      ok = false;
+    } finally {
+      this.clearTimer(timer);
+      if (e.probeAbort === ac) e.probeAbort = null;
+    }
+    if (this.disposed || !this.active() || e.state === "up") return;
+    if (ok) {
+      e.probeOk++;
+      e.lastOkAt = this.now();
+      this.recover(service, e);
+      return;
+    }
+    e.probeFailed++;
+    const cfg = this.cfg();
+    e.state = "down";
+    e.downUntil = this.now() + cfg.downForMs;
+    this.scheduleProbe(service, e, cfg);
+  }
+  snapshot() {
+    const cfg = this.cfg();
+    const now = this.now();
+    const iso = (t) => t > 0 ? new Date(t).toISOString() : null;
+    const services = {};
+    for (const s of SERVICE_NAMES) {
+      const e = this.entries.get(s);
+      const down = e.state !== "up" && now < e.downUntil;
+      services[s] = {
+        state: e.state === "up" ? "up" : down ? "down" : "half-open",
+        consecutiveFailures: e.consecutive,
+        ok: e.ok,
+        failed: e.failed,
+        trips: e.trips,
+        downForMs: down ? e.downUntil - now : 0,
+        lastOkAt: iso(e.lastOkAt),
+        lastErrorAt: iso(e.lastErrorAt),
+        lastError: e.lastError,
+        probes: { ok: e.probeOk, failed: e.probeFailed }
+      };
+    }
+    return {
+      active: this.active(),
+      config: { failuresToTrip: cfg.failuresToTrip, downForMs: cfg.downForMs, probe: cfg.probe, recoveryNotice: cfg.recoveryNotice },
+      services
+    };
+  }
+  /** Clears probes/timers (plugin unload). */
+  dispose() {
+    this.disposed = true;
+    for (const e of this.entries.values()) this.cancelProbe(e);
+  }
+};
+function healthTalker(talk, health, remoteTalker) {
+  return async (...args) => {
+    const tracked = remoteTalker();
+    if (tracked && health.isDown("talker")) return null;
+    const out = await talk(...args);
+    if (tracked) health.report("talker", out !== null, out === null ? "talker failed or timed out" : void 0);
+    return out;
+  };
+}
+function healthNoticeLang(spoken, chineseVoice, noLatinFinal) {
+  if (chineseVoice && noLatinFinal) return "zh";
+  return spoken;
+}
+function joinUrl(base, suffix) {
+  const url = new URL(base.trim());
+  if (url.protocol === "ws:") url.protocol = "http:";
+  else if (url.protocol === "wss:") url.protocol = "https:";
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("probe URL must be http(s)");
+  if (url.username || url.password) throw new Error("probe URL must not include credentials");
+  let path = url.pathname.replace(/\/+$/, "");
+  for (const tail of ["/tts/stream", "/audio/speech", "/audio/transcriptions", "/chat/completions"]) {
+    if (path.endsWith(tail)) path = path.slice(0, -tail.length);
+  }
+  url.pathname = `${path}${suffix}`;
+  url.search = "";
+  url.hash = "";
+  return url;
+}
+function httpGetProbe(base, suffix, apiKey, fetchImpl = fetch) {
+  return async (signal) => {
+    const url = joinUrl(base, suffix);
+    const res = await fetchImpl(url, {
+      method: "GET",
+      redirect: "error",
+      headers: apiKey ? { authorization: `Bearer ${apiKey}` } : void 0,
+      signal
+    });
+    await res.body?.cancel().catch(() => void 0);
+    return res.status < 500;
+  };
+}
+
+// src/service-health-host.ts
+function createHealthWiring(d) {
+  return {
+    probeFor(service) {
+      if (service === "maya-stt") {
+        const o = d.stt();
+        if (!o) return null;
+        return async () => (await probeRemoteAsr({ ...o, timeoutMs: Math.min(o.timeoutMs, 5e3) })).ok;
+      }
+      if (service === "maya-tts-http") {
+        const t2 = d.ttsHttp();
+        return t2 && t2.baseUrl.trim() ? httpGetProbe(t2.baseUrl, "/voices", t2.apiKey || void 0, d.fetchImpl) : null;
+      }
+      if (service === "maya-tts-ws") {
+        const t2 = d.ttsWs();
+        return t2 && t2.url.trim() ? httpGetProbe(t2.url, "/voices", t2.apiKey || void 0, d.fetchImpl) : null;
+      }
+      const t = d.talker();
+      return t && t.baseUrl.trim() ? httpGetProbe(t.baseUrl, "/models", t.apiKey || void 0, d.fetchImpl) : null;
+    },
+    speak(kind) {
+      const sid = d.activeSession();
+      if (!sid || !d.canSpeak(sid)) return;
+      const lang = healthNoticeLang(d.spokenLang(sid), d.chineseVoice(), d.detectedLang(sid) === void 0);
+      d.enqueue(sid, HEALTH_NOTICES[lang][kind]);
+    }
+  };
+}
+
 // src/index.ts
 var BUILD_TAG = (() => {
   const v = globalThis.__DSHVM_BUILD_TAG__;
@@ -7412,6 +7814,13 @@ var MayaTtsSchema = z2.object({
   firstAudioTimeoutMs: z2.number().min(500).max(3e4).default(3e3).description("No audio within this time = use /audio/speech for this sentence."),
   idleTimeoutMs: z2.number().min(500).max(3e4).default(3e3).description("Longest gap between audio frames once a sentence started.")
 });
+var ServiceHealthSchema = z2.object({
+  enabled: z2.union([z2.boolean(), z2.const("auto")]).default(SERVICE_HEALTH_DEFAULTS.enabled).description("Circuit breaker for the remote voice services. 'auto' = only when remoteAsr is configured."),
+  failuresToTrip: z2.number().min(1).max(20).default(SERVICE_HEALTH_DEFAULTS.failuresToTrip).description("Consecutive failures that mark a service down."),
+  downForMs: z2.number().min(1e3).max(6e5).default(SERVICE_HEALTH_DEFAULTS.downForMs).description("How long a service stays down before it is tried again (ms)."),
+  probe: z2.boolean().default(SERVICE_HEALTH_DEFAULTS.probe).description("Probe a down service in the background (only while a voice session is active)."),
+  recoveryNotice: z2.boolean().default(SERVICE_HEALTH_DEFAULTS.recoveryNotice).description("Speak a short line when the service is back.")
+});
 var StatusTemplatesSchema = (d) => z2.object({
   busy: z2.string().default(d.busy).description("A tool is running. {tool} {elapsed} {done} {steps}."),
   thinking: z2.string().default(d.thinking).description("No tool is running. {elapsed} {done} {steps}.")
@@ -7521,6 +7930,7 @@ var Config = z2.object({
   statusSpeech: StatusSpeechSchema,
   talker: TalkerSchema,
   turnSummary: TurnSummarySchema,
+  serviceHealth: ServiceHealthSchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -7793,6 +8203,16 @@ function apply(ctx, config) {
   rebuildReplacer(vset.asrReplacements ?? []);
   const spokenLangs = new SessionLanguageTracker();
   const latency = new LatencyRecorder();
+  const health = new ServiceHealth({
+    config: () => config.serviceHealth,
+    remoteConfigured: () => effectiveRemoteAsr(vset, config.remoteAsr) !== null,
+    sessionActive: () => activeVoiceSession !== null,
+    probeFor: (service) => healthWiring.probeFor(service),
+    onOutage: (_group, kind) => healthWiring.speak(kind),
+    onRecovered: () => healthWiring.speak("recovered"),
+    redact: (t) => redactSecrets(t)
+  });
+  ctx.effect(() => () => health.dispose());
   const asr = createAsrRuntime({
     cacheDir: config.cacheDir,
     modelHost: () => vset.modelHost,
@@ -7802,9 +8222,13 @@ function apply(ctx, config) {
     remoteAsr: () => effectiveRemoteAsr(vset, config.remoteAsr),
     // P0-1: tell the voice user once per failure streak (never auto-send a dropped segment).
     onRemoteAsrFailure: (sid, streakStart) => {
+      if (streakStart && !health.claimNotice("maya-stt")) return;
       const notice = effectiveRemoteAsr(vset, config.remoteAsr)?.failureNotice?.trim();
       if (streakStart && notice && sid === activeVoiceSession && vset.readAloud !== "off") queue.enqueue(sid, notice);
     },
+    // Maya patch B4: circuit breaker (skip while down; each real request reported).
+    remoteAsrDown: () => health.isDown("maya-stt"),
+    onRemoteAsrOutcome: (ok, error) => health.report("maya-stt", ok, error),
     // Maya patch P1-5: passive remote ASR timing (only called when remote ASR is configured).
     onRemoteAsrTiming: (sid, ms, status2) => latency.noteRemoteAsr(sid, ms, status2, Date.now()),
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
@@ -7863,7 +8287,9 @@ function apply(ctx, config) {
       http,
       firstAudioTimeoutMs: m.firstAudioTimeoutMs,
       idleTimeoutMs: m.idleTimeoutMs,
-      prewarm: true
+      prewarm: true,
+      health: health.port("maya-tts-ws")
+      // Maya patch B4
     });
   };
   const makeEngine = (kind) => {
@@ -7910,6 +8336,8 @@ function apply(ctx, config) {
         instructions: o.instructions || void 0,
         responseFormat: o.responseFormat,
         timeoutMs: o.timeoutMs,
+        health: health.port("maya-tts-http"),
+        // Maya patch B4
         fallback: fallbackKind === "none" ? void 0 : () => {
           const local = makeEngine(fallbackKind);
           if (o.fallbackVoice) local.updateVoice(o.fallbackVoice, vset.rate);
@@ -7955,11 +8383,35 @@ function apply(ctx, config) {
   });
   const remoteAsrOn = () => effectiveRemoteAsr(vset, config.remoteAsr) !== null;
   const spokenLang = (sid) => resolveSpokenLang(config.progressSpeech?.language, spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice));
+  const openaiTarget = () => {
+    if (engineKind !== "openai") return null;
+    const o = config.openaiTts;
+    const r = resolveOnlineTts(
+      { presetId: vset.openaiPreset ?? "", baseUrl: vset.openaiBaseUrl ?? "", model: vset.openaiModel ?? "", apiKey: vset.openaiApiKey ?? "", apiKeys: vset.openaiApiKeys ?? {}, voice: "" },
+      { baseUrl: o.baseUrl, model: o.model, voice: o.voice, apiKey: o.apiKey, apiKeys: o.apiKeys }
+    );
+    return { baseUrl: r.baseUrl, apiKey: r.apiKey };
+  };
+  const healthWiring = createHealthWiring({
+    stt: () => effectiveRemoteAsr(vset, config.remoteAsr),
+    ttsHttp: openaiTarget,
+    ttsWs: () => {
+      const t = openaiTarget();
+      return t && config.mayaTts?.stream ? { url: config.mayaTts.wsUrl.trim() || t.baseUrl, apiKey: t.apiKey } : null;
+    },
+    talker: () => config.talker?.baseUrl?.trim() ? { baseUrl: config.talker.baseUrl, apiKey: config.talker.apiKey ?? "" } : null,
+    activeSession: () => activeVoiceSession,
+    canSpeak: (sid) => vset.readAloud !== "off" && !readMuted.has(sid),
+    enqueue: (sid, text) => queue.enqueue(sid, text),
+    spokenLang,
+    detectedLang: (sid) => spokenLangs.get(sid),
+    chineseVoice: () => isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice)
+  });
   const progress = new ProgressSpeaker(queue, () => config.progressSpeech, Date.now, remoteAsrOn, spokenLang);
   const attention = new AttentionAnnouncer(queue, progress, () => config.attentionSpeech, remoteAsrOn, spokenLang);
   const narrator = combineNarrators(attention, progress);
   const tracker = new TurnTracker();
-  const talk = createTalker(() => config.talker, ctx);
+  const talk = healthTalker(createTalker(() => config.talker, ctx), health, () => Boolean(config.talker?.baseUrl?.trim()));
   const status = new StatusResponder({
     tracker,
     config: () => config.statusSpeech,
@@ -9138,6 +9590,7 @@ export {
   OpenAiTtsConfig,
   ProgressSpeechSchema,
   RemoteAsrConfig,
+  ServiceHealthSchema,
   SpokenStyleSchema,
   StatusSpeechSchema,
   TalkerSchema,

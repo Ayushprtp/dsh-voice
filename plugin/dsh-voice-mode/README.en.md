@@ -340,6 +340,29 @@ Maya patch P1-6. With `ttsEngine: openai` pointed at a Maya TTS server, set `may
 
 Behaviour: one socket is opened when the engine starts and reused by all sessions (a new connection per sentence costs ~300 ms more). If the socket cannot open, the server sends an error, or no audio arrives in time, the sentence is synthesized through `/audio/speech` and the stream rests for 30 s. If the stream breaks after audio started, that sentence ends early (it is not read twice). Barge-in cancels the server context at once and drops every remaining frame (queue epoch + client reject line). Each segment is sent to the browser as a 24 kHz mono 16-bit WAV and scheduled back to back; the client also accepts raw `audio/pcm` chunks. The settings-card preview still uses `/audio/speech`. Needs Node 22+ (global `WebSocket`); older runtimes use `/audio/speech`.
 
+### Circuit breaker for Maya services (`serviceHealth`)
+
+Maya patch B4. When a remote voice service fails `failuresToTrip` times in a row (default 3), it is marked **down** for `downForMs` (default 30 s). While it is down, the plugin does not wait for a timeout on every request: remote ASR follows `remoteAsr.onFailure` at once (`drop` = the segment is dropped, `local` = SenseVoice/zipformer text), the openai TTS engine uses its local `fallback` (Kokoro/VITS) at once, and the Maya stream uses `/audio/speech`. One short notice is spoken per outage (Hinglish, English, or Chinese for a Chinese voice and speaker); the P0-1 failure notice of the remote ASR shares the same slot, so a Maya outage is announced once. A cheap background probe (0.5 s of silence for STT, `GET /voices` for TTS, `GET /models` for the talker; with jitter) runs only while a voice session is active; when it succeeds, the service is back and "Maya wapas aa gaya." / "Maya is back." is spoken. Without a probe, the next real request after `downForMs` is a trial.
+
+```yaml
+    serviceHealth:
+      enabled: auto          # auto = only when remoteAsr is configured; true / false
+      failuresToTrip: 3
+      downForMs: 30000
+      probe: true
+      recoveryNotice: true
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `serviceHealth.enabled` | `auto` | `auto` = on only when `remoteAsr` is configured. With no remote service configured nothing changes: no probes, no new spoken lines. |
+| `serviceHealth.failuresToTrip` | `3` | Consecutive failures that mark a service down (1–20). |
+| `serviceHealth.downForMs` | `30000` | How long a service stays down before it is tried again (1 s – 10 min). |
+| `serviceHealth.probe` | `true` | Probe a down service in the background, only while a voice session is active. |
+| `serviceHealth.recoveryNotice` | `true` | Speak a short line when the service is back (only after an outage was announced). |
+
+Services tracked: `maya-stt`, `maya-tts-http`, `maya-tts-ws`, `talker` (the talker is silent: its callers already speak a template). Aborts and barge-ins never count as failures.
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:

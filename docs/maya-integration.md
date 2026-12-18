@@ -75,7 +75,35 @@ to Maya directly and keys never reach the browser.
 | Stream breaks mid-sentence | sentence ends early (no repeat) | n/a |
 | Maya rejects `speed` (default rate 1.1) | engine retries without `speed` once, then never sends it | n/a |
 | Talker slow or down | template line is spoken instead | n/a |
+| Any Maya service fails 3× in a row (B4) | one spoken outage notice; then no per-request timeouts: ASR drops (or local), TTS local fallback / HTTP; "Maya wapas aa gaya" on recovery | nothing while STT is down (`drop`) |
 | Approval or question on screen | spoken announcement | **voice never approves or denies** |
+
+### 4.1 Circuit breaker (B4, `serviceHealth`)
+
+`ServiceHealth` (`src/service-health.ts`) tracks `maya-stt`, `maya-tts-http`, `maya-tts-ws` and `talker`.
+Each real request is reported (aborts and barge-ins are not failures). `failuresToTrip` consecutive
+failures (default 3) mark the service down for `downForMs` (default 30 s):
+
+- **STT down**: `asr-host` skips the request (`remoteAsrDown` hook) and applies `remoteAsr.onFailure` at
+  once (drop, or local text). No timeout per utterance.
+- **TTS HTTP down**: `OpenAiTtsEngine` goes straight to its local `fallback` (Kokoro/VITS).
+  With `fallback: none` the sentence fails at once and is skipped, as before.
+- **TTS WebSocket down**: `MayaStreamTtsEngine` uses `/audio/speech` at once.
+- **Talker down**: the template is spoken (no LLM call).
+
+Notices: one spoken line per outage for the whole Maya group (STT + TTS). The P0-1 remote ASR failure
+notice claims the same slot (`claimNotice`), so the user hears one line, not one per path. Recovery line
+("Maya wapas aa gaya." / "Maya is back." / Chinese) only after an announced outage, and only with
+`recoveryNotice: true`. Lines go through the TTS queue to the active voice session only.
+
+Probes: only while a voice session is active and the breaker is active; first probe at 50–90 % of
+`downForMs` (jitter), then again after each failed probe. STT = the P0-3 0.5 s silence probe;
+TTS = `GET {base}/voices` (the stream URL is mapped back to http(s)); talker = `GET {talker.baseUrl}/models`
+(no probe when the talker is dsh's own llm service). A probe is "up" on any HTTP status below 500.
+Without a probe the service is half-open after `downForMs`: the next real request is a trial.
+
+Rule 2: `enabled: 'auto'` (default) = on only when remote ASR is configured. With every remote field
+empty, `ServiceHealth` is a no-op: no probes, no timers, no new spoken lines.
 
 ## 5. Privacy and trust boundary
 

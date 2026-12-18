@@ -339,6 +339,29 @@ Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.
 
 行为：引擎启动时建立一条连接，所有会话共用（每句新建连接首音约慢 300 ms）。连接建不起来、服务端报错或首音超时，本句改走 `/audio/speech`，流式暂停 30 s。已开始出声后断流，该句就此结束（不会重读）。打断立即取消服务端上下文，并丢弃其余所有帧（队列 epoch + 客户端拒绝线）。每段以 24 kHz 单声道 16 位 WAV 下发给浏览器并首尾相接调度；客户端也接受裸 `audio/pcm` 分段。设置卡片「试听」仍走 `/audio/speech`。需要 Node 22+（全局 `WebSocket`），更老的运行时走 `/audio/speech`。
 
+### Maya 服务熔断（`serviceHealth`）
+
+Maya 补丁 B4。远程语音服务连续失败 `failuresToTrip` 次（默认 3）即标记为**不可用** `downForMs`（默认 30 秒）。不可用期间不再每句等超时：远程识别立即按 `remoteAsr.onFailure` 处理（`drop` 丢弃该句、`local` 用本地识别文本），openai 朗读引擎立即改用本地 `fallback`（Kokoro/VITS），Maya 流式朗读改走 `/audio/speech`。每次故障只朗读一句提示（Hinglish、英语；中文音色且用户说中文时为中文），P0-1 的远程识别失败提示与之共用同一名额，同一次 Maya 故障只播报一次。仅在语音会话进行中于后台做低成本探测（STT 发 0.5 秒静音、TTS `GET /voices`、talker `GET /models`，带抖动），探测成功即恢复并朗读「Maya wapas aa gaya.」/「Maya is back.」；无探测时 `downForMs` 之后的下一次真实请求作为试探。
+
+```yaml
+    serviceHealth:
+      enabled: auto          # auto = 仅配置 remoteAsr 时开启；true / false
+      failuresToTrip: 3
+      downForMs: 30000
+      probe: true
+      recoveryNotice: true
+```
+
+| 配置项 | 默认 | 说明 |
+|---|---|---|
+| `serviceHealth.enabled` | `auto` | `auto` = 仅配置 `remoteAsr` 时开启。未配置任何远程服务时行为不变：不探测、不新增播报。 |
+| `serviceHealth.failuresToTrip` | `3` | 连续失败多少次判定不可用（1–20）。 |
+| `serviceHealth.downForMs` | `30000` | 不可用持续多久后再试（1 秒 – 10 分钟）。 |
+| `serviceHealth.probe` | `true` | 后台探测不可用的服务（仅语音会话进行中）。 |
+| `serviceHealth.recoveryNotice` | `true` | 服务恢复时朗读一句（仅在已播报过故障时）。 |
+
+跟踪的服务：`maya-stt`、`maya-tts-http`、`maya-tts-ws`、`talker`（talker 故障不播报：调用方本就会改读模板）。打断与中止从不计为失败。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：
