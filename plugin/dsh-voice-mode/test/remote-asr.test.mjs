@@ -115,7 +115,7 @@ await t('WAV encoder: 16-bit mono header + clamping', () => {
 
 await t('wiring: asr-host drops on failure (never zipformer text), aborts on reset/dispose; unchanged when baseUrl empty', () => {
   const src = readFileSync(new URL('../src/asr-host.ts', import.meta.url), 'utf8')
-  assert.match(src, /remoteGate\.run\(sessionId, all, remote\)/)
+  assert.match(src, /timedRemoteRun\(remoteGate, sessionId, all, remote, /) // P1-5: same gate call, passively timed
   assert.match(src, /return remote\.onFailure === 'local' \? null : REMOTE_EMPTY/)
   assert.match(src, /if \(sense === REMOTE_EMPTY\) return ''/)
   assert.match(src, /reset: \(sessionId\) => \{\n\s*remoteGate\.abort\(sessionId\)/)

@@ -58,6 +58,7 @@ import { redactSecrets } from './redact.ts'
 import { createSherpaVitsEngine, createSherpaKokoroEngine, TTS_MODEL_REPO, kokoroModelDir, type KokoroModel } from './tts-local.ts'
 import { HOST_PRIMARY, validateModelHost } from './models.ts'
 import { isLoopbackRequest, sameOriginRequest, RateLimiter } from './security.ts'
+import { LatencyRecorder, createLatencyRoute } from './latency-host.ts'
 import type { HostErrorCode } from './errors.ts'
 import { en } from './strings.ts'
 import { correctText } from './llm-correct.ts'
@@ -1178,6 +1179,8 @@ export function apply(ctx: Context, config: Config): void {
   rebuildReplacer(vset.asrReplacements ?? [])
   // --- zipformer2 流式 ASR runtime（模型懒下载 + SHA256 校验，§8.3）。 ---
   // modelHost 用 getter：下载期读取最新设置（国内可切 hf-mirror，无需改 YAML）。
+  // Maya patch P1-5: rolling latency window (passive; filled by remote ASR timing and opt-in browser reports).
+  const latency = new LatencyRecorder()
   const asr = createAsrRuntime({
     cacheDir: config.cacheDir,
     modelHost: () => vset.modelHost,
@@ -1190,6 +1193,8 @@ export function apply(ctx: Context, config: Config): void {
       const notice = config.remoteAsr?.failureNotice?.trim()
       if (streakStart && notice && sid === activeVoiceSession && vset.readAloud !== 'off') queue.enqueue(sid, notice)
     },
+    // Maya patch P1-5: passive remote ASR timing (only called when remote ASR is configured).
+    onRemoteAsrTiming: (sid, ms, status) => latency.noteRemoteAsr(sid, ms, status, Date.now()),
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
     silenceMs: () => vset.silenceMs,
     // 批 2：SenseVoice ITN 实时读取；变更触发 worker 重建。
@@ -2199,6 +2204,24 @@ export function apply(ctx: Context, config: Config): void {
             })
         })
       },
+    }),
+  )
+
+  // Maya patch P1-5: GET = latency JSON (p50/p95 per stage and language); POST = one turn from the browser
+  // (only sent when the telemetry flag is on). Same guards as the other routes: loopback, origin, rate limit.
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: `${base}/latency`,
+      handler: createLatencyRoute({
+        recorder: latency,
+        denyNonLoopback,
+        denyCrossOrigin,
+        rateOk: (req, kind) => limiter.hit(`latency-${kind}:${clientKey(req)}`, kind === 'write' ? 120 : 30, 60000),
+        respondJson,
+        collectBody: (req, res, onBody) => collectBody(req, res, MAX_JSON_BODY, onBody),
+        log: (line) => console.log(line),
+      }),
     }),
   )
 

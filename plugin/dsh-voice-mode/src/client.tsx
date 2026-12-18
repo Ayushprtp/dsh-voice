@@ -90,6 +90,7 @@ import { VoiceSettingsCard } from './settings-form.tsx'
 import { createHttpScope } from './settings-http-scope.ts'
 import { takeOnceHint } from './once-hint.ts'
 import { redactSecrets } from './redact.ts'
+import { LatencyWindow, detectLatencyLang, formatLatencyLine, turnFromMarks, type LatencyLang, type LatencySummary } from './latency-stats.ts'
 
 /** /presets 缓存（模块级，一次拉取；失败返回 null 且不缓存，下次重试）。 */
 let presetVoiceCache: Record<string, string> | null = null
@@ -169,6 +170,8 @@ interface VoiceUiState {
   sseDown?: boolean
   /** 延迟埋点链各阶段时刻（开发模式状态条展示；null = 未启用/已清空）。 */
   telemetry: Partial<Record<TelemetryStage, number>> | null
+  /** Maya patch P1-5: p50/p95 of the last 200 measured turns (telemetry flag only; null = no turn yet). */
+  latencySummary?: LatencySummary | null
   /** 唤醒词（空 = 关）：wake 待机态状态条展示用。 */
   wakeWord: string
 }
@@ -255,6 +258,26 @@ function telemetryDeltas(tel: Partial<Record<TelemetryStage, number>>): string[]
     }
     if (prev !== undefined) out.push(`${stage}=${Math.round(at - prev)}ms`)
     prev = at
+  }
+  return out
+}
+
+/**
+ * Maya patch P1-5: p50/p95 lines for the status bar (two headline stages) and diagnostics (all stages,
+ * split by language). Durations only, never transcript text.
+ */
+function latencyLines(s: LatencySummary, full = false): string[] {
+  const out: string[] = []
+  const head = formatLatencyLine(s, 'speechEndToFinal', t('telLatFinal'))
+  const audio = formatLatencyLine(s, 'speechEndToFirstAudio', t('telLatFirstAudio'))
+  if (head) out.push(head)
+  if (audio) out.push(audio)
+  if (!full) return out
+  out.unshift(`latency turns=${s.turns} hi=${s.byLang.hi} en=${s.byLang.en} (last ${s.window})`)
+  for (const [stage, v] of Object.entries(s.stages)) {
+    if (v.all.n === 0) continue
+    const g = (p: { n: number; p50: number | null; p95: number | null }): string => `${p.n}:${p.p50 ?? '-'}/${p.p95 ?? '-'}`
+    out.push(`latency ${stage} p50/p95 ms all=${g(v.all)} hi=${g(v.hi)} en=${g(v.en)}`)
   }
   return out
 }
@@ -369,6 +392,8 @@ interface VoiceBus {
   setNotice(hint: string): void
   /** P1-5 开发埋点：ASR 引擎事件（utterance-end/endpoint-fired/submitted）入链。 */
   stampTelemetry(stage: TelemetryStage, at?: number): void
+  /** Maya patch P1-5: final transcript text of the current turn (only its language tag is kept). */
+  noteTurnText(text: string): void
   /** P1-5 开发埋点：打断/退出/让出时清空当前链。 */
   resetTelemetry(): void
   /** P1-2：手势栈内预热播放 AudioContext（Safari 非手势栈新建会 suspended）。 */
@@ -1254,8 +1279,30 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
     if (telemetryStages[stage] === undefined) {
       telemetryStages[stage] = at ?? Date.now()
       ui.telemetry = { ...telemetryStages }
+      if (stage === 'first-audio-played') recordLatencyTurn()
       notify()
     }
+  }
+  // Maya patch P1-5: one turn = utterance-end ... first-audio-played. Kept in a local rolling window for the
+  // status bar / diagnostics and reported to the host (GET /voice-mode/latency). Telemetry flag only.
+  const latencyWindow = new LatencyWindow()
+  let turnLang: LatencyLang = 'en'
+  const noteTurnText = (text: string): void => {
+    if (telemetryEnabled && text) turnLang = detectLatencyLang(text)
+  }
+  const recordLatencyTurn = (): void => {
+    const turn = turnFromMarks(telemetryStages, turnLang, Date.now())
+    if (!turn || turn.stages.speechEndToFirstAudio === undefined) return // not a voice turn (e.g. read-aloud only)
+    latencyWindow.push(turn)
+    ui.latencySummary = latencyWindow.summary()
+    const sid = activeSessionId
+    if (!sid) return
+    void fetch(`${location.origin}${basePath}/latency`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: sid, lang: turn.lang, stages: turn.stages }),
+      signal: AbortSignal.timeout(3000),
+    }).catch(() => {})
   }
   const resetTelemetry = (): void => {
     // M1：不再以 telemetryEnabled 早退——interruptConfirmMs 等字段与埋点开关无关，
@@ -2326,6 +2373,7 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
       }
     },
     stampTelemetry,
+    noteTurnText,
     resetTelemetry,
     warmAudio() {
       engine.warm()
@@ -3917,6 +3965,7 @@ export function MicButton({
         // 尾不匹配 → composeDraft 自愈从定稿新起。
         let nextDraft = composeDraft(draftRef.current, lastPartialRef.current, trimmed)
         lastPartialRef.current = ''
+        bus.noteTurnText(trimmed) // Maya patch P1-5: language tag for the latency window (telemetry flag only)
         // Issue #65：引用/附件非空时跳过定稿回填（同 onPartial 门控，防洗引用卡片）。
         if (!shouldSkipDraftWriteback(quoteRef.current, attachRef.current)) {
           try {
@@ -5182,6 +5231,7 @@ export function VoiceStatusBar({ bus, sessionId }: StatusBarProps): React.ReactE
       // telemetry 存的是各阶段绝对时刻（Date.now()）——输出**相邻阶段差值**（与状态条同算法），
       // 不把绝对 epoch 当「ms 耗时」输出（审查 M1）。
       ...telemetryDeltas(tel),
+      ...(b.ui.latencySummary ? latencyLines(b.ui.latencySummary, true) : []),
     ]
     const text = lines.join('\n')
     try {
@@ -5259,6 +5309,10 @@ export function VoiceStatusBar({ bus, sessionId }: StatusBarProps): React.ReactE
     const begin = tel['utterance-end']
     const end = tel['first-audio-played']
     if (begin !== undefined && end !== undefined) telParts.push(`${t('telTotal')} ${fmt(end - begin)}`)
+  }
+  // Maya patch P1-5: rolling p50/p95 against the targets (final < 0.6 s, first audio < 1.5 s).
+  if (telemetryEnabled && b.ui.latencySummary) {
+    for (const line of latencyLines(b.ui.latencySummary)) telParts.push(line)
   }
   // 打断确认耗时（打断后独立展示；埋点链已被打断清空，此处单列）。
   // M1：telemetryEnabled 门控——诊断数据默认不暴露给普通用户（与 echoLevels 同口径）。

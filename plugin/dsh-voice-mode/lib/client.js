@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "2d0f1c4";
+globalThis.__DSHVM_BUILD_TAG__ = "b5e2ca2";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -2629,6 +2629,9 @@ var zh = {
   secRecognition: "\u8BC6\u522B\u4E0E\u53E3\u8BED",
   secModel: "\u6A21\u578B\u4E0E\u955C\u50CF",
   telTotal: "\u5408\u8BA1",
+  // Maya patch P1-5: rolling p50/p95 labels (status bar, telemetry flag only).
+  telLatFinal: "\u5B9A\u7A3F",
+  telLatFirstAudio: "\u9996\u97F3",
   // 字段标题镜像键（*Label 后缀）：设置行标题经 settings-form 的 tr(`${name}Label`) 取值。
   // 批 C 曾与 settings-form 的 FIELD_LABELS 中文双轨并行；整合批已删 FIELD_LABELS，
   // *Label 键现在是行标题唯一真源（R1 M-2：孪生 base 键已删，防双轨漂移复发）。
@@ -3062,6 +3065,9 @@ var en = {
   secRecognition: "Recognition & speech",
   secModel: "Model & mirror",
   telTotal: "total",
+  // Maya patch P1-5: rolling p50/p95 labels (status bar, telemetry flag only).
+  telLatFinal: "final",
+  telLatFirstAudio: "first audio",
   // 字段标题（Row 标题）：settings-form 经 tr(`${name}Label`) 取值，zh/en 均为正式文案。
   senseITNLabel: "Inverse text normalization",
   captionFontSizeLabel: "Caption size",
@@ -7261,6 +7267,250 @@ function takeOnceHint(key, storage) {
   return true;
 }
 
+// src/latency-stats.ts
+var LATENCY_STAGES = [
+  "speechEndToFinal",
+  "vadToAsrRequest",
+  "remoteAsr",
+  "finalToFirstToken",
+  "firstTokenToFirstAudio",
+  "speechEndToFirstAudio"
+];
+var LATENCY_TARGETS = {
+  speechEndToFinal: 600,
+  speechEndToFirstAudio: 1500
+};
+var LATENCY_WINDOW = 200;
+var MAX_STAGE_MS = 12e4;
+function percentile(values, p) {
+  const xs = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  if (xs.length === 0) return null;
+  const q = Math.min(100, Math.max(0, p)) / 100;
+  const pos = (xs.length - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  if (lo === hi) return xs[lo];
+  return xs[lo] + (xs[hi] - xs[lo]) * (pos - lo);
+}
+function pct(values) {
+  const p50 = percentile(values, 50);
+  const p95 = percentile(values, 95);
+  return { n: values.length, p50: p50 === null ? null : Math.round(p50), p95: p95 === null ? null : Math.round(p95) };
+}
+var HINGLISH_WORDS = /* @__PURE__ */ new Set([
+  "hai",
+  "hain",
+  "ho",
+  "hoga",
+  "hogi",
+  "tha",
+  "thi",
+  "kya",
+  "kyaa",
+  "kyun",
+  "kyon",
+  "kaise",
+  "kaisa",
+  "kahan",
+  "kab",
+  "kitna",
+  "kitne",
+  "kitni",
+  "kaun",
+  "nahi",
+  "nahin",
+  "nai",
+  "mujhe",
+  "mujhko",
+  "mera",
+  "meri",
+  "mere",
+  "tum",
+  "tumhara",
+  "aap",
+  "aapka",
+  "aapki",
+  "apna",
+  "apni",
+  "yeh",
+  "ye",
+  "woh",
+  "wo",
+  "vo",
+  "isko",
+  "usko",
+  "iska",
+  "uska",
+  "karo",
+  "karna",
+  "karke",
+  "kar",
+  "kariye",
+  "karein",
+  "batao",
+  "bataiye",
+  "bata",
+  "dikhao",
+  "chahiye",
+  "chahie",
+  "bhi",
+  "aur",
+  "lekin",
+  "abhi",
+  "kal",
+  "aaj",
+  "accha",
+  "acha",
+  "achha",
+  "theek",
+  "thik",
+  "haan",
+  "bahut",
+  "zyada",
+  "kuch",
+  "sab",
+  "mein",
+  "mai",
+  "hum",
+  "humko",
+  "hamara",
+  "kijiye",
+  "dijiye",
+  "dekho",
+  "samjhao",
+  "chalo",
+  "jaldi",
+  "wala",
+  "wali",
+  "waale",
+  "ka",
+  "ki",
+  "ke",
+  "ko",
+  "se",
+  "par",
+  "pe",
+  "liye",
+  "raha",
+  "rahi",
+  "rahe",
+  "gaya",
+  "gayi",
+  "diya",
+  "kiya",
+  "hua",
+  "hui",
+  "agar",
+  "toh",
+  "phir",
+  "fir",
+  "matlab",
+  "yaar",
+  "bhai",
+  "ji"
+]);
+var DEVANAGARI = /[\u0900-\u097F]/;
+function detectLatencyLang(text) {
+  if (!text) return "en";
+  const words = text.toLowerCase().match(/[\u0900-\u097F]+|[a-z]+/g) ?? [];
+  if (words.length === 0) return "en";
+  let dev = 0;
+  let hits = 0;
+  for (const w of words) {
+    if (DEVANAGARI.test(w)) dev++;
+    else if (HINGLISH_WORDS.has(w)) hits++;
+  }
+  if (dev / words.length >= 0.3) return "hi";
+  const hindi = dev + hits;
+  return hindi >= 2 && hindi / words.length >= 0.25 ? "hi" : "en";
+}
+function cleanMs(v) {
+  if (typeof v !== "number" || !Number.isFinite(v)) return void 0;
+  if (v < 0 || v > MAX_STAGE_MS) return void 0;
+  return Math.round(v);
+}
+function sanitizeLatencyTurn(input, now) {
+  if (!input || typeof input !== "object") return null;
+  const o = input;
+  const lang2 = o.lang === "hi" ? "hi" : "en";
+  const raw = o.stages && typeof o.stages === "object" ? o.stages : {};
+  const stages = {};
+  let any = false;
+  for (const s of LATENCY_STAGES) {
+    const v = cleanMs(raw[s]);
+    if (v !== void 0) {
+      stages[s] = v;
+      any = true;
+    }
+  }
+  return any ? { at: now, lang: lang2, stages } : null;
+}
+function turnFromMarks(m, lang2, now, remoteAsrMs) {
+  const d = (a, b) => a === void 0 || b === void 0 ? void 0 : cleanMs(b - a);
+  return sanitizeLatencyTurn(
+    {
+      lang: lang2,
+      stages: {
+        speechEndToFinal: d(m["utterance-end"], m["final-ready"]),
+        vadToAsrRequest: d(m["utterance-end"], m.submitted),
+        remoteAsr: remoteAsrMs,
+        finalToFirstToken: d(m["final-ready"], m["first-llm-token"]),
+        firstTokenToFirstAudio: d(m["first-llm-token"], m["first-audio-played"]),
+        speechEndToFirstAudio: d(m["utterance-end"], m["first-audio-played"])
+      }
+    },
+    now
+  );
+}
+var LatencyWindow = class {
+  capacity;
+  buf = [];
+  constructor(capacity = LATENCY_WINDOW) {
+    this.capacity = Math.max(1, Math.floor(capacity));
+  }
+  push(turn) {
+    this.buf.push(turn);
+    if (this.buf.length > this.capacity) this.buf.splice(0, this.buf.length - this.capacity);
+  }
+  get size() {
+    return this.buf.length;
+  }
+  turns() {
+    return this.buf;
+  }
+  clear() {
+    this.buf = [];
+  }
+  summary() {
+    return summarizeLatency(this.buf, this.capacity);
+  }
+};
+function summarizeLatency(turns, window2 = LATENCY_WINDOW) {
+  const byLang = { hi: 0, en: 0 };
+  for (const t3 of turns) byLang[t3.lang]++;
+  const stages = {};
+  for (const s of LATENCY_STAGES) {
+    const all = [];
+    const hi = [];
+    const en2 = [];
+    for (const t3 of turns) {
+      const v = t3.stages[s];
+      if (v === void 0) continue;
+      all.push(v);
+      (t3.lang === "hi" ? hi : en2).push(v);
+    }
+    stages[s] = { target: LATENCY_TARGETS[s] ?? null, all: pct(all), hi: pct(hi), en: pct(en2) };
+  }
+  return { turns: turns.length, window: window2, byLang, stages };
+}
+function formatLatencyLine(summary, stage, label) {
+  const s = summary.stages[stage];
+  if (s.all.n === 0 || s.all.p50 === null || s.all.p95 === null) return null;
+  const f = (ms) => `${(ms / 1e3).toFixed(2)}s`;
+  const tgt = s.target === null ? "" : ` (<${s.target / 1e3}s${s.all.p95 <= s.target ? " ok" : " over"})`;
+  return `${label} p50 ${f(s.all.p50)} p95 ${f(s.all.p95)}${tgt}`;
+}
+
 // src/client.tsx
 var import_jsx_runtime2 = require("react/jsx-runtime");
 var isSpeechTrueCount = 0;
@@ -7328,6 +7578,21 @@ function telemetryDeltas(tel) {
     }
     if (prev !== void 0) out.push(`${stage}=${Math.round(at - prev)}ms`);
     prev = at;
+  }
+  return out;
+}
+function latencyLines(s, full = false) {
+  const out = [];
+  const head = formatLatencyLine(s, "speechEndToFinal", t("telLatFinal"));
+  const audio = formatLatencyLine(s, "speechEndToFirstAudio", t("telLatFirstAudio"));
+  if (head) out.push(head);
+  if (audio) out.push(audio);
+  if (!full) return out;
+  out.unshift(`latency turns=${s.turns} hi=${s.byLang.hi} en=${s.byLang.en} (last ${s.window})`);
+  for (const [stage, v] of Object.entries(s.stages)) {
+    if (v.all.n === 0) continue;
+    const g = (p) => `${p.n}:${p.p50 ?? "-"}/${p.p95 ?? "-"}`;
+    out.push(`latency ${stage} p50/p95 ms all=${g(v.all)} hi=${g(v.hi)} en=${g(v.en)}`);
   }
   return out;
 }
@@ -7995,8 +8260,29 @@ function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
     if (telemetryStages[stage] === void 0) {
       telemetryStages[stage] = at ?? Date.now();
       ui.telemetry = { ...telemetryStages };
+      if (stage === "first-audio-played") recordLatencyTurn();
       notify();
     }
+  };
+  const latencyWindow = new LatencyWindow();
+  let turnLang = "en";
+  const noteTurnText = (text) => {
+    if (telemetryEnabled && text) turnLang = detectLatencyLang(text);
+  };
+  const recordLatencyTurn = () => {
+    const turn = turnFromMarks(telemetryStages, turnLang, Date.now());
+    if (!turn || turn.stages.speechEndToFirstAudio === void 0) return;
+    latencyWindow.push(turn);
+    ui.latencySummary = latencyWindow.summary();
+    const sid = activeSessionId;
+    if (!sid) return;
+    void fetch(`${location.origin}${basePath}/latency`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sessionId: sid, lang: turn.lang, stages: turn.stages }),
+      signal: AbortSignal.timeout(3e3)
+    }).catch(() => {
+    });
   };
   const resetTelemetry = () => {
     for (const k of Object.keys(telemetryStages)) delete telemetryStages[k];
@@ -8812,6 +9098,7 @@ function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
       }
     },
     stampTelemetry,
+    noteTurnText,
     resetTelemetry,
     warmAudio() {
       engine.warm();
@@ -10020,6 +10307,7 @@ function MicButton({
         }
         let nextDraft = composeDraft(draftRef.current, lastPartialRef.current, trimmed);
         lastPartialRef.current = "";
+        bus.noteTurnText(trimmed);
         if (!shouldSkipDraftWriteback(quoteRef.current, attachRef.current)) {
           try {
             if (typeof actions?.setDraft === "function") actions.setDraft(nextDraft);
@@ -10957,7 +11245,8 @@ function VoiceStatusBar({ bus, sessionId }) {
       boot ? `settings silenceMs=${boot.silenceMs} senseVoice=${boot.senseVoice} llmCorrect=${boot.llmCorrect} bargeInSalvage=${boot.bargeInSalvage} mode=${boot.mode} wakeWord=${boot.wakeWord ? "set" : "none"}` : "settings=unavailable",
       // telemetry 存的是各阶段绝对时刻（Date.now()）——输出**相邻阶段差值**（与状态条同算法），
       // 不把绝对 epoch 当「ms 耗时」输出（审查 M1）。
-      ...telemetryDeltas(tel2)
+      ...telemetryDeltas(tel2),
+      ...b.ui.latencySummary ? latencyLines(b.ui.latencySummary, true) : []
     ];
     const text = lines.join("\n");
     try {
@@ -10995,6 +11284,9 @@ function VoiceStatusBar({ bus, sessionId }) {
     const begin = tel["utterance-end"];
     const end = tel["first-audio-played"];
     if (begin !== void 0 && end !== void 0) telParts.push(`${t("telTotal")} ${fmt(end - begin)}`);
+  }
+  if (telemetryEnabled && b.ui.latencySummary) {
+    for (const line of latencyLines(b.ui.latencySummary)) telParts.push(line);
   }
   if (telemetryEnabled && b.ui.interruptConfirmMs !== void 0) {
     telParts.push(`${t("interruptConfirm")} ${fmt(b.ui.interruptConfirmMs)}`);

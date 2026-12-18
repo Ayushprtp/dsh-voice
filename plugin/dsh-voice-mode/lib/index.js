@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "2d0f1c4";
+globalThis.__DSHVM_BUILD_TAG__ = "b5e2ca2";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -1435,6 +1435,191 @@ var RemoteAsrGate = class {
   }
 };
 
+// src/latency-stats.ts
+var LATENCY_STAGES = [
+  "speechEndToFinal",
+  "vadToAsrRequest",
+  "remoteAsr",
+  "finalToFirstToken",
+  "firstTokenToFirstAudio",
+  "speechEndToFirstAudio"
+];
+var LATENCY_TARGETS = {
+  speechEndToFinal: 600,
+  speechEndToFirstAudio: 1500
+};
+var LATENCY_WINDOW = 200;
+var MAX_STAGE_MS = 12e4;
+function percentile(values, p2) {
+  const xs = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  if (xs.length === 0) return null;
+  const q = Math.min(100, Math.max(0, p2)) / 100;
+  const pos = (xs.length - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  if (lo === hi) return xs[lo];
+  return xs[lo] + (xs[hi] - xs[lo]) * (pos - lo);
+}
+function pct(values) {
+  const p50 = percentile(values, 50);
+  const p95 = percentile(values, 95);
+  return { n: values.length, p50: p50 === null ? null : Math.round(p50), p95: p95 === null ? null : Math.round(p95) };
+}
+function cleanMs(v) {
+  if (typeof v !== "number" || !Number.isFinite(v)) return void 0;
+  if (v < 0 || v > MAX_STAGE_MS) return void 0;
+  return Math.round(v);
+}
+function sanitizeLatencyTurn(input, now) {
+  if (!input || typeof input !== "object") return null;
+  const o = input;
+  const lang = o.lang === "hi" ? "hi" : "en";
+  const raw = o.stages && typeof o.stages === "object" ? o.stages : {};
+  const stages = {};
+  let any = false;
+  for (const s of LATENCY_STAGES) {
+    const v = cleanMs(raw[s]);
+    if (v !== void 0) {
+      stages[s] = v;
+      any = true;
+    }
+  }
+  return any ? { at: now, lang, stages } : null;
+}
+var LatencyWindow = class {
+  capacity;
+  buf = [];
+  constructor(capacity = LATENCY_WINDOW) {
+    this.capacity = Math.max(1, Math.floor(capacity));
+  }
+  push(turn) {
+    this.buf.push(turn);
+    if (this.buf.length > this.capacity) this.buf.splice(0, this.buf.length - this.capacity);
+  }
+  get size() {
+    return this.buf.length;
+  }
+  turns() {
+    return this.buf;
+  }
+  clear() {
+    this.buf = [];
+  }
+  summary() {
+    return summarizeLatency(this.buf, this.capacity);
+  }
+};
+function summarizeLatency(turns, window = LATENCY_WINDOW) {
+  const byLang = { hi: 0, en: 0 };
+  for (const t of turns) byLang[t.lang]++;
+  const stages = {};
+  for (const s of LATENCY_STAGES) {
+    const all = [];
+    const hi = [];
+    const en2 = [];
+    for (const t of turns) {
+      const v = t.stages[s];
+      if (v === void 0) continue;
+      all.push(v);
+      (t.lang === "hi" ? hi : en2).push(v);
+    }
+    stages[s] = { target: LATENCY_TARGETS[s] ?? null, all: pct(all), hi: pct(hi), en: pct(en2) };
+  }
+  return { turns: turns.length, window, byLang, stages };
+}
+
+// src/latency-host.ts
+async function timedRemoteRun(gate, sessionId, chunks, o, onTiming, now = Date.now) {
+  const t0 = now();
+  const r = await gate.run(sessionId, chunks, o);
+  try {
+    onTiming?.(sessionId, now() - t0, r.status);
+  } catch {
+  }
+  return r;
+}
+var REMOTE_MATCH_MS = 6e4;
+var SESSION_ID_MAX = 128;
+var LatencyRecorder = class {
+  window;
+  remoteCalls = [];
+  lastRemote = /* @__PURE__ */ new Map();
+  constructor(capacity = LATENCY_WINDOW) {
+    this.window = new LatencyWindow(capacity);
+  }
+  noteRemoteAsr(sessionId, ms, status, now) {
+    if (status !== "ok" || !Number.isFinite(ms) || ms < 0) return;
+    this.remoteCalls.push(Math.round(ms));
+    if (this.remoteCalls.length > this.window.capacity) this.remoteCalls.splice(0, this.remoteCalls.length - this.window.capacity);
+    this.lastRemote.set(sessionId, { ms: Math.round(ms), at: now });
+    if (this.lastRemote.size > 64) this.lastRemote.delete(this.lastRemote.keys().next().value);
+  }
+  /** Records one browser-reported turn. Returns the stored turn, or null if the report is invalid. */
+  report(sessionId, body, now) {
+    const turn = sanitizeLatencyTurn(body, now);
+    if (!turn) return null;
+    const remote = this.lastRemote.get(sessionId);
+    if (remote && turn.stages.remoteAsr === void 0 && now - remote.at <= REMOTE_MATCH_MS) turn.stages.remoteAsr = remote.ms;
+    this.lastRemote.delete(sessionId);
+    this.window.push(turn);
+    return turn;
+  }
+  snapshot(now) {
+    const p50 = percentile(this.remoteCalls, 50);
+    const p95 = percentile(this.remoteCalls, 95);
+    const all = this.window.turns();
+    return {
+      generatedAt: new Date(now).toISOString(),
+      targets: LATENCY_TARGETS,
+      summary: this.window.summary(),
+      remoteAsrCalls: { n: this.remoteCalls.length, p50: p50 === null ? null : Math.round(p50), p95: p95 === null ? null : Math.round(p95) },
+      recent: all.slice(-20)
+    };
+  }
+};
+function formatTurnLog(turn) {
+  const s = turn.stages;
+  const f = (v) => v === void 0 ? "-" : `${v}ms`;
+  return `[dsh-voice-mode] latency lang=${turn.lang} speechEnd->final=${f(s.speechEndToFinal)} (vad->asrRequest=${f(s.vadToAsrRequest)} remoteAsr=${f(s.remoteAsr)}) final->firstToken=${f(s.finalToFirstToken)} firstToken->firstAudio=${f(s.firstTokenToFirstAudio)} total=${f(s.speechEndToFirstAudio)}`;
+}
+function createLatencyRoute(d) {
+  const now = d.now ?? Date.now;
+  return (req, res) => {
+    if (d.denyNonLoopback(req, res)) return;
+    if (d.denyCrossOrigin(req, res)) return;
+    if (req.method !== "GET" && req.method !== "POST") {
+      res.setHeader("allow", "GET, POST");
+      d.respondJson(res, 405, { code: "method_not_allowed", error: "GET or POST required" });
+      return;
+    }
+    const write = req.method === "POST";
+    if (!d.rateOk(req, write ? "write" : "read")) {
+      d.respondJson(res, 429, { code: "rate_limited", error: "rate limited" });
+      return;
+    }
+    if (!write) {
+      d.respondJson(res, 200, d.recorder.snapshot(now()));
+      return;
+    }
+    d.collectBody(req, res, (body) => {
+      let parsed = null;
+      try {
+        parsed = JSON.parse(body || "{}");
+      } catch {
+        parsed = null;
+      }
+      const sid = parsed && typeof parsed.sessionId === "string" ? parsed.sessionId : "";
+      const turn = sid && sid.length <= SESSION_ID_MAX ? d.recorder.report(sid, parsed, now()) : null;
+      if (!turn) {
+        d.respondJson(res, 400, { code: "bad_request", error: "invalid latency turn" });
+        return;
+      }
+      d.log?.(formatTurnLog(turn));
+      d.respondJson(res, 200, { ok: true });
+    });
+  };
+}
+
 // src/asr-host.ts
 import sherpa_onnx from "sherpa-onnx";
 
@@ -2273,7 +2458,14 @@ function createAsrRuntime(options) {
         const all = seg.allSamples;
         let senseTimer = null;
         const remote = activeRemoteAsr();
-        const senseP = all.length > 0 && remote ? remoteGate.run(sessionId, all, remote).then((r) => {
+        const senseP = all.length > 0 && remote ? timedRemoteRun(
+          remoteGate,
+          sessionId,
+          all,
+          remote,
+          options.onRemoteAsrTiming
+          /* P1-5 passive timing */
+        ).then((r) => {
           if (r.status === "ok") return r.text === "" ? REMOTE_EMPTY : r.text;
           if (r.status === "aborted") return REMOTE_EMPTY;
           console.warn("[dsh-voice-mode] remote ASR (Maya patch) failed (" + remote.onFailure + "): " + redactSecrets(r.error));
@@ -4275,6 +4467,9 @@ var en = {
   secRecognition: "Recognition & speech",
   secModel: "Model & mirror",
   telTotal: "total",
+  // Maya patch P1-5: rolling p50/p95 labels (status bar, telemetry flag only).
+  telLatFinal: "final",
+  telLatFirstAudio: "first audio",
   // 字段标题（Row 标题）：settings-form 经 tr(`${name}Label`) 取值，zh/en 均为正式文案。
   senseITNLabel: "Inverse text normalization",
   captionFontSizeLabel: "Caption size",
@@ -5843,6 +6038,7 @@ function apply(ctx, config) {
     });
   };
   rebuildReplacer(vset.asrReplacements ?? []);
+  const latency = new LatencyRecorder();
   const asr = createAsrRuntime({
     cacheDir: config.cacheDir,
     modelHost: () => vset.modelHost,
@@ -5855,6 +6051,8 @@ function apply(ctx, config) {
       const notice = config.remoteAsr?.failureNotice?.trim();
       if (streakStart && notice && sid === activeVoiceSession && vset.readAloud !== "off") queue.enqueue(sid, notice);
     },
+    // Maya patch P1-5: passive remote ASR timing (only called when remote ASR is configured).
+    onRemoteAsrTiming: (sid, ms, status) => latency.noteRemoteAsr(sid, ms, status, Date.now()),
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
     silenceMs: () => vset.silenceMs,
     // 批 2：SenseVoice ITN 实时读取；变更触发 worker 重建。
@@ -6599,6 +6797,21 @@ function apply(ctx, config) {
           });
         });
       }
+    })
+  );
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: "exact",
+      path: `${base}/latency`,
+      handler: createLatencyRoute({
+        recorder: latency,
+        denyNonLoopback,
+        denyCrossOrigin,
+        rateOk: (req, kind) => limiter.hit(`latency-${kind}:${clientKey(req)}`, kind === "write" ? 120 : 30, 6e4),
+        respondJson: respondJson2,
+        collectBody: (req, res, onBody) => collectBody(req, res, MAX_JSON_BODY, onBody),
+        log: (line) => console.log(line)
+      })
     })
   );
   ctx.effect(
