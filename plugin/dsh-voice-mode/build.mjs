@@ -614,6 +614,13 @@ export declare const ServiceHealthSchema: z<ServiceHealthConfig>
 export interface Config {
   serviceHealth: ServiceHealthConfig
 }
+
+/** Maya patch D1 (ADR-0004): realtime transport; 'auto' = WebSocket only with remote ASR set. */
+export type VoiceTransport = 'auto' | 'http' | 'ws'
+
+export interface Config {
+  transport: VoiceTransport
+}
 `
 {
   const dtsOut = join(outdir, 'index.d.ts')

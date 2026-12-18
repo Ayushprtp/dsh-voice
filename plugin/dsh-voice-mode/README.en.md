@@ -382,6 +382,10 @@ Behaviour: one socket is opened when the engine starts and reused by all session
 
 Maya patch A1. Every outbound request of the Maya patch is checked against `allowedHosts` before it is sent: remote ASR (final transcripts, live captions, **Test connection**), the Maya streaming TTS WebSocket and the talker. The OpenAI-compatible TTS engine is checked too, but **only** when remote ASR is configured or `allowedHosts` is non-empty, so upstream users of the cloud presets (OpenAI, OpenRouter, SiliconFlow, Groq, MiMo-style endpoints) see no change.
 
+### Voice WebSocket transport (`transport`)
+
+Maya patch D1 ([ADR-0004](../../docs/adr/0004-realtime-transport-deferred.md)). Instead of an HTTP `POST /voice-mode/asr` every 100 ms plus an SSE stream, the page can use **one WebSocket per voice session** at `/voice-mode/ws`. The socket only carries the existing routes: every uplink message is one `/asr` request (same query string, 16-bit PCM instead of 32-bit float, so half the bytes), and every downlink frame is one event of the `/stream` SSE route with a sequence number. Rate limits, session checks, owner tab, focus, barge-in and every race guard are the same code as on HTTP. Control requests (`/toggle`, `/cancel`, `/config`, settings) stay on HTTP.
+
 ```yaml
 - id: voice-mode
   name: dsh-voice-mode
@@ -522,6 +526,24 @@ Services tracked: `maya-stt`, `maya-tts-http`, `maya-tts-ws`, `talker` (the talk
 ### Soak test (Maya B5)
 
 `node --expose-gc scripts/soak.mjs --minutes 120` runs a simulated 2-hour voice session in one process against local stub servers (STT, TTS HTTP, TTS WebSocket, talker LLM): ≥ 200 turns with tool calls, status questions, approval announcements, random barge-ins, WebSocket drops mid-sentence and STT/TTS outages that trip the circuit breaker. It passes when nothing crashes, no promise rejection is unhandled, heap growth after forced GC stays under 50 MB, every turn's speech queue drains, and after dispose no plugin timer or socket is left. `test/soak-short.test.mjs` runs a 45-second version in the test suite. The real host pieces run (`apply()`, TTS queue, OpenAI-compatible + Maya stream engines, local fallback, progress/attention/status/summary speech, breaker, routes); only zipformer/VAD is replaced (native models), by the same remote-ASR final path asr-host uses.
+
+    transport: auto   # auto | http | ws
+```
+
+| Value | Behaviour |
+|---|---|
+| `transport: auto` (default) | WebSocket only when the Maya patch is active (`remoteAsr` URL set) and dsh supports upgrade routes. With the Maya fields empty nothing changes: no `/config` field, an upgrade request is closed like an unknown path, the page uses EventSource. |
+| `transport: http` | Always HTTP+SSE (upstream). The upgrade route is not registered. |
+| `transport: ws` | WebSocket whenever dsh supports it, also without Maya. |
+
+Behaviour:
+- **Fallback is automatic.** If the first socket does not open within 2 s (proxy without WebSocket support, route off, blocked), or the socket drops 3 times within 60 s, the page uses HTTP+SSE until it is reloaded. While the socket is reconnecting, `/asr` requests go over HTTP, so speech is never held back by the socket.
+- **Heartbeat.** The page pings every 3 s; both ends drop a socket that is silent for 9 s.
+- **Resume.** After a network drop the page reconnects at once with its connection id and the last event number it saw. Within 5 s the host replays the missed events (for example TTS audio frames) and the page sees no gap. If the host no longer has them, the page gets a fresh stream, like an EventSource reconnect.
+- **Security** is the same as the other routes: same origin (`Origin`, `Sec-Fetch-Site`), loopback only unless `allowLan`, 30 connects per minute per client, 2 MiB per message, dsh authentication as for every voice-mode route.
+- **Reverse proxies** must pass WebSocket upgrades for `/voice-mode/ws` (nginx: `proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`). If they do not, the fallback keeps everything working over HTTP.
+
+Measured in-process (loopback, real routes on dsh-host-webserver 0.1.5-rc.3, Node 22, 200 rounds): `/asr` partial round trip p50 3.1 → 1.4 ms (p95 3.7 → 1.9 ms), TTS frame delivery p50 0.32 → 0.24 ms. These gains are small next to the 1.5 s end-of-speech → first-audio target; the page still sends audio every 100 ms. The main benefits are half the uplink bytes, one connection instead of a request per chunk (phones over Tailscale), and no lost TTS frames on a short network drop. `node scripts/bench-ws-transport.mjs [rounds] [--real-dsh]` repeats the measurement.
 
 ### Post-ASR Replacement Rules (`asrReplacements`)
 

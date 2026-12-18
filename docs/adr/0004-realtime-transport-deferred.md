@@ -96,3 +96,38 @@
 - **A：保持 HTTP，把轮询节拍从 100ms 降到 50ms**——可能减少轮询等待，同时增加请求负载；先核对 `/asr` 限流、宿主负载及并发行为，再做有界实验，不能称为零风险
 - **B：只把上行 PCM 换成 WebSocket，下行保持 SSE**——可减少上行轮询，但双通道同步、重连、背压和水位仍需验证，不能预先宣称可删除；只有测得收益才进入实验
 - **C：不做**——如果 ADR-0003 落地后打断延迟已达标，且不再新增实时功能，维持现状是合理的。**代际计数器的成本是维护成本，不是用户可见成本。**
+
+## Maya patch: implemented（2026-12-19，D1）
+
+> 状态补记：本 ADR 的 WebSocket 改造已在 **Maya 补丁**（fork 分支）中实施为**可选传输**，上游默认仍为 HTTP 上行 + SSE 下行。
+> Maya patch: the single per-session WebSocket is implemented as an opt-in transport; upstream behaviour (HTTP + SSE) is unchanged by default.
+
+**可行性门（前置条件 #1）复核**：`registerUpgrade(route: WebUpgradeRoute)` 在双版本 typecheck 收敛集的全部 12 条版本线都存在（按各版本 npm 包类型声明中的 `registerUpgrade` / `WebUpgradeRoute` 符号核对了 0.1.1-rc.2、0.1.2-rc.1、0.1.5-rc.3、0.2.0-rc.2、0.3.0-rc.4；其余由双版本 typecheck 覆盖）。差异：0.3 线 `WebUpgradeRoute` 增加可选 `auth`（缺省 `required`，与本插件全部 HTTP 路由一致）与 handler 第 4 参 `peer`；本实现不传 `auth`、只用前三个参数，两种签名都兼容。插件经 `ctx.webServer.registerUpgrade` 挂载（不自建端口，符合复查结论 B），并在运行时做特性检测（`hostSupportsUpgrade`）。
+
+**设计取舍：套接字是载体，不重写路由。**
+- 下行：连接经内存 response 挂到真实 `/stream` 处理器上，处理器写出的每个 SSE 事件变成一帧（带序号）。owner 探活、焦点、同 tab 顶替、8 连接上限、慢消费者断开与 8 s owner 让出宽限全部沿用上游代码。
+- 上行：每条二进制消息就是一次 `/asr` 请求（同一查询串；PCM 按本 ADR 建议改 **int16**，宿主还原为 f32 交给真实 `/asr` 处理器）。限流、会话校验、`setTurn`、epoch/offset 校验与回包 JSON 不变。
+- 控制面（`/toggle`、`/cancel`、`/config`、设置、模型）保持 HTTP，与「决策（提议）」一致。
+- 下行 TTS 仍是原 JSON 帧（base64）：为保持客户端处理器一字不改，未做二进制下行；这是后续可选优化。
+
+**代际计数器逐项结论（全部保留，两条传输都生效）：**
+
+| 计数器 | 结论 | 理由 |
+|---|---|---|
+| `segmentEpoch`（asr.ts） | 保留 | 弃段/定稿后迟到的回包仍可能出现：请求在宿主是异步完成的，一条套接字上的回复按**完成**顺序返回，不按发送顺序 |
+| `detectGeneration`（asr.ts） | 保留 | 同上：reset 后旧 vadOnly 回包仍可迟到 |
+| `resetGen`（asr-host.ts） | 保留 | 定稿进行中收到 reset 与传输无关（同一套接字上的 reset 与 final 并发处理） |
+| `turnGen`（index.ts） | 保留 | LLM 回合语义，与传输无关 |
+| TTS `q.epoch`（tts-queue.ts） | 保留 | 打断语义，与传输无关 |
+| 客户端拒绝线 / 拼帧缓冲 | 保留 | 断线续传时补发的帧仍须经过拒绝线；续传成功**不**触发 `open`（不清线），续传失败走全新流才触发 `open`（等同 EventSource 重连） |
+| `uploadedSamples` / `seg.fed` / `detectSent` 水位 | 保留 | 套接字掉线时请求改走 HTTP，两条载体可能交错，幂等水位仍是必要的 |
+
+即：WebSocket 路径**没有删除任何守卫**（2026-10-28 纠正的结论成立：传输有序不能替代异步生命周期守卫）。为证明守卫在新载体上仍然有效，15 个既有 asr.ts 竞态测试文件以 `test/ws-race-*.test.mjs` 形式把上行改走真实 WS 客户端 + 宿主（内存套接字）原样重跑，全部通过。
+
+**新增机制**：心跳（客户端 3 s ping，两端 9 s 无帧判死）；断线续传（宿主保留 5 s、有界环形缓冲 512 事件 / 4 MiB，`resume=<connId>&last=<seq>` 补发；缺口则重新同步）；自动回退（首连 2 s 未握手或 60 s 内断 3 次 → 本页 HTTP+SSE；重连期间 `/asr` 走 HTTP）。安全：同源、默认仅回环、每客户端 30 次/分钟连接、单消息 2 MiB、dsh 鉴权同路由默认。
+
+**开关**：`transport: 'auto' | 'http' | 'ws'`，默认 `auto` = 仅当配置了远程 ASR（Maya 补丁生效）时启用；Maya 字段为空时 `/config` 无新字段、升级请求按未知路径销毁、客户端仍用 EventSource（上游行为）。
+
+**实测（进程内，回环 TCP，dsh-host-webserver 0.1.5-rc.3 上的真实路由，Node 22，200 轮）**：`/asr` partial 往返 p50 3.12 → 1.38 ms，final 2.53 → 1.20 ms，TTS 帧下发 p50 0.32 → 0.24 ms。与「预期后果」的告诫一致：收益是毫秒级，客户端仍 100 ms 节拍上传，轮询等待并未消除；真实收益（手机经 Tailscale 的连接数与上行字节）尚未实测。
+
+代码：新文件 ws-protocol、ws-socket、ws-transport-host、ws-transport-client（均在插件 src 目录）；入口、客户端与识别引擎三处只有小钩子（`wsCapture`、upgrade 路由注册、`/config` 字段、`openStreamSource`、`fetchAsr`）。

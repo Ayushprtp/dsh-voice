@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "01e98ae";
+globalThis.__DSHVM_BUILD_TAG__ = "223feac";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -971,6 +971,7 @@ function createAsrEngine(config, sessionId) {
   let detectFailStreak = 0;
   let salvagedSegment = false;
   let yieldedSegment = false;
+  const asrFetch = (input, init) => (config.fetchAsr ?? fetch)(input, init);
   const asrUrl = (final, offset, epoch) => `${location.origin}${config.basePath.replace(/\/+$/, "")}/asr?sessionId=${encodeURIComponent(sessionId)}&final=${final ? 1 : 0}` + (offset !== void 0 ? `&offset=${offset}` : "") + (epoch !== void 0 ? `&epoch=${epoch}` : "") + // 批 7N（ADR-0006）：manual 模式下上传带 &manual=1，host 服务端据此放行（防御性守卫）。
   // handleAudio 入口已先在 manual + !holdActive 时 early return，所以能到这儿的帧必然
   // holdActive=true；带 manual=1 仅是冗余信号（host 拿不到 holdActive 状态）。
@@ -1051,7 +1052,7 @@ function createAsrEngine(config, sessionId) {
     const epoch = segmentEpoch;
     partialInFlight = true;
     try {
-      let res = await fetch(asrUrl(false, from2, epoch), {
+      let res = await asrFetch(asrUrl(false, from2, epoch), {
         method: "POST",
         headers: { "content-type": "application/octet-stream" },
         body: samples.buffer,
@@ -1067,7 +1068,7 @@ function createAsrEngine(config, sessionId) {
               return;
             }
             try {
-              const r2 = await fetch(asrUrl(false, from2, epoch), {
+              const r2 = await asrFetch(asrUrl(false, from2, epoch), {
                 method: "POST",
                 headers: { "content-type": "application/octet-stream" },
                 body: samples.buffer,
@@ -1099,7 +1100,7 @@ function createAsrEngine(config, sessionId) {
         if (recovered && active && epoch === segmentEpoch) {
           uploadedSamples = 0;
           try {
-            res = await fetch(asrUrl(false, 0, epoch), {
+            res = await asrFetch(asrUrl(false, 0, epoch), {
               method: "POST",
               headers: { "content-type": "application/octet-stream" },
               body: sliceSince(0).buffer,
@@ -1173,7 +1174,7 @@ function createAsrEngine(config, sessionId) {
     const reqBodyStartWall = sentAt - samples.length / SAMPLE_RATE2 * 1e3;
     let rttMs = -1;
     try {
-      const res = await fetch(asrUrl(false, detectSent, epoch) + "&vadOnly=1", {
+      const res = await asrFetch(asrUrl(false, detectSent, epoch) + "&vadOnly=1", {
         method: "POST",
         headers: { "content-type": "application/octet-stream" },
         body: samples.buffer,
@@ -1218,7 +1219,7 @@ function createAsrEngine(config, sessionId) {
     return (async () => {
       await prev;
       try {
-        await fetch(`${asrUrl(false)}&reset=1`, { method: "POST", signal: AbortSignal.timeout(5e3) });
+        await asrFetch(`${asrUrl(false)}&reset=1`, { method: "POST", signal: AbortSignal.timeout(5e3) });
       } catch {
       }
       release();
@@ -1322,7 +1323,7 @@ function createAsrEngine(config, sessionId) {
         const body = useFull ? sliceChunks(recoverySegment, 0).buffer : samples.buffer;
         let res;
         try {
-          res = await fetch(asrUrl(true, off, epochSnapshot), {
+          res = await asrFetch(asrUrl(true, off, epochSnapshot), {
             signal: AbortSignal.timeout(25e3),
             // Issue #15 批 4：对齐 host SenseVoice race 上限 20s（asr-host.ts:598-606）——原 10s 必触发一次空转重试
             method: "POST",
@@ -1347,7 +1348,7 @@ function createAsrEngine(config, sessionId) {
               }
               try {
                 resolve2(
-                  await fetch(asrUrl(true, off, epochSnapshot), {
+                  await asrFetch(asrUrl(true, off, epochSnapshot), {
                     signal: AbortSignal.timeout(25e3),
                     // Issue #15 批 4：对齐 host SenseVoice race 上限 20s（asr-host.ts:598-606）——原 10s 必触发一次空转重试
                     method: "POST",
@@ -1390,7 +1391,7 @@ function createAsrEngine(config, sessionId) {
           }).catch(() => false);
           if (recovered && canSettle()) {
             try {
-              res = await fetch(asrUrl(true, 0, epochSnapshot), {
+              res = await asrFetch(asrUrl(true, 0, epochSnapshot), {
                 signal: AbortSignal.timeout(25e3),
                 // Issue #15 批 4：对齐 host SenseVoice race 上限 20s（asr-host.ts:598-606）——原 10s 必触发一次空转重试
                 method: "POST",
@@ -9024,6 +9025,445 @@ function VoiceConfirmCard({
   );
 }
 
+// src/ws-protocol.ts
+var WS_PROTOCOL_VERSION = 1;
+var WS_KIND_ASR = 1;
+var WS_UP_HEADER = 12;
+var WS_MAX_QUERY = 512;
+var WS_MAX_MESSAGE = 2 * 1024 * 1024 + WS_UP_HEADER + WS_MAX_QUERY + 2;
+var WS_PING_MS = 3e3;
+var WS_DEAD_MS = 9e3;
+var WS_OPEN_TIMEOUT_MS = 2e3;
+var WS_FLAP_LIMIT = 3;
+var WS_FLAP_WINDOW_MS = 6e4;
+var WS_RING_MAX_BYTES = 4 * 1024 * 1024;
+var enc = new TextEncoder();
+var dec = new TextDecoder();
+function f32ToInt16(f) {
+  const out = new Int16Array(f.length);
+  for (let i = 0; i < f.length; i++) {
+    const v = f[i];
+    if (!(v === v)) continue;
+    const c = v >= 1 ? 1 : v <= -1 ? -1 : v;
+    out[i] = c < 0 ? Math.round(c * 32768) : Math.round(c * 32767);
+  }
+  return out;
+}
+function epochOfQuery(query) {
+  const m = /(?:^|&)epoch=(\d{1,10})(?:&|$)/.exec(query);
+  const n = m ? Number(m[1]) : 0;
+  return Number.isInteger(n) && n >= 0 && n <= 4294967295 ? n : 0;
+}
+function encodeUplink(r) {
+  const q = enc.encode(r.query);
+  if (q.length > WS_MAX_QUERY) throw new Error("query too long");
+  let pcmAt = WS_UP_HEADER + q.length;
+  if (pcmAt % 2 !== 0) pcmAt++;
+  const buf = new ArrayBuffer(pcmAt + r.pcm.length * 2);
+  const dv = new DataView(buf);
+  dv.setUint8(0, WS_PROTOCOL_VERSION);
+  dv.setUint8(1, WS_KIND_ASR);
+  dv.setUint32(2, r.reqId >>> 0, true);
+  dv.setUint32(6, r.epoch >>> 0, true);
+  dv.setUint16(10, q.length, true);
+  new Uint8Array(buf, WS_UP_HEADER, q.length).set(q);
+  for (let i = 0; i < r.pcm.length; i++) dv.setInt16(pcmAt + i * 2, r.pcm[i], true);
+  return buf;
+}
+function fields(text, n) {
+  const out = [];
+  let at = 0;
+  for (let i = 0; i < n; i++) {
+    const nl = text.indexOf("\n", at);
+    if (nl < 0) return null;
+    out.push(text.slice(at, nl));
+    at = nl + 1;
+  }
+  out.push(text.slice(at));
+  return out;
+}
+var isUint = (s) => /^\d{1,15}$/.test(s);
+function decodeDownlink(text) {
+  const kind = text.slice(0, 2);
+  if (kind === "e\n") {
+    const f = fields(text.slice(2), 2);
+    if (!f || !isUint(f[0]) || !f[1]) return null;
+    return { kind: "event", seq: Number(f[0]), event: f[1], data: f[2] };
+  }
+  if (kind === "r\n") {
+    const f = fields(text.slice(2), 2);
+    if (!f || !isUint(f[0]) || !isUint(f[1])) return null;
+    return { kind: "reply", reqId: Number(f[0]), status: Number(f[1]), body: f[2] };
+  }
+  if (kind === "h\n") {
+    try {
+      const h = JSON.parse(text.slice(2));
+      if (typeof h.connId !== "string") return null;
+      return {
+        kind: "hello",
+        connId: h.connId,
+        resumed: h.resumed === true,
+        replayed: typeof h.replayed === "number" ? h.replayed : 0,
+        lastSeq: typeof h.lastSeq === "number" ? h.lastSeq : 0
+      };
+    } catch {
+      return null;
+    }
+  }
+  if (kind === "p\n") return { kind: "pong", echo: text.slice(2) };
+  if (kind === "x\n") {
+    const f = fields(text.slice(2), 1);
+    if (!f || !isUint(f[0])) return null;
+    return { kind: "refused", status: Number(f[0]), body: f[1] };
+  }
+  return null;
+}
+
+// src/ws-transport-client.ts
+var WS_ERROR_DELAY_MS = 2e3;
+var unrefTimer = (t3) => {
+  ;
+  t3?.unref?.();
+};
+var RECONNECT_STEPS_MS = [0, 250, 750, 1500, 3e3];
+var newWsTransportState = () => ({ httpOnly: false, flaps: [] });
+function wsUrlFromHttp(base) {
+  return base.replace(/^http(s?):/i, (_m, s) => `ws${s}:`).replace(/\/+$/, "") + "/ws";
+}
+var WsVoiceStream = class {
+  CONNECTING = 0;
+  OPEN = 1;
+  CLOSED = 2;
+  opts;
+  listeners = /* @__PURE__ */ new Map();
+  ws = null;
+  es = null;
+  closed = false;
+  hello = false;
+  everConnected = false;
+  connId = null;
+  lastSeq = 0;
+  lastRx = 0;
+  lastPingAt = 0;
+  errorFired = false;
+  attempt = 0;
+  reqId = 0;
+  pending = /* @__PURE__ */ new Map();
+  openTimer = null;
+  retryTimer = null;
+  errorTimer = null;
+  pingTimer = null;
+  stats = { mode: "ws", connects: 0, resumes: 0, fresh: 0, drops: 0, replayed: 0, wsRequests: 0, httpRequests: 0 };
+  t;
+  constructor(opts) {
+    this.opts = opts;
+    this.t = {
+      pingMs: WS_PING_MS,
+      deadMs: WS_DEAD_MS,
+      openTimeoutMs: WS_OPEN_TIMEOUT_MS,
+      errorDelayMs: WS_ERROR_DELAY_MS,
+      reconnectStepsMs: RECONNECT_STEPS_MS,
+      ...opts.timing
+    };
+    if (opts.state.httpOnly) this.startHttp();
+    else this.openSocket(false);
+  }
+  get readyState() {
+    if (this.closed) return this.CLOSED;
+    if (this.es) return this.es.readyState;
+    return this.hello ? this.OPEN : this.CONNECTING;
+  }
+  /** 'ws' while the socket carries the stream; 'http' after the fallback. */
+  get mode() {
+    return this.es ? "http" : "ws";
+  }
+  addEventListener(type, fn) {
+    let set2 = this.listeners.get(type);
+    if (!set2) {
+      set2 = /* @__PURE__ */ new Set();
+      this.listeners.set(type, set2);
+    }
+    set2.add(fn);
+    this.es?.addEventListener(type, fn);
+  }
+  removeEventListener(type, fn) {
+    this.listeners.get(type)?.delete(fn);
+    this.es?.removeEventListener(type, fn);
+  }
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    this.clearTimers();
+    this.failPending("stream closed");
+    const ws = this.ws;
+    this.ws = null;
+    if (ws) {
+      ws.onclose = null;
+      try {
+        ws.close(1e3, "bye");
+      } catch {
+      }
+    }
+    this.es?.close();
+  }
+  /** fetch-compatible /asr uplink: over the socket when it is up, else plain HTTP. */
+  request = (input, init) => {
+    const ws = this.ws;
+    const doFetch = this.opts.fetchImpl ?? fetch;
+    if (this.closed || this.es || !ws || !this.hello || ws.readyState !== 1) {
+      this.stats.httpRequests++;
+      return doFetch(input, init);
+    }
+    const url = String(input instanceof Request ? input.url : input);
+    const qAt = url.indexOf("?");
+    const query = qAt >= 0 ? url.slice(qAt + 1) : "";
+    const signal = init?.signal ?? void 0;
+    if (signal?.aborted) return Promise.reject(signal.reason);
+    let pcm;
+    const body = init?.body;
+    if (body === void 0 || body === null) pcm = new Int16Array(0);
+    else if (body instanceof ArrayBuffer) pcm = f32ToInt16(new Float32Array(body));
+    else if (ArrayBuffer.isView(body)) pcm = f32ToInt16(new Float32Array(body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength)));
+    else {
+      this.stats.httpRequests++;
+      return doFetch(input, init);
+    }
+    let msg;
+    const id = this.reqId = this.reqId + 1 >>> 0 || 1;
+    try {
+      msg = encodeUplink({ reqId: id, epoch: epochOfQuery(query), query, pcm });
+    } catch {
+      this.stats.httpRequests++;
+      return doFetch(input, init);
+    }
+    this.stats.wsRequests++;
+    return new Promise((resolve2, reject) => {
+      const onAbort = () => {
+        this.pending.delete(id);
+        reject(signal?.reason);
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.pending.set(id, { resolve: resolve2, reject, cleanup: () => signal?.removeEventListener("abort", onAbort) });
+      try {
+        ws.send(msg);
+      } catch (e) {
+        this.pending.get(id)?.cleanup();
+        this.pending.delete(id);
+        reject(new TypeError(`websocket send failed: ${String(e)}`));
+      }
+    });
+  };
+  // ------------------------------------------------------------------ internals
+  dispatch(type, data = "") {
+    const set2 = this.listeners.get(type);
+    if (!set2) return;
+    for (const fn of [...set2]) {
+      try {
+        fn({ type, data });
+      } catch {
+      }
+    }
+  }
+  emitStats() {
+    this.stats.mode = this.mode;
+    try {
+      this.opts.onStats?.({ ...this.stats });
+    } catch {
+    }
+  }
+  clearTimers() {
+    for (const t3 of [this.openTimer, this.retryTimer, this.errorTimer]) if (t3) clearTimeout(t3);
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.openTimer = this.retryTimer = this.errorTimer = null;
+    this.pingTimer = null;
+  }
+  failPending(why) {
+    for (const [id, p] of this.pending) {
+      p.cleanup();
+      p.reject(new TypeError(`voice websocket: ${why}`));
+      this.pending.delete(id);
+    }
+  }
+  openSocket(resume) {
+    if (this.closed || this.es) return;
+    const params = new URLSearchParams({ tabId: this.opts.tabId });
+    if (resume && this.connId) {
+      params.set("resume", this.connId);
+      params.set("last", String(this.lastSeq));
+    }
+    const url = `${wsUrlFromHttp(this.opts.base)}?${params.toString()}`;
+    let ws;
+    try {
+      ws = (this.opts.makeWebSocket ?? ((u) => new WebSocket(u)))(url);
+    } catch {
+      this.onSocketGone(null, "construct");
+      return;
+    }
+    ws.binaryType = "arraybuffer";
+    this.ws = ws;
+    this.hello = false;
+    this.stats.connects++;
+    this.openTimer = setTimeout(() => {
+      this.openTimer = null;
+      if (this.ws === ws && !this.hello) {
+        ws.onclose = null;
+        try {
+          ws.close(4002, "open timeout");
+        } catch {
+        }
+        this.onSocketGone(ws, "open-timeout");
+      }
+    }, this.t.openTimeoutMs);
+    ws.onmessage = (ev) => {
+      if (this.ws !== ws) return;
+      this.lastRx = Date.now();
+      if (typeof ev.data !== "string") return;
+      this.onFrame(ws, ev.data);
+    };
+    ws.onclose = () => {
+      if (this.ws === ws) this.onSocketGone(ws, "close");
+    };
+    ws.onerror = () => {
+    };
+  }
+  onFrame(ws, text) {
+    const m = decodeDownlink(text);
+    if (!m) return;
+    if (m.kind === "hello") {
+      if (this.openTimer) clearTimeout(this.openTimer);
+      this.openTimer = null;
+      this.hello = true;
+      this.attempt = 0;
+      if (this.errorTimer) clearTimeout(this.errorTimer);
+      this.errorTimer = null;
+      this.lastRx = Date.now();
+      if (this.pingTimer) clearInterval(this.pingTimer);
+      this.pingTimer = setInterval(() => this.heartbeat(ws), Math.min(this.t.pingMs, Math.max(50, Math.floor(this.t.deadMs / 3))));
+      unrefTimer(this.pingTimer);
+      if (m.resumed && m.connId === this.connId) {
+        this.stats.resumes++;
+        this.stats.replayed += m.replayed;
+      } else {
+        this.connId = m.connId;
+        this.lastSeq = 0;
+        this.stats.fresh++;
+        this.errorFired = false;
+        this.dispatch("open");
+      }
+      this.everConnected = true;
+      this.emitStats();
+      return;
+    }
+    if (m.kind === "event") {
+      if (m.seq <= this.lastSeq) return;
+      this.lastSeq = m.seq;
+      this.dispatch(m.event, m.data);
+      return;
+    }
+    if (m.kind === "reply") {
+      const p = this.pending.get(m.reqId);
+      if (!p) return;
+      this.pending.delete(m.reqId);
+      p.cleanup();
+      if (m.status < 200 || m.status > 599) {
+        p.reject(new TypeError("voice websocket: request dropped by host"));
+        return;
+      }
+      p.resolve(new Response(m.body.length > 0 ? m.body : null, { status: m.status, headers: { "content-type": "application/json" } }));
+      return;
+    }
+    if (m.kind === "refused") {
+      this.closed = true;
+      this.clearTimers();
+      this.failPending("refused");
+      this.dispatch("error");
+      return;
+    }
+  }
+  heartbeat(ws) {
+    if (this.ws !== ws) return;
+    if (Date.now() - this.lastRx > this.t.deadMs) {
+      ws.onclose = null;
+      try {
+        ws.close(4001, "dead");
+      } catch {
+      }
+      this.onSocketGone(ws, "dead");
+      return;
+    }
+    if (Date.now() - this.lastPingAt >= this.t.pingMs - 50) {
+      this.lastPingAt = Date.now();
+      try {
+        ws.send(`p ${this.lastPingAt}`);
+      } catch {
+      }
+    }
+  }
+  onSocketGone(ws, why) {
+    if (ws && this.ws !== ws) return;
+    this.ws = null;
+    const hadHello = this.hello;
+    this.hello = false;
+    if (this.openTimer) clearTimeout(this.openTimer);
+    this.openTimer = null;
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.pingTimer = null;
+    this.failPending(why);
+    if (this.closed) return;
+    if (!this.everConnected) {
+      this.fallback(`ws-${why}`);
+      return;
+    }
+    const now = Date.now();
+    if (hadHello) {
+      this.stats.drops++;
+      this.opts.state.flaps = this.opts.state.flaps.filter((t3) => now - t3 < WS_FLAP_WINDOW_MS);
+      this.opts.state.flaps.push(now);
+      if (this.opts.state.flaps.length >= WS_FLAP_LIMIT) {
+        this.fallback("ws-flapping");
+        return;
+      }
+    }
+    if (!this.errorFired && !this.errorTimer) {
+      this.errorTimer = setTimeout(() => {
+        this.errorTimer = null;
+        if (this.closed || this.hello) return;
+        this.errorFired = true;
+        this.connId = null;
+        this.dispatch("error");
+      }, this.t.errorDelayMs);
+    }
+    const steps = this.t.reconnectStepsMs;
+    const delay = steps[Math.min(this.attempt, steps.length - 1)];
+    this.attempt++;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.openSocket(!this.errorFired && this.connId !== null);
+    }, delay);
+    this.emitStats();
+  }
+  fallback(reason) {
+    this.opts.state.httpOnly = true;
+    this.opts.state.reason = reason;
+    this.clearTimers();
+    this.failPending("fallback");
+    try {
+      this.opts.onFallback?.(reason);
+    } catch {
+    }
+    this.startHttp();
+  }
+  startHttp() {
+    if (this.closed || this.es) return;
+    const url = `${this.opts.base.replace(/\/+$/, "")}/stream?tabId=${encodeURIComponent(this.opts.tabId)}`;
+    const es = (this.opts.makeEventSource ?? ((u) => new EventSource(u)))(url);
+    this.es = es;
+    for (const [type, set2] of this.listeners) for (const fn of set2) es.addEventListener(type, fn);
+    this.emitStats();
+  }
+};
+
 // src/client.tsx
 var import_jsx_runtime7 = require("react/jsx-runtime");
 var isSpeechTrueCount = 0;
@@ -9122,10 +9562,10 @@ var telemetryEnabled = (() => {
   }
 })();
 console.log("[dsh-voice] build=" + BUILD_TAG);
-var debugLog = (event, fields = {}) => {
+var debugLog = (event, fields2 = {}) => {
   if (!telemetryEnabled) return;
   const out = {};
-  for (const [k, v] of Object.entries(fields)) {
+  for (const [k, v] of Object.entries(fields2)) {
     out[k] = typeof v === "number" && !Number.isInteger(v) ? Number(v.toFixed(4)) : v;
   }
   console.log("[dsh-voice]", event, JSON.stringify(out));
@@ -9995,9 +10435,25 @@ function createVoiceBus(basePath = BASE_PATH6, ctx, replayLimits) {
       }
     }
   };
+  let wsWanted = false;
+  let wsStream = null;
+  const wsState = newWsTransportState();
+  const openStreamSource = () => {
+    if (!wsWanted || wsState.httpOnly) {
+      wsStream = null;
+      return new EventSource(`${location.origin}${basePath}/stream?tabId=${encodeURIComponent(TAB_ID)}`);
+    }
+    wsStream = new WsVoiceStream({
+      base: `${location.origin}${basePath}`,
+      tabId: TAB_ID,
+      state: wsState,
+      onFallback: (reason) => debugLog("ws-fallback", { reason })
+    });
+    return wsStream;
+  };
   const connect = () => {
     if (source) return;
-    source = new EventSource(`${location.origin}${basePath}/stream?tabId=${encodeURIComponent(TAB_ID)}`);
+    source = openStreamSource();
     source.addEventListener("open", () => {
       engine.resetFallback();
       rejectSeqUpTo.clear();
@@ -10720,6 +11176,16 @@ function createVoiceBus(basePath = BASE_PATH6, ctx, replayLimits) {
         opened: (title) => t("routerOpened").replace("{title}", title)
       });
     },
+    setWsTransport(on) {
+      if (on === wsWanted) return;
+      wsWanted = on;
+      if (!source || on && wsState.httpOnly) return;
+      source.close();
+      source = null;
+      wsStream = null;
+      connect();
+    },
+    asrFetch: (input, init) => wsStream && source === wsStream ? wsStream.request(input, init) : fetch(input, init),
     stampTelemetry,
     noteTurnText,
     resetTelemetry,
@@ -11185,6 +11651,7 @@ function MicButton({
         ...c.voiceGuard === true ? { voiceGuard: true } : {},
         ...c.voiceRouter === true ? { voiceRouter: true } : {},
         ...c.deviceTuning === true ? { deviceTuning: true } : {},
+        ...c.transport === "ws" ? { transport: "ws" } : {},
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
         yieldMs: typeof c.yieldMs === "number" && c.yieldMs >= 500 && c.yieldMs <= 3e3 ? c.yieldMs : 1500,
         // 批 B：5 ASR 字段透传（host /config handler 在 c2120d9 已透传 4 字段，本批补 senseVoice + 客户端白名单对齐）。
@@ -11203,6 +11670,7 @@ function MicButton({
       if (next.shortcut && !parseShortcut(next.shortcut)) bus.setNotice(tk("shortcutInvalid"));
       bus.setUi({ boot: next, mode: next.mode, wakeWord: next.wakeWord });
       setRuntimeBoot(next);
+      bus.setWsTransport?.(next.transport === "ws");
       return next;
     } catch {
       return bootNow();
@@ -11793,6 +12261,8 @@ function MicButton({
           echoGateDb: tuned.echoGateDb,
           // 批 7N（ADR-0006）：打断方式透传——manual 时 handleAudio 仅在 holdActive 期间入流。
           bargeInMode: cfg.bargeInMode,
+          ...cfg.transport === "ws" && bus.asrFetch ? { fetchAsr: bus.asrFetch } : {},
+          // Maya patch D1
           echo: bus.echoForAsr(),
           // 回声尾音宽限：playing 或尾音窗口内均视为朗读中，防句播完瞬间的残响漏入 ASR。
           isPlaying: () => bus.ui.playing || Date.now() < bus.playingTailUntil(),

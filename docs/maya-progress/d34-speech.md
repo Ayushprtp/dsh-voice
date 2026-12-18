@@ -19,7 +19,7 @@ vocabulary spellings and to confirm the Hinglish number words come back as inten
 
 **Open risks / human**
 - Listen to a few answers with money, dates and code on the office speakers (round trip ≠ listening).
-- The table of decisions in `docs/maya-integration.md` §6a needs a human OK (especially English digits
+- The table of decisions in `docs/maya-integration.md` §8 needs a human OK (especially English digits
   for phone numbers in Hinglish, en-IN lakh/crore in English).
 
 ## D3 — Emotion tags → Maya voice (`mayaEmotion`)
@@ -30,7 +30,7 @@ vocabulary spellings and to confirm the Hinglish number words come back as inten
   with `mayaTts.stream`). The OpenAI-compatible engine accepts a per-call `instructions` override.
 - Config key `mayaEmotion` (+ schema, d.ts).
 
-**Finding**: Maya has no style control and no inline emotion tags (see `docs/maya-integration.md` §6b). Only
+**Finding**: Maya has no style control and no inline emotion tags (see `docs/maya-integration.md` §9). Only
 the per-request voice is real; `say` replacements are the "punctuation / pause" subset.
 
 **Tests**: `test/maya-emotion.test.mjs` — 9 groups (neutral default, tag table, prototype safety, style reserved, activation,
@@ -45,7 +45,7 @@ wrapper on HTTP + stream paths, optional-member mirroring, real request body via
 ## D2 — Echo and noise (everything possible without real devices)
 
 **What changed**
-- Audit: mic constraints kept (AEC on, NS/AGC off, mono); documented why in `docs/maya-integration.md` §6c.
+- Audit: mic constraints kept (AEC on, NS/AGC off, mono); documented why in `docs/maya-integration.md` §10.
 - New `src/device-profile.ts`: `classifyDevice`, `bargeInFloors`, `applyBargeInFloors`, `detectDeviceProfile`
   (enumerateDevices only, bounded, never throws), `deviceTuningActive`.
 - Client: enter flow applies the floors to the echo gate and the barge-in confirm frames only when the host

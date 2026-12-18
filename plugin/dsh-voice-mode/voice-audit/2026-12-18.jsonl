@@ -18,3 +18,22 @@
 {"t":1797621256950,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
 {"t":1797621258076,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
 {"t":1797621260332,"sessionId":"soak-session","heard":"kitna hua","sent":null,"action":"status-answered"}
+{"t":1797621581272,"sessionId":"soak-session","heard":"status?","sent":null,"action":"status-answered"}
+{"t":1797621585766,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
+{"t":1797621586886,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
+{"t":1797621588013,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
+{"t":1797621589135,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
+{"t":1797621590260,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
+{"t":1797621591384,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
+{"t":1797621592509,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
+{"t":1797621594767,"sessionId":"soak-session","heard":"kya hua","sent":null,"action":"status-answered"}
+{"t":1797621610515,"sessionId":"soak-session","heard":"status?","sent":null,"action":"status-answered"}
+{"t":1797621611642,"sessionId":"soak-session","heard":"kya hua","sent":null,"action":"status-answered"}
+{"t":1797621613888,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
+{"t":1797621615012,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
+{"t":1797621616137,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
+{"t":1797621617259,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
+{"t":1797621618384,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
+{"t":1797621619510,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
+{"t":1797621620635,"sessionId":"soak-session","heard":"","sent":null,"action":"dropped","reason":"remote ASR failed (P0-1 drop)"}
+{"t":1797621624014,"sessionId":"soak-session","heard":"kitna hua","sent":null,"action":"status-answered"}

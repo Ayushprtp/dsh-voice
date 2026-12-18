@@ -36,6 +36,7 @@ voice-mode 与宿主的交互只有 12 个契约点，分两层：
 
 **服务端 host half（`src/index.ts`）**：
 1. `ctx.webServer.register({kind,path,handler})`
+   - 1b（Maya 补丁 D1，可选）：`ctx.webServer.registerUpgrade({path,handler})`——运行时特性检测（`hostSupportsUpgrade`），缺失时停在 HTTP+SSE
 2. `ctx.settings.register(ns, schema, {base})` + `scope.get()/watch()/update()`
 3. `ctx.on('llm/stream', (options,next))` + `GenerateOptions.sessionId/purpose` + `StreamChunk`
 4. `ctx.on('system-prompt/assemble', (assembly,context,next))` + `PromptAssembly.sections` + `AssembleContext` + 运行时注入的 `context.agent.id`
@@ -55,6 +56,7 @@ voice-mode 与宿主的交互只有 12 个契约点，分两层：
 | # | 契约点 | 0.1.1 证据 | 0.1.2 证据 | 结论 |
 |---|---|---|---|---|
 | 1 | `webServer.register` | 签名一致（`kind:'exact'\|'prefix'`, `path`, `handler`） | 一致 | ✅ 双向 |
+| 1b | `webServer.registerUpgrade`（Maya D1，可选） | `WebUpgradeRoute{path,handler(req,socket,head)}` 存在 | 一致；0.3 线另有可选 `auth`（缺省 `required`）与 handler 第 4 参 `peer`，插件均不使用 | ✅（12 条版本线双 typecheck 通过；运行时仍特性检测） |
 | 2 | `settings.register/scope` | `SettingsRegisterOptions.base` + `SettingsScope.get/watch/update` 均存在 | 一致 | ✅ 双向 |
 | 3 | `llm/stream` | `sessionId?: Branded<'SessionId'>`、`purpose:'compaction'\|'session-title'` | 一致 | ✅（`as string` 两边都必要） |
 | 4 | `system-prompt/assemble` | **已是 Promise 瀑布** `(assembly,ctx,next:()=>Promise)=>Promise`；`PromptAssembly.sections:AssembledSection[]` | 一致 | ✅ 双向 |
@@ -897,7 +899,7 @@ class AgentDefaultModelConfig extends Service {
 | 层 | 0.2.3-alpha.2 | 根因 |
 |---|---|---|
 | L1 锚点（9 个 client.inject） | ❌ **8/9** | `@deepseek-ai/dsh-client-ui-settings-plugins` 在 0.2.3 线**不再发布**（该包最高版本停在 `0.2.2-rc.5`）；`@deepseek-ai/dsh-web-app@0.2.3-alpha.2` 的依赖表已**移除**该包（`0.2.2-rc.5` 中仍存在） |
-| L2 双 typecheck（host+client） | ❌ host 1 error，client 通过 | `AssembledSection` 新增**必填** `order: number`（`dsh-system-prompt@0.2.3-alpha.2` `lib/types/index.d.ts:103`；`0.2.2-rc.5` 同文件**无** `order` 字段）→ `src/index.ts:1956` 的 `system-prompt/assemble` 注入 `{name,text}` 缺 `order` |
+| L2 双 typecheck（host+client） | ❌ host 1 error，client 通过 | `AssembledSection` 新增**必填** `order: number`（`dsh-system-prompt@0.2.3-alpha.2` `lib/types/index.d.ts:103`；`0.2.2-rc.5` 同文件**无** `order` 字段）→ `src/index.ts:1972` 的 `system-prompt/assemble` 注入 `{name,text}` 缺 `order` |
 | L3 runtime 冒烟 | ⏸ 未跑 | L1/L2 前置失败，按纪律不伪造通过 |
 | L4 真 LLM 闭环 | ⏸ 未跑 | 沿既有口径（账户 `is_available=false`） |
 

@@ -10,7 +10,7 @@ Branch `maya2/a235-policy`, base 0945050. Date 2026-12-18/19.
 - Not used: API shape differs (`current(events)` → `current(session)`), both are optional services, preset
   names are deployment config, a switch persists for the whole session and overrides the user's choice, and
   plan mode is guidance only. Implemented the on-screen confirm path instead. Details:
-  `docs/maya-integration.md` §8 "Host API gap".
+  `docs/maya-integration.md` §11 "Host API gap".
 
 ## A2 voice permission policy + A3 read-back
 

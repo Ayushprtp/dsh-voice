@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "01e98ae";
+globalThis.__DSHVM_BUILD_TAG__ = "223feac";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -5232,6 +5232,722 @@ ${toolResults.join("\n---\n").slice(0, 2e3)}`;
   }
 };
 
+// src/security.ts
+var LOOPBACK_ADDRESSES = /* @__PURE__ */ new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+function isLoopbackRequest(req) {
+  const addr = req.socket.remoteAddress ?? "";
+  return LOOPBACK_ADDRESSES.has(addr);
+}
+function sameOriginRequest(req) {
+  const sfs = req.headers["sec-fetch-site"];
+  if (typeof sfs === "string" && sfs.toLowerCase() === "cross-site") return false;
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    const originHost = new URL(origin).host;
+    const xfh = req.headers["x-forwarded-host"];
+    const host = (typeof xfh === "string" && xfh ? xfh.split(",")[0].trim() : "") || req.headers.host;
+    if (!host) return false;
+    return originHost === host;
+  } catch {
+    return false;
+  }
+}
+var RateLimiter = class {
+  buckets = /* @__PURE__ */ new Map();
+  /** 每个 key 的窗口（回收到期键时按桶自身窗口判断；修复短窗请求误清长窗桶，2026-11-20 复核）。 */
+  windows = /* @__PURE__ */ new Map();
+  maxKeys;
+  constructor(maxKeys = 1e4) {
+    this.maxKeys = maxKeys;
+  }
+  /** 命中一次；返回是否允许。maxHits 次 / windowMs 毫秒。 */
+  hit(key2, maxHits, windowMs) {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    let bucket = this.buckets.get(key2);
+    if (!bucket) {
+      if (this.buckets.size >= this.maxKeys) this.prune(now);
+      if (this.buckets.size >= this.maxKeys) return false;
+      bucket = [];
+      this.buckets.set(key2, bucket);
+    }
+    const prevWindow = this.windows.get(key2) ?? 0;
+    if (windowMs > prevWindow) this.windows.set(key2, windowMs);
+    while (bucket.length > 0 && bucket[0] <= cutoff) bucket.shift();
+    if (bucket.length >= maxHits) return false;
+    bucket.push(now);
+    return true;
+  }
+  /** 定期清理（由调用方在低频路径触发即可）：每个桶按自身窗口判断是否全过期。 */
+  prune(now = Date.now(), fallbackWindowMs = 6e4) {
+    for (const [key2, bucket] of this.buckets) {
+      const cutoff = now - (this.windows.get(key2) ?? fallbackWindowMs);
+      while (bucket.length > 0 && bucket[0] <= cutoff) bucket.shift();
+      if (bucket.length === 0) {
+        this.buckets.delete(key2);
+        this.windows.delete(key2);
+      }
+    }
+  }
+};
+
+// src/ws-socket.ts
+var GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+function isWsUpgrade(req) {
+  const upgrade = String(req.headers.upgrade ?? "").toLowerCase();
+  const key2 = req.headers["sec-websocket-key"];
+  const version = req.headers["sec-websocket-version"];
+  return upgrade === "websocket" && typeof key2 === "string" && /^[A-Za-z0-9+/]{22}==$/.test(key2.trim()) && version === "13";
+}
+async function wsAcceptKey(req) {
+  if (!isWsUpgrade(req)) return null;
+  const key2 = String(req.headers["sec-websocket-key"]).trim();
+  const digest = await globalThis.crypto.subtle.digest("SHA-1", new TextEncoder().encode(key2 + GUID));
+  return Buffer.from(digest).toString("base64");
+}
+function rejectUpgrade(socket, status, body) {
+  const reason = { 400: "Bad Request", 403: "Forbidden", 429: "Too Many Requests", 503: "Service Unavailable" };
+  try {
+    socket.end(
+      `HTTP/1.1 ${status} ${reason[status] ?? "Error"}\r
+Connection: close\r
+Cache-Control: no-store\r
+Content-Type: application/json\r
+Content-Length: ${Buffer.byteLength(body)}\r
+\r
+${body}`
+    );
+  } catch {
+  }
+  setTimeout(() => socket.destroy(), 1e3).unref?.();
+}
+function frame(opcode, payload) {
+  const len = payload.length;
+  let head;
+  if (len < 126) {
+    head = Buffer.from([128 | opcode, len]);
+  } else if (len < 65536) {
+    head = Buffer.alloc(4);
+    head[0] = 128 | opcode;
+    head[1] = 126;
+    head.writeUInt16BE(len, 2);
+  } else {
+    head = Buffer.alloc(10);
+    head[0] = 128 | opcode;
+    head[1] = 127;
+    head.writeBigUInt64BE(BigInt(len), 2);
+  }
+  return Buffer.concat([head, payload]);
+}
+var WsServerSocket = class _WsServerSocket {
+  buf = Buffer.alloc(0);
+  fragments = [];
+  fragOpcode = 0;
+  fragBytes = 0;
+  closed = false;
+  socket;
+  handlers;
+  maxMessage;
+  constructor(socket, handlers, maxMessage) {
+    this.socket = socket;
+    this.handlers = handlers;
+    this.maxMessage = maxMessage;
+    socket.on("data", (c) => this.onData(c));
+    socket.on("close", () => this.finish(1006, ""));
+    socket.on("error", () => this.finish(1006, ""));
+  }
+  /** Complete the handshake (call once, after all checks passed). `head` = bytes already read past the request. */
+  static async accept(req, socket, head, handlers, maxMessage) {
+    const accept = await wsAcceptKey(req);
+    if (!accept || socket.destroyed) return null;
+    socket.write(
+      `HTTP/1.1 101 Switching Protocols\r
+Upgrade: websocket\r
+Connection: Upgrade\r
+Sec-WebSocket-Accept: ${accept}\r
+\r
+`
+    );
+    const ws = new _WsServerSocket(socket, handlers, maxMessage);
+    socket.setNoDelay?.(true);
+    if (head && head.length > 0) ws.onData(head);
+    return ws;
+  }
+  get isOpen() {
+    return !this.closed && !this.socket.destroyed;
+  }
+  /** Bytes queued in the socket but not yet flushed (backpressure signal). */
+  get bufferedAmount() {
+    return this.socket.writableLength ?? 0;
+  }
+  sendText(text) {
+    if (!this.isOpen) return;
+    this.socket.write(frame(1, Buffer.from(text, "utf8")));
+  }
+  sendBinary(data) {
+    if (!this.isOpen) return;
+    this.socket.write(frame(2, Buffer.from(data.buffer, data.byteOffset, data.byteLength)));
+  }
+  close(code = 1e3, reason = "") {
+    if (!this.isOpen) {
+      this.finish(code, reason);
+      return;
+    }
+    const r = Buffer.from(reason.slice(0, 120), "utf8");
+    const p2 = Buffer.alloc(2 + r.length);
+    p2.writeUInt16BE(code, 0);
+    r.copy(p2, 2);
+    try {
+      this.socket.write(frame(8, p2));
+      this.socket.end();
+    } catch {
+    }
+    const s = this.socket;
+    setTimeout(() => s.destroy(), 1e3).unref?.();
+    this.finish(code, reason);
+  }
+  /** Drop the TCP connection without a close frame (dead peer). */
+  terminate() {
+    this.socket.destroy();
+    this.finish(1006, "terminated");
+  }
+  finish(code, reason) {
+    if (this.closed) return;
+    this.closed = true;
+    this.buf = Buffer.alloc(0);
+    this.fragments = [];
+    try {
+      this.handlers.onClose(code, reason);
+    } catch {
+    }
+  }
+  fail(code) {
+    this.close(code, code === 1009 ? "message too big" : "protocol error");
+  }
+  onData(chunk) {
+    if (this.closed) return;
+    this.buf = this.buf.length === 0 ? chunk : Buffer.concat([this.buf, chunk]);
+    while (!this.closed) {
+      if (this.buf.length < 2) return;
+      const b0 = this.buf[0];
+      const b1 = this.buf[1];
+      const fin = (b0 & 128) !== 0;
+      const opcode = b0 & 15;
+      if ((b0 & 112) !== 0) return this.fail(1002);
+      const masked = (b1 & 128) !== 0;
+      if (!masked) return this.fail(1002);
+      let len = b1 & 127;
+      let at = 2;
+      if (len === 126) {
+        if (this.buf.length < 4) return;
+        len = this.buf.readUInt16BE(2);
+        at = 4;
+      } else if (len === 127) {
+        if (this.buf.length < 10) return;
+        const big = this.buf.readBigUInt64BE(2);
+        if (big > BigInt(this.maxMessage)) return this.fail(1009);
+        len = Number(big);
+        at = 10;
+      }
+      const isControl = opcode >= 8;
+      if (isControl && (len > 125 || !fin)) return this.fail(1002);
+      if (!isControl && this.fragBytes + len > this.maxMessage) return this.fail(1009);
+      if (this.buf.length < at + 4 + len) return;
+      const mask = this.buf.subarray(at, at + 4);
+      const payload = Buffer.from(this.buf.subarray(at + 4, at + 4 + len));
+      for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
+      this.buf = this.buf.subarray(at + 4 + len);
+      if (opcode === 8) {
+        const code = payload.length >= 2 ? payload.readUInt16BE(0) : 1005;
+        this.close(code === 1005 ? 1e3 : code, "");
+        return;
+      }
+      if (opcode === 9) {
+        if (this.isOpen) this.socket.write(frame(10, payload));
+        continue;
+      }
+      if (opcode === 10) {
+        this.handlers.onText("\0pong");
+        continue;
+      }
+      if (opcode === 0) {
+        if (this.fragOpcode === 0) return this.fail(1002);
+        this.fragments.push(payload);
+        this.fragBytes += payload.length;
+      } else if (opcode === 1 || opcode === 2) {
+        if (this.fragOpcode !== 0) return this.fail(1002);
+        this.fragOpcode = opcode;
+        this.fragments = [payload];
+        this.fragBytes = payload.length;
+      } else {
+        return this.fail(1002);
+      }
+      if (!fin) continue;
+      const msg = this.fragments.length === 1 ? this.fragments[0] : Buffer.concat(this.fragments);
+      const op = this.fragOpcode;
+      this.fragments = [];
+      this.fragOpcode = 0;
+      this.fragBytes = 0;
+      try {
+        if (op === 1) this.handlers.onText(msg.toString("utf8"));
+        else this.handlers.onBinary(msg);
+      } catch {
+      }
+    }
+  }
+};
+
+// src/ws-protocol.ts
+var WS_PROTOCOL_VERSION = 1;
+var WS_KIND_ASR = 1;
+var WS_UP_HEADER = 12;
+var WS_MAX_QUERY = 512;
+var WS_MAX_MESSAGE = 2 * 1024 * 1024 + WS_UP_HEADER + WS_MAX_QUERY + 2;
+var WS_DEAD_MS = 9e3;
+var WS_RESUME_GRACE_MS = 5e3;
+var WS_RING_MAX_EVENTS = 512;
+var WS_RING_MAX_BYTES = 4 * 1024 * 1024;
+var enc = new TextEncoder();
+var dec = new TextDecoder();
+function int16ToF32(s) {
+  const out = new Float32Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s[i] < 0 ? s[i] / 32768 : s[i] / 32767;
+  return out;
+}
+function decodeUplink(bytes) {
+  if (bytes.length < WS_UP_HEADER) return null;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.getUint8(0) !== WS_PROTOCOL_VERSION || dv.getUint8(1) !== WS_KIND_ASR) return null;
+  const reqId = dv.getUint32(2, true);
+  const epoch = dv.getUint32(6, true);
+  const qLen = dv.getUint16(10, true);
+  if (qLen > WS_MAX_QUERY || WS_UP_HEADER + qLen > bytes.length) return null;
+  const query = dec.decode(bytes.subarray(WS_UP_HEADER, WS_UP_HEADER + qLen));
+  let pcmAt = WS_UP_HEADER + qLen;
+  if (pcmAt % 2 !== 0) pcmAt++;
+  const pcmBytes = bytes.length - pcmAt;
+  if (pcmBytes < 0 || pcmBytes % 2 !== 0) return null;
+  const pcm = new Int16Array(pcmBytes / 2);
+  for (let i = 0; i < pcm.length; i++) pcm[i] = dv.getInt16(pcmAt + i * 2, true);
+  return { reqId, epoch, query, pcm };
+}
+var encodeEvent = (seq, event, data) => `e
+${seq}
+${event}
+${data}`;
+var encodeReply = (reqId, status, body) => `r
+${reqId}
+${status}
+${body}`;
+var encodeHello = (h) => `h
+${JSON.stringify(h)}`;
+var encodePong = (echo) => `p
+${echo}`;
+var encodeRefused = (status, body) => `x
+${status}
+${body}`;
+function parseSseWrites(buffer) {
+  const events = [];
+  let rest = buffer;
+  for (; ; ) {
+    const end = rest.indexOf("\n\n");
+    if (end < 0) {
+      rest = rest.replace(/^(?::[^\n]*\n)+/, "");
+      break;
+    }
+    const block = rest.slice(0, end);
+    rest = rest.slice(end + 2);
+    let event = "message";
+    const data = [];
+    for (const line of block.split("\n")) {
+      if (line.startsWith(":") || line === "") continue;
+      if (line.startsWith("event: ")) event = line.slice(7);
+      else if (line.startsWith("data: ")) data.push(line.slice(6));
+    }
+    if (data.length > 0) events.push({ event, data: data.join("\n") });
+  }
+  return { events, rest };
+}
+
+// src/ws-transport-host.ts
+function wsTransportOn(transport, mayaOn, hostSupportsUpgrade2) {
+  if (!hostSupportsUpgrade2) return false;
+  if (transport === "ws") return true;
+  if (transport === "http") return false;
+  return mayaOn;
+}
+function hostSupportsUpgrade(webServer) {
+  return typeof webServer?.registerUpgrade === "function";
+}
+var later = (fn) => {
+  setImmediate(fn);
+};
+var Emitter = class {
+  fns = /* @__PURE__ */ new Map();
+  on(ev, fn) {
+    const list = this.fns.get(ev) ?? [];
+    list.push(fn);
+    this.fns.set(ev, list);
+    return this;
+  }
+  once(ev, fn) {
+    const wrap = (...a) => {
+      this.off(ev, wrap);
+      fn(...a);
+    };
+    return this.on(ev, wrap);
+  }
+  off(ev, fn) {
+    const list = this.fns.get(ev);
+    if (list) this.fns.set(ev, list.filter((f) => f !== fn));
+    return this;
+  }
+  removeListener(ev, fn) {
+    return this.off(ev, fn);
+  }
+  emit(ev, ...a) {
+    const list = this.fns.get(ev);
+    if (!list || list.length === 0) return false;
+    for (const fn of [...list]) fn(...a);
+    return true;
+  }
+};
+var WsVoiceTransportHost = class {
+  path;
+  opts;
+  conns = /* @__PURE__ */ new Map();
+  sockets = /* @__PURE__ */ new Set();
+  stats = { connects: 0, resumes: 0, resyncs: 0, replayedEvents: 0, refused: 0, deadDropped: 0, asrRequests: 0 };
+  disposed = false;
+  constructor(opts) {
+    this.opts = opts;
+    this.path = `${opts.basePath.replace(/\/+$/, "")}/ws`;
+  }
+  snapshot() {
+    let inGrace = 0;
+    for (const c of this.conns.values()) if (!c.ws) inGrace++;
+    return { sockets: this.sockets.size, streams: this.conns.size, inGrace, ...this.stats };
+  }
+  /** The `registerUpgrade` handler (never rejects; errors close the socket). */
+  async handleUpgrade(req, socket, head) {
+    try {
+      await this.upgrade(req, socket, head);
+    } catch {
+      socket.destroy();
+    }
+  }
+  async upgrade(req, socket, head) {
+    if (this.disposed || !this.opts.enabled()) {
+      socket.destroy();
+      return;
+    }
+    if (!this.opts.allowLan() && !isLoopbackRequest(req)) return this.refuse(socket, 403, "forbidden");
+    if (!sameOriginRequest(req)) return this.refuse(socket, 403, "forbidden");
+    if (!isWsUpgrade(req)) return this.refuse(socket, 400, "bad_request");
+    if (!this.opts.allowConnect(this.opts.clientKey(req))) return this.refuse(socket, 429, "rate_limited");
+    if (this.sockets.size >= (this.opts.maxSockets ?? 16)) return this.refuse(socket, 429, "too_many_sockets");
+    let url;
+    try {
+      url = new URL(req.url ?? "/", "http://localhost");
+    } catch {
+      return this.refuse(socket, 400, "bad_request");
+    }
+    let tabId = url.searchParams.get("tabId");
+    if (tabId !== null && tabId.length > 64) tabId = null;
+    const resumeId = url.searchParams.get("resume");
+    const lastRaw = url.searchParams.get("last");
+    const last = lastRaw !== null && /^\d{1,15}$/.test(lastRaw) ? Number(lastRaw) : -1;
+    let ws = null;
+    let conn = null;
+    let lastRx = Date.now();
+    const deadMs = this.opts.deadMs ?? WS_DEAD_MS;
+    const deadTimer = setInterval(() => {
+      if (Date.now() - lastRx > deadMs && ws?.isOpen) {
+        this.stats.deadDropped++;
+        ws.terminate();
+      }
+    }, Math.max(50, Math.floor(deadMs / 3)));
+    deadTimer.unref?.();
+    ws = await WsServerSocket.accept(
+      req,
+      socket,
+      head,
+      {
+        onText: (text) => {
+          lastRx = Date.now();
+          if (text.startsWith("p ") && ws) ws.sendText(encodePong(text.slice(2, 40)));
+        },
+        onBinary: (data) => {
+          lastRx = Date.now();
+          if (conn && ws) this.onAsr(conn, ws, req, data);
+        },
+        onClose: (code) => {
+          clearInterval(deadTimer);
+          if (ws) this.sockets.delete(ws);
+          if (conn && ws && conn.ws === ws) this.detach(conn, code);
+        }
+      },
+      this.opts.maxMessage ?? WS_MAX_MESSAGE
+    );
+    if (!ws) {
+      clearInterval(deadTimer);
+      return this.refuse(socket, 400, "bad_request");
+    }
+    this.sockets.add(ws);
+    this.stats.connects++;
+    if (resumeId) {
+      const old = this.conns.get(resumeId);
+      if (old && !old.ended && old.tabId === tabId && last >= 0) {
+        if (old.ws && old.ws !== ws) {
+          const prev = old.ws;
+          old.ws = null;
+          prev.terminate();
+        }
+        const covered = last >= old.seq || old.ring.length > 0 && old.ring[0].seq <= last + 1;
+        if (covered) {
+          if (old.graceTimer) clearTimeout(old.graceTimer);
+          old.graceTimer = null;
+          old.ws = ws;
+          conn = old;
+          const missed = old.ring.filter((e) => e.seq > last);
+          ws.sendText(encodeHello({ connId: old.id, resumed: true, replayed: missed.length, lastSeq: old.seq }));
+          for (const e of missed) ws.sendText(e.frame);
+          this.stats.resumes++;
+          this.stats.replayedEvents += missed.length;
+          return;
+        }
+        this.stats.resyncs++;
+        this.endConn(old);
+      }
+    }
+    conn = this.openStream(ws, req, tabId);
+  }
+  /** Close everything (plugin unload). Streams end, which runs the normal /stream cleanup. */
+  dispose() {
+    this.disposed = true;
+    for (const c of [...this.conns.values()]) this.endConn(c);
+    for (const s of [...this.sockets]) s.close(1001, "unload");
+  }
+  refuse(socket, status, code) {
+    this.stats.refused++;
+    rejectUpgrade(socket, status, JSON.stringify({ code, error: code }));
+  }
+  openStream(ws, upgradeReq, tabId) {
+    const handler = this.opts.streamHandler();
+    if (!handler) {
+      ws.close(1011, "stream unavailable");
+      return null;
+    }
+    const conn = {
+      id: globalThis.crypto.randomUUID(),
+      tabId,
+      ws,
+      seq: 0,
+      ring: [],
+      ringBytes: 0,
+      ended: false,
+      graceTimer: null,
+      req: new Emitter(),
+      res: new Emitter(),
+      inflight: 0
+    };
+    const fakeReq = Object.assign(conn.req, {
+      method: "GET",
+      url: `${this.opts.basePath}/stream${tabId !== null ? `?tabId=${encodeURIComponent(tabId)}` : ""}`,
+      headers: upgradeReq.headers,
+      socket: { remoteAddress: upgradeReq.socket?.remoteAddress }
+    });
+    let status = 200;
+    let sseBuf = "";
+    let refusedBody = "";
+    const self = this;
+    const fakeRes = Object.assign(conn.res, {
+      statusCode: 200,
+      writableEnded: false,
+      destroyed: false,
+      get writableLength() {
+        return conn.ws?.bufferedAmount ?? 0;
+      },
+      setHeader() {
+      },
+      writeHead(code) {
+        status = code;
+        fakeRes.statusCode = code;
+        return fakeRes;
+      },
+      write(chunk) {
+        if (conn.ended) return false;
+        if (status !== 200) {
+          refusedBody += String(chunk);
+          return true;
+        }
+        const parsed = parseSseWrites(sseBuf + String(chunk));
+        sseBuf = parsed.rest;
+        for (const e of parsed.events) self.emitEvent(conn, e.event, e.data);
+        return true;
+      },
+      end(chunk) {
+        if (fakeRes.writableEnded) return;
+        if (chunk !== void 0 && chunk !== null) fakeRes.write(chunk);
+        fakeRes.writableEnded = true;
+        if (status !== 200) {
+          conn.ws?.sendText(encodeRefused(status, refusedBody));
+          conn.ws?.close(1008, "refused");
+          self.stats.refused++;
+        } else {
+          conn.ws?.close(4e3, "ended");
+        }
+        self.endConn(conn);
+      },
+      destroy() {
+        if (fakeRes.destroyed) return;
+        fakeRes.destroyed = true;
+        fakeRes.writableEnded = true;
+        conn.ws?.terminate();
+        self.endConn(conn);
+      }
+    });
+    this.conns.set(conn.id, conn);
+    ws.sendText(encodeHello({ connId: conn.id, resumed: false, replayed: 0, lastSeq: 0 }));
+    try {
+      handler(fakeReq, fakeRes);
+    } catch {
+      this.endConn(conn);
+      ws.close(1011, "stream error");
+      return null;
+    }
+    return conn;
+  }
+  emitEvent(conn, event, data) {
+    conn.seq++;
+    const frame2 = encodeEvent(conn.seq, event, data);
+    conn.ring.push({ seq: conn.seq, frame: frame2 });
+    conn.ringBytes += frame2.length;
+    const maxEvents = this.opts.ringMaxEvents ?? WS_RING_MAX_EVENTS;
+    const maxBytes = this.opts.ringMaxBytes ?? WS_RING_MAX_BYTES;
+    while (conn.ring.length > maxEvents || conn.ringBytes > maxBytes && conn.ring.length > 1) {
+      conn.ringBytes -= conn.ring.shift().frame.length;
+    }
+    conn.ws?.sendText(frame2);
+  }
+  /** Socket gone: clean close by the client ends the stream; an abnormal drop keeps it for a resume. */
+  detach(conn, code) {
+    conn.ws = null;
+    if (conn.ended) return;
+    if (code === 1e3 || code === 1001) {
+      this.endConn(conn);
+      return;
+    }
+    if (conn.graceTimer) clearTimeout(conn.graceTimer);
+    conn.graceTimer = setTimeout(() => {
+      conn.graceTimer = null;
+      if (!conn.ws) this.endConn(conn);
+    }, this.opts.graceMs ?? WS_RESUME_GRACE_MS);
+    conn.graceTimer.unref?.();
+  }
+  /** End the attached stream: the /stream handler's req/res 'close' cleanup runs (async, like node:http). */
+  endConn(conn) {
+    if (conn.ended) return;
+    conn.ended = true;
+    if (conn.graceTimer) clearTimeout(conn.graceTimer);
+    conn.graceTimer = null;
+    this.conns.delete(conn.id);
+    conn.ring = [];
+    conn.ringBytes = 0;
+    const res = conn.res;
+    res.writableEnded = true;
+    later(() => {
+      conn.req.emit("close");
+      conn.res.emit("close");
+    });
+  }
+  onAsr(conn, ws, upgradeReq, data) {
+    const up = decodeUplink(data);
+    if (!up) return;
+    if (up.query.length > WS_MAX_QUERY || /[\s#]/.test(up.query)) {
+      ws.sendText(encodeReply(up.reqId, 400, JSON.stringify({ code: "bad_request", error: "invalid query" })));
+      return;
+    }
+    if (conn.inflight >= (this.opts.maxInflight ?? 32)) {
+      ws.sendText(encodeReply(up.reqId, 429, JSON.stringify({ code: "rate_limited", error: "too many in-flight requests" })));
+      return;
+    }
+    const handler = this.opts.asrHandler();
+    if (!handler) {
+      ws.sendText(encodeReply(up.reqId, 0, ""));
+      return;
+    }
+    this.stats.asrRequests++;
+    conn.inflight++;
+    let replied = false;
+    let status = 200;
+    let body = "";
+    const reply = (st) => {
+      if (replied) return;
+      replied = true;
+      conn.inflight--;
+      const target = conn.ws ?? (ws.isOpen ? ws : null);
+      target?.sendText(encodeReply(up.reqId, st, body));
+    };
+    const req = Object.assign(new Emitter(), {
+      method: "POST",
+      url: `${this.opts.basePath}/asr?${up.query}`,
+      headers: upgradeReq.headers,
+      socket: { remoteAddress: upgradeReq.socket?.remoteAddress },
+      pause() {
+      },
+      resume() {
+      },
+      destroy() {
+      }
+    });
+    const res = Object.assign(new Emitter(), {
+      statusCode: 200,
+      writableEnded: false,
+      destroyed: false,
+      setHeader() {
+      },
+      writeHead(code) {
+        status = code;
+        res.statusCode = code;
+        return res;
+      },
+      write(chunk) {
+        body += String(chunk);
+        return true;
+      },
+      end(chunk) {
+        if (res.writableEnded) return;
+        if (chunk !== void 0 && chunk !== null) body += String(chunk);
+        res.writableEnded = true;
+        reply(status);
+        later(() => res.emit("close"));
+      },
+      destroy() {
+        if (res.destroyed) return;
+        res.destroyed = true;
+        res.writableEnded = true;
+        body = "";
+        reply(0);
+      }
+    });
+    try {
+      handler(req, res);
+    } catch {
+      body = "";
+      reply(0);
+      return;
+    }
+    if (res.writableEnded) return;
+    if (up.pcm.length > 0) {
+      const f = int16ToF32(up.pcm);
+      req.emit("data", Buffer.from(f.buffer, f.byteOffset, f.byteLength));
+    }
+    req.emit("end");
+  }
+};
+
 // src/asr-replacements.ts
 import z from "@deepseek-ai/schemastery";
 var AsrReplacementSchema = z.object({
@@ -6342,10 +7058,10 @@ var TtsQueue = class {
     }
   }
   /** Maya patch P1-6: send one frame to every listener (a listener error never kills the pump). */
-  broadcast(frame) {
+  broadcast(frame2) {
     for (const fn of this.listeners) {
       try {
-        fn(frame);
+        fn(frame2);
       } catch {
       }
     }
@@ -7050,66 +7766,6 @@ function createSherpaVitsEngine(options) {
 function createSherpaKokoroEngine(options) {
   return createSherpaLocalEngine({ ...options, kind: "kokoro" });
 }
-
-// src/security.ts
-var LOOPBACK_ADDRESSES = /* @__PURE__ */ new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
-function isLoopbackRequest(req) {
-  const addr = req.socket.remoteAddress ?? "";
-  return LOOPBACK_ADDRESSES.has(addr);
-}
-function sameOriginRequest(req) {
-  const sfs = req.headers["sec-fetch-site"];
-  if (typeof sfs === "string" && sfs.toLowerCase() === "cross-site") return false;
-  const origin = req.headers.origin;
-  if (!origin) return true;
-  try {
-    const originHost = new URL(origin).host;
-    const xfh = req.headers["x-forwarded-host"];
-    const host = (typeof xfh === "string" && xfh ? xfh.split(",")[0].trim() : "") || req.headers.host;
-    if (!host) return false;
-    return originHost === host;
-  } catch {
-    return false;
-  }
-}
-var RateLimiter = class {
-  buckets = /* @__PURE__ */ new Map();
-  /** 每个 key 的窗口（回收到期键时按桶自身窗口判断；修复短窗请求误清长窗桶，2026-11-20 复核）。 */
-  windows = /* @__PURE__ */ new Map();
-  maxKeys;
-  constructor(maxKeys = 1e4) {
-    this.maxKeys = maxKeys;
-  }
-  /** 命中一次；返回是否允许。maxHits 次 / windowMs 毫秒。 */
-  hit(key2, maxHits, windowMs) {
-    const now = Date.now();
-    const cutoff = now - windowMs;
-    let bucket = this.buckets.get(key2);
-    if (!bucket) {
-      if (this.buckets.size >= this.maxKeys) this.prune(now);
-      if (this.buckets.size >= this.maxKeys) return false;
-      bucket = [];
-      this.buckets.set(key2, bucket);
-    }
-    const prevWindow = this.windows.get(key2) ?? 0;
-    if (windowMs > prevWindow) this.windows.set(key2, windowMs);
-    while (bucket.length > 0 && bucket[0] <= cutoff) bucket.shift();
-    if (bucket.length >= maxHits) return false;
-    bucket.push(now);
-    return true;
-  }
-  /** 定期清理（由调用方在低频路径触发即可）：每个桶按自身窗口判断是否全过期。 */
-  prune(now = Date.now(), fallbackWindowMs = 6e4) {
-    for (const [key2, bucket] of this.buckets) {
-      const cutoff = now - (this.windows.get(key2) ?? fallbackWindowMs);
-      while (bucket.length > 0 && bucket[0] <= cutoff) bucket.shift();
-      if (bucket.length === 0) {
-        this.buckets.delete(key2);
-        this.windows.delete(key2);
-      }
-    }
-  }
-};
 
 // src/strings.ts
 var en = {
@@ -11160,6 +11816,7 @@ var Config = z2.object({
   mayaEmotion: MayaEmotionSchema,
   deviceTuning: DeviceTuningSchema,
   serviceHealth: ServiceHealthSchema,
+  transport: z2.union([z2.const("auto"), z2.const("http"), z2.const("ws")]).default("auto").description("Realtime transport: auto = one WebSocket per voice session when the Maya patch is active (remote ASR set) and dsh supports upgrade, else HTTP+SSE; http = always HTTP+SSE (upstream); ws = WebSocket whenever dsh supports it. HTTP+SSE stays the automatic fallback."),
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -11661,6 +12318,15 @@ function apply(ctx, config) {
     // Maya patch D4 (identity when off)
   });
   const remoteAsrOn = () => effectiveRemoteAsr(vset, config.remoteAsr) !== null;
+  const wsOn = () => wsTransportOn(config.transport, remoteAsrOn(), hostSupportsUpgrade(ctx.webServer));
+  let wsStreamRoute;
+  let wsAsrRoute;
+  const wsCapture = (r) => {
+    const h = "handler" in r ? r.handler : void 0;
+    if (r.path.endsWith("/stream")) wsStreamRoute = h;
+    else if (r.path.endsWith("/asr")) wsAsrRoute = h;
+    return r;
+  };
   const spokenLang = (sid) => resolveSpokenLang(config.progressSpeech?.language, spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice));
   const openaiTarget = () => {
     if (engineKind !== "openai") return null;
@@ -11789,9 +12455,9 @@ function apply(ctx, config) {
     return { keyRequired: false, keyPresent: false };
   };
   queue.updateVoice(vset.voice, vset.rate);
-  const unsubscribe = queue.subscribe((frame) => {
-    ttsDebug(`frame sid=${frame.sessionId} seq=${frame.sentenceId} kind=${frame.final ? "final" : "data"}`);
-    broadcast("audio", frame);
+  const unsubscribe = queue.subscribe((frame2) => {
+    ttsDebug(`frame sid=${frame2.sessionId} seq=${frame2.sentenceId} kind=${frame2.final ? "final" : "data"}`);
+    broadcast("audio", frame2);
   });
   ctx.effect(() => unsubscribe);
   ctx.effect(() => () => void queue.close());
@@ -12156,7 +12822,9 @@ function apply(ctx, config) {
           ...router.enabled() ? { voiceRouter: true } : {},
           // Maya patch C1
           // Maya patch D2: same rule (absent when off).
-          ...deviceTuningActive(config.deviceTuning, remoteAsrOn()) ? { deviceTuning: true } : {}
+          ...deviceTuningActive(config.deviceTuning, remoteAsrOn()) ? { deviceTuning: true } : {},
+          // Maya patch D1: present only when the WebSocket transport is on (payload unchanged when off).
+          ...wsOn() ? { transport: "ws" } : {}
         });
       }
     })
@@ -12669,7 +13337,7 @@ function apply(ctx, config) {
     })
   );
   ctx.effect(
-    () => ctx.webServer.register({
+    () => ctx.webServer.register(wsCapture({
       kind: "exact",
       path: `${base}/asr`,
       handler: (req, res) => {
@@ -12701,7 +13369,7 @@ function apply(ctx, config) {
         }
         handleAsrRequest(asr, activeVoiceSession, req, res);
       }
-    })
+    }))
   );
   ctx.effect(
     () => ctx.webServer.register({
@@ -12897,7 +13565,7 @@ function apply(ctx, config) {
     })
   );
   ctx.effect(
-    () => ctx.webServer.register({
+    () => ctx.webServer.register(wsCapture({
       kind: "exact",
       path: `${base}/stream`,
       handler: (req, res) => {
@@ -13002,8 +13670,26 @@ data: ${JSON.stringify(payload)}
         req.on("close", cleanup);
         res.on("close", cleanup);
       }
-    })
+    }))
   );
+  if (config.transport !== "http" && hostSupportsUpgrade(ctx.webServer)) {
+    const wsHost = new WsVoiceTransportHost({
+      basePath: base,
+      enabled: () => config.enabled && wsOn(),
+      allowLan: () => config.allowLan,
+      clientKey,
+      allowConnect: (key2) => limiter.hit(`ws:${key2}`, 30, 6e4),
+      streamHandler: () => wsStreamRoute,
+      asrHandler: () => wsAsrRoute
+    });
+    ctx.effect(() => {
+      const off = ctx.webServer.registerUpgrade({ path: wsHost.path, handler: (req, socket, head) => wsHost.handleUpgrade(req, socket, head) });
+      return () => {
+        wsHost.dispose();
+        off();
+      };
+    });
+  }
 }
 var MAX_JSON_BODY = 16 * 1024;
 function collectBody(req, res, maxBytes, onBody) {

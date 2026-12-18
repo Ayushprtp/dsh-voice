@@ -42,6 +42,7 @@ with `enabled: 'auto'` is on **only** when remote ASR is configured.
     turnSummary:      { enabled: auto }
     talker:           { baseUrl: '', model: '' }   # empty = dsh's own llm service
     allowedHosts:     [<maya-host>]               # A1: hosts the plugin may call (empty = loopback only)
+    transport: auto                           # D1: one voice WebSocket per session (auto = with remoteAsr), HTTP+SSE fallback
 ```
 
 The remote ASR fields can also be set in **Settings → Voice Mode → Advanced → Remote speech recognition
@@ -63,6 +64,7 @@ ASR **off**, even if the profile sets one, so the panel always shows what is in 
 | Status question (P2-9) | browser → own host | `POST /voice-mode/status-query` | only when the feature is on and a turn runs |
 | Voice router (C1) | browser → own host | `POST /voice-mode/route` | each final transcript, only when `voiceRouter` is on |
 | Router / chat talker (C1/C2) | host | `POST {talker.baseUrl}/chat/completions` | only with `voiceRouter.llm` and a set `talker.baseUrl`; one 1-token warm-up per voice-mode start |
+| Voice WebSocket (D1) | browser → own host | `GET /voice-mode/ws` (upgrade) | one socket per voice page when `transport` is effectively on |
 
 All outbound requests are made by the **host** process with `redirect: 'error'`, so the browser never talks
 to Maya directly and keys never reach the browser. Every host-made request in this table passes the
@@ -168,6 +170,9 @@ cycle (runs ≥ 3 min; the engines rest 30 s after a failure, so 3 real failures
 WebSocket-only errors and talker errors now and then; 4 % of streamed sentences lose the socket mid-sentence.
 Pass: no crash or unhandled rejection, heap growth (forced GC) < 50 MB, no stuck turn (`tts-idle` after every
 turn end), no plugin timer and no socket left after dispose. Result of the full run: Full 2-hour run (Node 24): see docs/maya-progress/b345-health.md.
+| Voice WebSocket cannot open in 2 s / drops 3× in 60 s | nothing visible; the page uses HTTP+SSE until reload | unchanged (same routes) |
+| Short network drop (≤ 5 s) | nothing: missed events (audio frames) are replayed after the reconnect | unchanged |
+| Longer drop | status bar "disconnected", then a fresh stream (like an EventSource reconnect) | unchanged |
 
 ## 5. Privacy and trust boundary
 
@@ -178,7 +183,45 @@ turn end), no plugin timer and no socket left after dispose. Result of the full 
 - Latency telemetry stores durations and a language tag only, never transcript text.
 - Any default that would send data off-machine is a human decision (see ADR-0013 addendum).
 
-## 6. Measured latency
+## 6. Voice WebSocket transport (D1)
+
+`transport: auto` (default) opens **one WebSocket per voice page** at `/voice-mode/ws` when remote ASR is
+configured; `http` keeps upstream HTTP+SSE; `ws` uses the socket also without Maya. The socket is mounted with
+dsh's `ctx.webServer.registerUpgrade` (present in every supported dsh line, `0.1.1-rc.2` … `0.3.x`, still
+feature-detected at runtime). It **carries** the existing routes, it does not replace them:
+
+- Up: each binary message is one `/asr` request — same query string (`sessionId`, `final`, `offset`, `epoch`,
+  `manual`, `vadOnly`, `reset`), 16-bit PCM (half of the 32-bit float bytes), header with request id and epoch.
+  The host converts it back to float and calls the real `/asr` route handler, so the rate limit, the
+  active-session check and the JSON reply are unchanged.
+- Down: the socket is attached to the real `/stream` route through an in-memory response; each SSE event
+  becomes one frame with a sequence number. Owner tab, focus, same-tab replacement, the 8-stream cap and the
+  slow-consumer guard are the upstream code.
+- Heartbeat 3 s, dead after 9 s (both ends). Resume after a drop within 5 s replays missed events from a
+  bounded ring (512 events / 4 MiB); if the ring lost some, the page gets a fresh stream.
+- Fallback to HTTP+SSE is automatic and sticky for the page (first open > 2 s, or 3 drops in 60 s); while
+  the socket reconnects, `/asr` requests use HTTP.
+- Same guards as the HTTP routes: same origin, loopback unless `allowLan`, 30 connects/min per client,
+  2 MiB per message, dsh authentication as for every voice-mode route.
+- Every request/response race guard (`segmentEpoch`, `detectGeneration`, `resetGen`, `turnGen`, TTS `q.epoch`,
+  reject lines, byte watermarks) is **kept** on both transports: the socket orders bytes, but async
+  completion, cancel and reconnect races remain (ADR-0004, 2026-10-28 correction). 15 existing race test
+  files are re-run with the uplink over the socket (`test/ws-race-*.test.mjs`).
+
+Measured in-process (loopback TCP, real routes on dsh-host-webserver 0.1.5-rc.3, Node 22, 200 rounds;
+`node scripts/bench-ws-transport.mjs 200 --real-dsh`):
+
+| Path (p50 / p95, ms) | HTTP+SSE | WebSocket |
+|---|---|---|
+| `/asr` partial, 300 ms chunk → reply | 3.12 / 3.69 | 1.38 / 1.87 |
+| `/asr` final (empty body) → reply | 2.53 / 3.00 | 1.20 / 1.49 |
+| TTS frame: synthesis done → event in page | 0.32 / 0.42 | 0.24 / 0.33 |
+
+These are 1–2 ms on loopback, small against the 1.5 s first-audio target; the page still uploads every
+100 ms. Not measured yet: a phone over Tailscale (real RTT), where one socket instead of a request per chunk
+and half the uplink bytes should matter more.
+
+## 7. Measured latency
 
 Synthetic baseline, 2026-12-18 (TTS-generated questions, not real voice; see `maya-latency-baseline.md`):
 
@@ -197,7 +240,7 @@ Real turns include VAD silence, the endpoint wait and the auto-send wait, so the
 baseline. Turn on the telemetry flag (`localStorage.setItem('dsh-voice-mode.telemetry','1')`) and read
 `GET /voice-mode/latency` after the session.
 
-## 6a. Speech normalisation (D4, `speechNormalize`)
+## 8. Speech normalisation (D4, `speechNormalize`)
 
 Where: `TtsQueue` option `speechText` (called in the pump right before synthesis, after the segmenter's
 Markdown cleaning). The frame text (captions) stays the original sentence. Code / table notice: the raw
@@ -231,7 +274,7 @@ Hinglish output through Maya STT (2026-12-18): "do crore pachaas lakh", "chhabbe
 Known gaps: currency ranges (`₹10-20 lakh` → "ten rupees to twenty lakh"); `hh:mm:ss` read as numbers;
 Hinglish ordinal gender ("teesra baar"); a date without a year in `dd/mm` form is not converted.
 
-## 6b. Emotion tags → Maya voice (D3, `mayaEmotion`, ADR-0007)
+## 9. Emotion tags → Maya voice (D3, `mayaEmotion`, ADR-0007)
 
 Probe of `POST <maya-host>:8202/v1/audio/speech` (model `maya3`, 2026-12-18, sequential requests, unknown
 fields given an object value to force a validation error):
@@ -254,7 +297,7 @@ place of a tag, `instructions` on the HTTP path only (Maya ignores it; OpenAI `g
 `style` reserved. Real check: `laugh → "haha,"` came back as "हाँ हाँ"; `whisper → Vaidehi` and
 `break → ","` synthesised and transcribed correctly. Default map empty → engine not wrapped → no change.
 
-## 6c. Echo and noise per device (D2, `deviceTuning`)
+## 10. Echo and noise per device (D2, `deviceTuning`)
 
 Audit of the capture path: `getUserMedia` asks for `echoCancellation: true`, `noiseSuppression: false`,
 `autoGainControl: false`, mono (upstream choice, kept: NS/AGC are non-linear and break the linear echo path
@@ -272,17 +315,7 @@ always known from the user agent, so phones get the floor even without names.
 `docs/maya-aec-checklist.md` (11 rows: Chrome/Edge/macOS Chrome desktop, Android Chrome over Tailscale,
 dsh Desktop; headset vs speaker). The floor values are first guesses to be tuned from that checklist.
 
-## 7. Human checkpoints
-
-| Step | Owner |
-|---|---|
-| Build, tests, typecheck, measurements | agent |
-| Review each feature commit | human |
-| 10-minute real voice session (Hindi + English) with telemetry on | human |
-| Approve the merge and push | human |
-| Any default that sends data off-machine | human |
-
-## 8. Voice prompt policy, read-back and voice log (A2, A3, A5)
+## 11. Voice prompt policy, read-back and voice log (A2, A3, A5)
 
 Config keys, defaults and user-facing behaviour: README → "Voice prompt confirm, read-back and voice log".
 
@@ -336,7 +369,7 @@ correction that adds a risky word is not re-checked. Hold-to-talk release still 
 
 | Record the real-voice ASR set (consent, `test/fixtures/hinglish/real/`) and run `eval-asr.mjs` on it | human |
 
-## 9. Hinglish ASR evaluation (B1)
+## 12. Hinglish ASR evaluation (B1)
 
 Fixture set `plugin/dsh-voice-mode/test/fixtures/hinglish/`: 66 short clips (22 Hindi, 22 Hinglish, 22 English)
 with Zappian vocabulary, made with Maya 2 TTS (6 voices, 16 kHz mono, 5.5 MB). The manifest file lists id,
@@ -401,7 +434,7 @@ Vocabulary heard correctly after replacement: ClickGo 2/5 → 4/5, postback 2/5 
 zp2trk 0/3 → 1/3. **Caveat:** the rules come from the same clips they are scored on, so this is an upper bound;
 the real-voice set must confirm it. `baseline.json` now stores the after-numbers, so the gate locks them in.
 
-## 10. Hinglish acoustic fixtures (B2)
+## 13. Hinglish acoustic fixtures (B2)
 
 ADR-0005 asks for fixed audio, expected labels and a deterministic replay. What exists today: the echo-gate bench
 (synthetic, `scripts/bench-echo-gate.mjs`), the endpoint text corpus (`test/endpoint-hesitation.test.mjs`,
@@ -437,7 +470,7 @@ Chinese) and the backchannel matcher tests. B2 adds the Hinglish side:
    says VAD-layer fixtures must be real recordings. Real office recordings (with consent, `record: full`) are needed.
 3. The stray " l" could be stripped in `remote-asr.ts` after Devanagari text; not done (runtime change).
 
-## 11. Voice router and talker (C1–C4, E4)
+## 14. Voice router and talker (C1–C4, E4)
 
 Every final voice transcript passes the router before it is sent (`src/voice-router.ts`, host route
 `POST /voice-mode/route`; the client asks only when `/config` reports `voiceRouter: true`).
@@ -480,7 +513,7 @@ Live results against Qwen (`qwen4-35b-a3b`, 2026-12-18, sequential, 31 LLM calls
 Every wrong route was a chat utterance sent to the agent (the safe direction). The router needs a responsive
 talker: on a shared, busy Qwen it degrades to "everything goes to the agent". See `docs/maya-progress/c-talker.md`.
 
-## 12. Speaker verification (A4)
+## 15. Speaker verification (A4)
 
 Off by default. Turn it on with `speakerVerify.enabled: true`, then enrol in **Settings → Voice Mode →
 Advanced → Speaker verification** (3 × 5 s, from the computer that runs dsh). `'auto'` never turns it on:
@@ -525,3 +558,13 @@ same host counts as loopback, but its microphone differs from the desktop one, s
 will use.
 
 | Fill in the AEC device checklist (`docs/maya-aec-checklist.md`) | human |
+
+## 16. Human checkpoints
+
+| Step | Owner |
+|---|---|
+| Build, tests, typecheck, measurements | agent |
+| Review each feature commit | human |
+| 10-minute real voice session (Hindi + English) with telemetry on | human |
+| Approve the merge and push | human |
+| Any default that sends data off-machine | human |

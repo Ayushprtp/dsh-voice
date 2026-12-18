@@ -381,6 +381,10 @@ Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.
 
 Maya patch A1。Maya 补丁的每个出站请求在发出前都要通过 `allowedHosts` 检查：远程识别（定稿、实时字幕、**测试连接**）、Maya 流式朗读 WebSocket、talker。OpenAI 兼容朗读引擎**仅在**已配置远程识别或 `allowedHosts` 非空时才检查，因此只用云端预设（OpenAI、OpenRouter、SiliconFlow、Groq 等）的上游用户行为不变。
 
+### 语音 WebSocket 传输（`transport`）
+
+Maya 补丁 D1（[ADR-0004](../../docs/adr/0004-realtime-transport-deferred.md)）。页面可以不再每 100 ms 发一次 HTTP `POST /voice-mode/asr` 并另开 SSE，而是**每个语音会话一条 WebSocket**（`/voice-mode/ws`）。套接字只是现有路由的载体：上行每条消息就是一次 `/asr` 请求（同一查询串，PCM 改为 16 位整数，字节数减半），下行每帧就是 `/stream` SSE 路由的一个事件（带序号）。限流、会话校验、owner 标签页、焦点、打断与全部竞态守卫与 HTTP 路径是同一份代码。控制类请求（`/toggle`、`/cancel`、`/config`、设置）仍走 HTTP。
+
 ```yaml
 - id: voice-mode
   name: dsh-voice-mode
@@ -521,6 +525,24 @@ Maya 补丁 B4。远程语音服务连续失败 `failuresToTrip` 次（默认 3�
 ### 浸泡测试（Maya B5）
 
 `node --expose-gc scripts/soak.mjs --minutes 120` 在单进程内对本地桩服务（STT、TTS HTTP、TTS WebSocket、talker LLM）模拟 2 小时语音会话：≥ 200 个回合，含工具调用、状态提问、审批播报、随机打断、句中 WebSocket 断开，以及触发熔断的 STT/TTS 故障。通过条件：无崩溃、无未处理的 Promise 拒绝、强制 GC 后堆增长 < 50 MB、每个回合朗读队列都排空、卸载后无遗留插件定时器与套接字。`test/soak-short.test.mjs` 在测试套件中跑 45 秒版本（`spawnSync` 子进程，`--minutes 0.75`）。运行的是真实宿主组件（`apply()`、朗读队列、OpenAI 兼容 + Maya 流式引擎、本地回退、进度/审批/状态/总结播报、熔断、路由）；仅 zipformer/VAD（原生模型）被替换为 asr-host 同款的远程识别定稿路径。
+
+    transport: auto   # auto | http | ws
+```
+
+| 取值 | 行为 |
+|---|---|
+| `transport: auto`（默认） | 仅当 Maya 补丁生效（配置了 `remoteAsr` 地址）且 dsh 支持 upgrade 路由时用 WebSocket。Maya 字段为空时一切不变：`/config` 无新字段，升级请求按未知路径关闭，页面仍用 EventSource。 |
+| `transport: http` | 始终 HTTP+SSE（上游行为），不注册 upgrade 路由。 |
+| `transport: ws` | 只要 dsh 支持就用 WebSocket，不依赖 Maya。 |
+
+行为：
+- **自动回退。** 首次连接 2 s 内未建立（反向代理不支持 WebSocket、路由关闭、被拦截），或 60 s 内断开 3 次，本页改用 HTTP+SSE 直到刷新。重连期间 `/asr` 请求走 HTTP，语音上行不会被套接字卡住。
+- **心跳。** 页面每 3 s 发一次 ping；任一端 9 s 收不到任何帧即判定连接已死。
+- **断线续传。** 网络中断后页面立刻带连接 id 与最后收到的事件序号重连；5 s 内宿主补发缺失事件（如 TTS 音频帧），页面感知不到断档。宿主已无法补齐时，页面拿到一条新流，等同 EventSource 重连。
+- **安全**与其它路由一致：同源校验（`Origin`、`Sec-Fetch-Site`），默认仅回环（`allowLan` 才放行局域网），每客户端每分钟 30 次连接，单消息上限 2 MiB，dsh 鉴权与其它 voice-mode 路由相同。
+- **反向代理**需要透传 `/voice-mode/ws` 的 WebSocket upgrade（nginx：`proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`）。不透传时自动回退，功能照常走 HTTP。
+
+进程内实测（回环，dsh-host-webserver 0.1.5-rc.3 上的真实路由，Node 22，200 轮）：`/asr` partial 往返 p50 3.1 → 1.4 ms（p95 3.7 → 1.9 ms），TTS 帧下发 p50 0.32 → 0.24 ms。相对「说完 → 首音 1.5 s」目标这点收益很小；页面仍每 100 ms 上传一次音频。主要收益是上行字节减半、一条连接代替每块一次请求（手机经 Tailscale），以及短暂断网不丢 TTS 帧。复测：`node scripts/bench-ws-transport.mjs [轮数] [--real-dsh]`。
 
 ### 识别纠错词表（`asrReplacements`）
 
