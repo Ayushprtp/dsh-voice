@@ -23,6 +23,8 @@ export interface RemoteAsrOptions {
   timeoutMs: number
   /** What to do when the remote ASR fails or times out (default 'drop'). */
   onFailure: RemoteAsrFailurePolicy
+  /** P1-7: preview caption interval while speaking (ms; 0/absent = off). See remote-asr-preview.ts. */
+  partialIntervalMs?: number
 }
 
 /** 16 kHz mono float32 chunks → 16-bit PCM WAV bytes. */

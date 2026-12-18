@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "2d0f1c4";
+globalThis.__DSHVM_BUILD_TAG__ = "b5e2ca2";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -795,6 +795,7 @@ function createAsrEngine(config, sessionId) {
   };
   const transcriptListeners = /* @__PURE__ */ new Set();
   const partialListeners = /* @__PURE__ */ new Set();
+  const previewListeners = /* @__PURE__ */ new Set();
   const noticeListeners = /* @__PURE__ */ new Set();
   const levelListeners = /* @__PURE__ */ new Set();
   const telemetryListeners = /* @__PURE__ */ new Set();
@@ -1025,6 +1026,7 @@ function createAsrEngine(config, sessionId) {
       if (epoch !== segmentEpoch || !active) return;
       if (state === "loading-model") setState("speech");
       emit(partialListeners, wakeConsumed ? stripWakePrefix(out.text ?? "", wakeWord) : out.text ?? "");
+      if (typeof out.preview === "string" && out.preview) emit(previewListeners, out.preview);
       if (config.backchannelYield !== false && // 默认 true（I10 豁免）；显式 false 时跳过
       speechActive && (config.isPlaying?.() ?? false) && matchBackchannel(out.text ?? "")) {
         yieldedSegment = true;
@@ -2054,6 +2056,12 @@ function createAsrEngine(config, sessionId) {
       partialListeners.add(fn);
       return () => {
         partialListeners.delete(fn);
+      };
+    },
+    onPreview(fn) {
+      previewListeners.add(fn);
+      return () => {
+        previewListeners.delete(fn);
       };
     },
     onState(fn) {
@@ -8116,6 +8124,7 @@ function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
     setFrozen: (frozen) => aec.setFrozen(frozen)
   };
   const setUi = (patch) => {
+    if (ui.preview && "partial" in patch && !("preview" in patch)) ui.preview = "";
     const curSid = activeSessionId ?? focusedSessionId;
     if (curSid && captionSessionId && curSid !== captionSessionId) {
       ui.captionHistory = [];
@@ -9985,6 +9994,10 @@ function MicButton({
         } catch {
         }
       });
+      engine.onPreview?.((text) => {
+        if (engineRef.current !== engine || onceRef.current) return;
+        bus.setUi({ preview: text });
+      });
       engine.onSegment((text, meta) => {
         if (onceRef.current) return;
         resetIdle();
@@ -11005,7 +11018,7 @@ function VoiceStatusBar({ bus, sessionId }) {
       `AEC delay=${Math.round(b.ui.echoDelayMs ?? 0)}ms floor=${el.floorRms.toFixed(4)} resid=${el.residualRms.toFixed(4)}`
     );
   }
-  const displayText = b.ui.error ? b.ui.error : b.ui.sseDown ? t("sseReconnect") : b.ui.state === "loading-model" || b.ui.model ? b.ui.model ? `${t("loadingModel")} ${b.ui.model.file} ${b.ui.model.percent}%` : stateText : b.ui.holding ? b.ui.partial || stateText : b.ui.notice ? b.ui.notice : b.ui.idleWarn ? t("idleWarn30s") : b.ui.playing || b.ui.turn === "agent-speaking" ? stateText : b.ui.state === "wake" && b.ui.partial ? `${stateText} \xB7 ${b.ui.partial}` : b.ui.partial ? b.ui.partial : b.ui.ttsNotice ? b.ui.ttsNotice : stateText;
+  const displayText = b.ui.error ? b.ui.error : b.ui.sseDown ? t("sseReconnect") : b.ui.state === "loading-model" || b.ui.model ? b.ui.model ? `${t("loadingModel")} ${b.ui.model.file} ${b.ui.model.percent}%` : stateText : b.ui.holding ? b.ui.preview || b.ui.partial || stateText : b.ui.notice ? b.ui.notice : b.ui.idleWarn ? t("idleWarn30s") : b.ui.playing || b.ui.turn === "agent-speaking" ? stateText : b.ui.state === "wake" && b.ui.partial ? `${stateText} \xB7 ${b.ui.partial}` : b.ui.preview || b.ui.partial ? b.ui.preview || b.ui.partial : b.ui.ttsNotice ? b.ui.ttsNotice : stateText;
   const showAecBadge = b.ui.aecOff === true && b.ui.boot?.bargeInMode !== "manual";
   const hasBadges = b.ui.isSpeech === true || Boolean(b.ui.ttsNotice) || showAecBadge;
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(

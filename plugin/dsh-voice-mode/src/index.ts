@@ -639,6 +639,8 @@ export interface RemoteAsrConfig {
   onFailure: 'drop' | 'local'
   /** P0-1: spoken once per failure streak in the active voice session (empty = status bar only). */
   failureNotice: string
+  /** P1-7: preview caption interval while speaking (ms; 0 = off). Captions only, never sent to the agent. */
+  partialIntervalMs: number
 }
 
 export const RemoteAsrConfig: z<RemoteAsrConfig> = z.object({
@@ -650,6 +652,7 @@ export const RemoteAsrConfig: z<RemoteAsrConfig> = z.object({
   timeoutMs: z.number().min(1000).max(60000).default(15000).description('Per-segment timeout.'),
   onFailure: z.union([z.const('drop'), z.const('local')]).default('drop').description('On remote failure: drop the segment (nothing is sent) or use the built-in zh/en recogniser text.'),
   failureNotice: z.string().default('Speech recognition is unavailable right now.').description('Spoken once per failure streak (empty = status bar only).'),
+  partialIntervalMs: z.number().min(0).max(10000).default(0).description('Live preview caption while speaking: send the segment-so-far every N ms (0 = off; values under 500 are raised to 500). Caption only; only the final text is sent.'),
 })
 
 /** Maya patch: spoken tool-progress lines ("Ek second, … kar raha hoon"). */

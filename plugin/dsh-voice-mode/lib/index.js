@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "2d0f1c4";
+globalThis.__DSHVM_BUILD_TAG__ = "b5e2ca2";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -1435,6 +1435,102 @@ var RemoteAsrGate = class {
   }
 };
 
+// src/remote-asr-preview.ts
+var MIN_PREVIEW_SAMPLES = 12800;
+var MIN_INTERVAL_MS = 500;
+var CLOSED_KEEP = 64;
+function previewIntervalMs(o) {
+  const v = o?.partialIntervalMs;
+  if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return 0;
+  return Math.max(MIN_INTERVAL_MS, Math.floor(v));
+}
+var RemoteAsrPreview = class {
+  sessions = /* @__PURE__ */ new Map();
+  transcribe;
+  now;
+  constructor(transcribe = remoteTranscribe, now = Date.now) {
+    this.transcribe = transcribe;
+    this.now = now;
+  }
+  /**
+   * Called on every non-final feed of (sessionId, epoch). May start one preview request (fire-and-forget) and
+   * returns the latest preview text for this epoch, or undefined when off / nothing to show.
+   */
+  tick(sessionId, epoch, allSamples, o) {
+    const interval = previewIntervalMs(o);
+    if (!o || interval === 0) return void 0;
+    let s = this.sessions.get(sessionId);
+    if (!s) {
+      s = { epoch, text: "", lastStartAt: 0, lastSamples: 0, inflight: null, closed: /* @__PURE__ */ new Set() };
+      this.sessions.set(sessionId, s);
+    }
+    if (s.closed.has(epoch) || epoch < s.epoch) return void 0;
+    if (epoch > s.epoch) {
+      if (s.inflight && s.inflight.epoch < epoch) this.abortInflight(s);
+      s.epoch = epoch;
+      s.text = "";
+      s.lastStartAt = 0;
+      s.lastSamples = 0;
+    }
+    const total = allSamples.reduce((n, c) => n + c.length, 0);
+    const now = this.now();
+    if (!s.inflight && total >= MIN_PREVIEW_SAMPLES && total > s.lastSamples && (s.lastStartAt === 0 || now - s.lastStartAt >= interval)) {
+      this.start(sessionId, s, epoch, allSamples.slice(), total, o, now);
+    }
+    return s.text ? s.text : void 0;
+  }
+  /** Final for (sessionId, epoch) starts: abort its (and older) in-flight preview; never preview it again. */
+  close(sessionId, epoch) {
+    const s = this.sessions.get(sessionId);
+    if (!s) return;
+    if (s.inflight && s.inflight.epoch <= epoch) this.abortInflight(s);
+    s.closed.add(epoch);
+    if (s.closed.size > CLOSED_KEEP) {
+      const oldest = s.closed.values().next().value;
+      if (oldest !== void 0) s.closed.delete(oldest);
+    }
+    if (s.epoch === epoch) s.text = "";
+  }
+  /** Reset / barge-in: abort and forget everything of the session (epochs restart after a reset). */
+  reset(sessionId) {
+    const s = this.sessions.get(sessionId);
+    if (!s) return;
+    this.abortInflight(s);
+    this.sessions.delete(sessionId);
+  }
+  dispose() {
+    for (const sid of [...this.sessions.keys()]) this.reset(sid);
+  }
+  /** Test/diagnostic view: is a preview request in flight for the session? */
+  inflight(sessionId) {
+    return Boolean(this.sessions.get(sessionId)?.inflight);
+  }
+  abortInflight(s) {
+    const f = s.inflight;
+    if (!f) return;
+    s.inflight = null;
+    f.ac.abort(new Error("remote ASR preview aborted"));
+  }
+  start(sessionId, s, epoch, chunks, total, o, now) {
+    const ac = new AbortController();
+    const mine = { epoch, ac };
+    s.inflight = mine;
+    s.lastStartAt = now;
+    s.lastSamples = total;
+    void this.transcribe(chunks, o, ac.signal).then(
+      (text) => {
+        if (ac.signal.aborted || this.sessions.get(sessionId) !== s || s.inflight !== mine) return;
+        s.inflight = null;
+        if (s.epoch !== epoch || s.closed.has(epoch)) return;
+        if (text) s.text = text;
+      },
+      () => {
+        if (s.inflight === mine) s.inflight = null;
+      }
+    );
+  }
+};
+
 // src/asr-host.ts
 import sherpa_onnx from "sherpa-onnx";
 
@@ -1914,6 +2010,7 @@ function createAsrRuntime(options) {
     return r && r.baseUrl.trim() ? r : null;
   };
   const remoteGate = new RemoteAsrGate();
+  const remotePreview = new RemoteAsrPreview();
   let lastProgress = null;
   const localBroadcast = (event, payload) => {
     if (event === "asr-progress") lastProgress = payload;
@@ -2254,11 +2351,14 @@ function createAsrRuntime(options) {
           }
         }
       }
+      const preview = final ? void 0 : remotePreview.tick(sessionId, epoch, seg.allSamples, activeRemoteAsr());
+      if (!final && preview !== void 0) return { text: activeRemoteAsr()?.hidePartials ? "" : text, endpoint, isSpeech, preview };
       if (!final) return { text: activeRemoteAsr()?.hidePartials ? "" : text, endpoint, isSpeech };
       if (seg.freed || recognizerDisposed) return { text: "" };
       const inflightMap = finalizing.get(sessionId);
       const inflightP = inflightMap?.get(epoch);
       if (inflightP) return { text: await inflightP };
+      remotePreview.close(sessionId, epoch);
       sessSegs.delete(epoch);
       if (sessSegs.size === 0) segments.delete(sessionId);
       const evictWedgedSenseWorker = () => {
@@ -2394,6 +2494,7 @@ function createAsrRuntime(options) {
     },
     reset: (sessionId) => {
       remoteGate.abort(sessionId);
+      remotePreview.reset(sessionId);
       const sessSegs = segments.get(sessionId);
       if (sessSegs) {
         for (const [, s] of sessSegs) {
@@ -2417,6 +2518,7 @@ function createAsrRuntime(options) {
     dispose: () => {
       clearInterval(sweepTimer);
       remoteGate.dispose();
+      remotePreview.dispose();
       dlAbort.abort(new Error("asr runtime disposed"));
       senseDisposed = true;
       recognizerDisposed = true;
@@ -2638,6 +2740,7 @@ function handleAsrRequest(asr, activeSessionId, req, res) {
       const body = { text: out.text };
       if (out.endpoint) body.endpoint = true;
       if (out.isSpeech !== void 0) body.isSpeech = out.isSpeech;
+      if (out.preview !== void 0) body.preview = out.preview;
       respondJson(res, 200, body);
     }).catch((e) => {
       console.warn(`[dsh-voice-mode] asr decode failed: ${redactSecrets(e)}`);
@@ -5493,7 +5596,8 @@ var RemoteAsrConfig = z2.object({
   hidePartials: z2.boolean().default(true).description("Hide live zipformer partials (zh/en only) and show only the remote final text."),
   timeoutMs: z2.number().min(1e3).max(6e4).default(15e3).description("Per-segment timeout."),
   onFailure: z2.union([z2.const("drop"), z2.const("local")]).default("drop").description("On remote failure: drop the segment (nothing is sent) or use the built-in zh/en recogniser text."),
-  failureNotice: z2.string().default("Speech recognition is unavailable right now.").description("Spoken once per failure streak (empty = status bar only).")
+  failureNotice: z2.string().default("Speech recognition is unavailable right now.").description("Spoken once per failure streak (empty = status bar only)."),
+  partialIntervalMs: z2.number().min(0).max(1e4).default(0).description("Live preview caption while speaking: send the segment-so-far every N ms (0 = off; values under 500 are raised to 500). Caption only; only the final text is sent.")
 });
 var ProgressSpeechSchema = z2.object({
   enabled: z2.union([z2.boolean(), z2.const("auto")]).default(PROGRESS_DEFAULTS.enabled).description("Speak a short line when the agent starts a tool, and once more if it is still running. 'auto' = only when remoteAsr is configured."),

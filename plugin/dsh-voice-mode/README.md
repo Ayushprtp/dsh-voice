@@ -211,6 +211,7 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
       timeoutMs: 15000
       onFailure: drop            # drop | local
       failureNotice: '语音识别暂时不可用。'
+      partialIntervalMs: 0       # 如 1500 = 说话时显示印地语实时预览字幕（0 = 关）
     progressSpeech:
       enabled: auto              # auto = 配置 remoteAsr 时开启
       startTemplate: '稍等，正在执行 {tool}。'
@@ -228,6 +229,7 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
 | `remoteAsr.baseUrl` | `''` | 服务地址。每句定稿以 16 kHz WAV POST 到 `{baseUrl}/audio/transcriptions`。为空 = 内置 SenseVoice（无变化）。仅 http(s)，拒绝重定向。 |
 | `remoteAsr.onFailure` | `drop` | 服务失败或超时时：`drop` 丢弃该句（不发送给智能体），状态条显示「Maya ASR 不可用」，每个失败连段只朗读一次 `failureNotice`；`local` 使用内置识别文本（只懂中/英）。 |
 | `remoteAsr.hidePartials` | `true` | 隐藏内置中/英实时预览，只显示并发送远程定稿文本。 |
+| `remoteAsr.partialIntervalMs` | `0`（关） | 说话时的实时文本：约每 N 毫秒（最小 500）把当前句已说部分发给服务，结果作为**预览字幕**显示在状态条。只有定稿文本会进入草稿或发给智能体，预览从不发送。不足约 0.8 秒的语音不预览；同一时间最多一个预览请求；定稿进行中不预览。定稿、打断或重置会取消在途预览；预览失败静默（无提示，不影响定稿）。每次预览都是一次额外请求，共享服务器上建议间隔 ≥1000 ms。 |
 | `attentionSpeech.*` | `auto` | 智能体等待**屏幕上**的审批（`approvalTemplate`，`{tool}` 为工具名）或提问（`questionTemplate`）时朗读一句，并暂停「仍在进行」计时。语音**绝不**批准或拒绝：请在屏幕上确认。 |
 | `progressSpeech.*` | `auto` | 工具开始时朗读一句，超过 `stillAfterMs` 仍在运行再提示一次；`silentTools` 中的工具不播报；下一步/回合结束/出错/打断即清除。 |
 

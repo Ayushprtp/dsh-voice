@@ -210,6 +210,7 @@ Maya patch. Use an OpenAI-compatible speech-to-text server (e.g. Maya Transcribe
       timeoutMs: 15000
       onFailure: drop            # drop | local
       failureNotice: 'Speech recognition is unavailable right now.'
+      partialIntervalMs: 0       # e.g. 1500 = live Hindi preview caption while speaking (0 = off)
     progressSpeech:
       enabled: auto              # auto = on when remoteAsr is set
       startTemplate: 'One moment, running {tool}.'
@@ -229,6 +230,7 @@ Maya patch. Use an OpenAI-compatible speech-to-text server (e.g. Maya Transcribe
 | `remoteAsr.baseUrl` | `''` | Server base URL. Each finished sentence is POSTed as 16 kHz WAV to `{baseUrl}/audio/transcriptions`. Empty = built-in SenseVoice (no change). http(s) only; redirects are refused. |
 | `remoteAsr.onFailure` | `drop` | When the server fails or times out: `drop` discards the sentence (nothing is sent to the agent), shows "Maya ASR unavailable" in the status bar and speaks `failureNotice` once per failure streak. `local` uses the built-in recogniser text, which only knows Chinese/English. |
 | `remoteAsr.hidePartials` | `true` | Hide the built-in zh/en live preview; only the remote final text is shown and sent. |
+| `remoteAsr.partialIntervalMs` | `0` (off) | Live text while speaking: about every N ms (minimum 500) the sentence-so-far is sent to the server and the result is shown as a **preview caption** in the status bar. Only the final text goes to the draft or the agent; a preview is never sent. No preview for speech under ~0.8 s, at most one preview request at a time, none while the final is in flight. A final, barge-in or reset cancels it; preview errors are silent (no notice, no effect on the final). Each preview is one more request to the server, so keep the interval at 1000 ms or more on a shared server. |
 | `attentionSpeech.*` | `auto` | When the agent waits on an **on-screen** approval (`approvalTemplate`, `{tool}` = tool) or asks a question (`questionTemplate`), speak one line and pause the still-working timer. Voice **never** approves or denies: say "yes" on screen. |
 | `progressSpeech.*` | `auto` | Speak a short line when a tool starts and once more after `stillAfterMs` if it is still running. Trivial tools (`silentTools`) stay quiet. Cleared on the next step, turn end, error and barge-in. |
 
