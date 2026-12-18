@@ -339,6 +339,27 @@ Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.
 
 行为：引擎启动时建立一条连接，所有会话共用（每句新建连接首音约慢 300 ms）。连接建不起来、服务端报错或首音超时，本句改走 `/audio/speech`，流式暂停 30 s。已开始出声后断流，该句就此结束（不会重读）。打断立即取消服务端上下文，并丢弃其余所有帧（队列 epoch + 客户端拒绝线）。每段以 24 kHz 单声道 16 位 WAV 下发给浏览器并首尾相接调度；客户端也接受裸 `audio/pcm` 分段。设置卡片「试听」仍走 `/audio/speech`。需要 Node 22+（全局 `WebSocket`），更老的运行时走 `/audio/speech`。
 
+### 声纹验证（`speakerVerify`）
+
+Maya patch A4。只发送已录入的主人的声音。适合开放办公室，或 `allowLan` 让其他设备能访问插件的场景。
+
+```yaml
+speakerVerify:
+  enabled: true        # false（默认）| true | 'auto'（只在 allowLan 开启时在设置里给出建议，不会开启）
+  threshold: 0.66      # 接受一段语音所需的余弦相似度（越高越严格）
+  minSegmentMs: 700    # 开启时，短于此时长的段直接丢弃
+```
+
+**录入。** 设置 → 语音模式 → 高级 →「声纹验证」→ **录入我的声音（3 × 5 秒）**。在安静时以平常的距离读出显示的三句话。浏览器用与语音模式相同的麦克风参数录音，把 16 kHz 音频发给宿主一次，自身不保留。宿主计算三段声纹、检查它们像同一个人，然后只把平均声纹和三段各自的声纹写入 `voice-mode.speaker.json`（权限 `0600`，与设置文件同目录）。音频从不落盘。**重新录入**会替换声纹；**删除声纹**会删除该文件。录入与删除只能在运行 dsh 的电脑上进行（回环访问，`allowLan` 开启时也一样），局域网设备无法替换你的声纹。只有 `enabled` 为 `true`、`'auto'` 且 `allowLan` 开启、或已有声纹时才显示该区块。
+
+**每句话怎么处理。** 一段语音结束时，宿主在远程 ASR 或 SenseVoice **之前**计算它的声纹并与你的比对。低于 `threshold` 或短于 `minSegmentMs` 的段被丢弃：不转写、不发送。状态条提示「未识别出主人的声音」，每个连续丢弃的连段只朗读一次简短提示。模型加载失败时同样丢弃（fail-closed）。`enabled: true` 但尚未录入时，语音照常发送，设置里会说明。
+
+**模型。** 3D-Speaker CAM++（中英，16 kHz，192 维，约 28 MB），来自 `csukuangfj/speaker-embedding-models`，固定 revision 与 SHA-256，经与其它模型相同的下载器（Hugging Face 白名单、断点续传、校验）放入模型缓存。在宿主 CPU 上用 sherpa-onnx-node 运行：3 秒段约 25 ms（p95，2 线程，ARM）。`enabled` 不为 `true` 时不读文件、不加载模型。
+
+**准确率。** 在 8 个 Maya TTS 声音组成的代理集上（每个声音 3 段录入 + 10 句测试，留一法），阈值 0.66 时主人接受 98.8%、他人拒绝 95.4%。TTS 声音只是代理：在依赖它之前请用真人测量（目标各 ≥ 95%）。自己的声音被拒时把 `threshold` 调低一点（0.60）；同事能通过时调高（0.70）。夹具：`test/fixtures/speaker/`（生成脚本：`scripts/gen-speaker-fixtures.mjs`）。
+
+**路由。** `GET /voice-mode/speaker/status`（只返回状态，从不返回声纹；除非 `allowLan` 否则仅回环）、`POST /voice-mode/speaker/enroll`（`{ samples: [base64 Int16 PCM 16 kHz] × 3 }`，每段 2–8 秒）与 `POST /voice-mode/speaker/delete`（两者恒为仅回环、同源、每分钟 10 次、请求体有上限）。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

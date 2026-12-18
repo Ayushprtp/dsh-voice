@@ -114,3 +114,48 @@ baseline. Turn on the telemetry flag (`localStorage.setItem('dsh-voice-mode.tele
 | 10-minute real voice session (Hindi + English) with telemetry on | human |
 | Approve the merge and push | human |
 | Any default that sends data off-machine | human |
+
+## 8. Speaker verification (A4)
+
+Off by default. Turn it on with `speakerVerify.enabled: true`, then enrol in **Settings → Voice Mode →
+Advanced → Speaker verification** (3 × 5 s, from the computer that runs dsh). `'auto'` never turns it on:
+it only shows a suggestion in Settings when `allowLan` is on.
+
+| Item | Value |
+|---|---|
+| Where it runs | host only, sherpa-onnx-node, CPU, 2 threads; no Maya service involved |
+| Model | `csukuangfj/speaker-embedding-models` · `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` · revision `7829dca2f727a909e19d85983779c16db91a8f98` · SHA-256 `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b` (~28 MB, 192-dim) |
+| Stored | `voice-mode.speaker.json` next to the settings file, `0600`: model id, averaged embedding, 3 per-sample embeddings, time. **No audio.** |
+| When checked | each final segment, **before** remote ASR / SenseVoice, so an unrecognised voice is never sent to Maya |
+| Drop rules | similarity < `threshold` (0.66), segment < `minSegmentMs` (700 ms), or model unavailable (fail-closed) |
+| User sees | status bar "Voice not recognised"; one spoken line per streak ("Yeh aawaz pehchaani nahi gayi…" / English) |
+| Cost | 3 s segment: p50 24 ms, p95 25 ms on this host (ARM CPU); model load ~240 ms incl. SHA check |
+| Routes | `GET /voice-mode/speaker/status` (loopback unless `allowLan`), `POST /voice-mode/speaker/enroll` and `/speaker/delete` (always loopback, same origin, 10/min) |
+| Audit | optional `audit.record({ action: 'dropped', reason: 'speaker_mismatch' \| 'too_short' \| 'speaker_unavailable' })`, heard text empty |
+
+Because the check costs ~25 ms, it runs **in series before** remote ASR instead of in parallel: this adds
+about 25 ms to the final-transcript path and means no audio of another speaker leaves the host.
+
+**Proxy accuracy (TTS voices, not people).** 8 Maya voices (Ahana, Vaidehi, Jahnavi, Charvi, Anirban,
+Siddhant, Nakul, Satvik), 3 enrolment + 10 test sentences each (Hindi, Hinglish, English), leave-one-out
+(80 owner trials, 560 other-speaker trials):
+
+| Threshold | Owner accept | Other reject |
+|---|---|---|
+| 0.60 | 100.0 % | 87.3 % |
+| 0.65 | 98.8 % | 94.3 % |
+| **0.66 (default)** | **98.8 %** | **95.4 %** |
+| 0.68 | 96.3 % | 96.6 % |
+| 0.70 | 91.3 % | 97.7 % |
+
+The hardest pairs are voices of the same gender and age band from the same TTS model (Charvi → Ahana 0.75).
+Real people are usually further apart than voices of one TTS model, but the browser microphone, distance
+and room add noise, so **real enrolment results must be measured by a human** (spec target ≥ 95 % owner
+accept and ≥ 95 % other-speaker reject, 20+ turns each).
+
+**Human checkpoints for A4:** enrol real owners; run 20+ owner turns and 20+ turns from colleagues; tune
+`threshold`; decide whether `remote-phone` / `office` presets turn it on. Enrolment from a phone over a
+direct LAN connection is refused by design (loopback only); a phone behind the HTTPS reverse proxy on the
+same host counts as loopback, but its microphone differs from the desktop one, so enrol on the device you
+will use.
+
