@@ -19,7 +19,7 @@ export interface PushToTalkPadProps {
   onCancel(): void
 }
 
-const SIZE = 88
+const SIZE = 56
 
 export function PushToTalkPad({ holding, onBegin, onSend, onCancel }: PushToTalkPadProps): React.ReactElement {
   const stateRef = useRef(pttInitial())
@@ -108,12 +108,12 @@ export function PushToTalkPad({ holding, onBegin, onSend, onCancel }: PushToTalk
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 2,
-        fontSize: 12,
+        gap: 0,
+        fontSize: 11,
         fontWeight: 600,
         color: '#fff',
         background: holding ? 'var(--dsw-alias-state-error-primary, #d93025)' : 'var(--dsw-alias-brand-primary, #1a73e8)',
-        boxShadow: holding ? '0 0 0 8px rgba(217,48,37,0.25)' : '0 4px 14px rgba(0,0,0,0.25)',
+        boxShadow: holding ? '0 0 0 4px rgba(217,48,37,0.22)' : '0 3px 10px rgba(0,0,0,0.22)',
         touchAction: 'none',
         userSelect: 'none',
         WebkitUserSelect: 'none',
@@ -122,17 +122,32 @@ export function PushToTalkPad({ holding, onBegin, onSend, onCancel }: PushToTalk
         cursor: 'pointer',
       } as React.CSSProperties}
     >
-      <svg viewBox="0 0 24 24" width={30} height={30} aria-hidden="true">
+      <svg viewBox="0 0 24 24" width={22} height={22} aria-hidden="true">
         <path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" />
         <path
           fill="currentColor"
           d="M17.3 11a.9.9 0 0 0-1.8 0 3.5 3.5 0 0 1-7 0 .9.9 0 0 0-1.8 0 5.3 5.3 0 0 0 4.4 5.2v1.9h-1.7a.9.9 0 0 0 0 1.8h5.2a.9.9 0 0 0 0-1.8h-1.7v-1.9A5.3 5.3 0 0 0 17.3 11Z"
         />
       </svg>
-      <span aria-hidden="true">{holding ? tr('releaseToSend') : tr('holdToTalk')}</span>
       {holding && (
-        <span aria-hidden="true" style={{ fontSize: 10, fontWeight: 400, opacity: 0.9 }}>
-          {tr('pttCancelHint')}
+        // Slim hint above the button, only while holding.
+        <span
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            bottom: 'calc(100% + 8px)',
+            right: 0,
+            whiteSpace: 'nowrap',
+            padding: '3px 10px',
+            borderRadius: 999,
+            fontSize: 11,
+            fontWeight: 500,
+            color: '#fff',
+            background: 'rgba(22, 27, 34, 0.9)',
+            pointerEvents: 'none',
+          }}
+        >
+          {tr('releaseToSend')} · {tr('pttCancelHint')}
         </span>
       )}
     </button>
