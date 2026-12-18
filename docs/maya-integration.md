@@ -157,6 +157,7 @@ Live results against Qwen (`qwen4-35b-a3b`, 2026-12-18, sequential, 31 LLM calls
 | 1 | cold prompt cache | 4/62 = 6.5 % (4 timeouts → task) | 0 | 335 / 802 ms |
 | 2 | warm | 0/62 = 0 % | 0 | 318 / 328 ms |
 | 3 | busy with another user's job | 14/62 = 22.6 % (all 31 calls timed out → task) | 0 | 801 / 802 ms |
+| 4 | with the voice-mode warm-up, idle | 0/62 = 0 % | 0 | 316 / 341 ms |
 
 Every wrong route was a chat utterance sent to the agent (the safe direction). The router needs a responsive
 talker: on a shared, busy Qwen it degrades to "everything goes to the agent". See `docs/maya-progress/c-talker.md`.

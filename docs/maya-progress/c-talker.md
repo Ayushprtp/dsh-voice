@@ -61,9 +61,10 @@ Results (sequential; 31 LLM calls per live run; Qwen `qwen4-35b-a3b` at `<maya-h
 | live 1 | cold prompt cache, no warm-up yet | 4/62 (6.5 %) | 93.5 % | 0 | 335 / 802 ms | 50 % |
 | live 2 | warm | 0/62 (0 %) | 100 % | 0 | 318 / 328 ms | 56.5 % |
 | live 3 | with warm-up; Qwen busy (1 slot processing another job; a 1-token request took > 15 s) | 14/62 (22.6 %) | 71 % | 0 | 801 / 802 ms | 33.9 % |
+| live 4 | with warm-up; Qwen idle again (the warm-up call itself timed out at 2.5 s but primed the cache) | 0/62 (0 %) | 100 % | 0 | 316 / 341 ms | 56.5 % |
 
 All wrong routes in every run were chat utterances that timed out and went to the agent (safe direction).
-Target "< 5 % wrong" is met only when Qwen answers within 800 ms. **Risky-as-chat was 0 in every run.**
+Target "< 5 % wrong" is met when Qwen answers within 800 ms (runs 2 and 4); the warm-up removes the cold-cache misses of run 1. **Risky-as-chat was 0 in every run.**
 
 ## E4 Talk to other sessions (`src/voice-sessions.ts`)
 
