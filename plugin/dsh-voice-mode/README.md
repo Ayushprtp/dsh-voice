@@ -258,6 +258,20 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
 | `statusSpeech.useTalker` | `false` | 让 talker 用一句话概括最新工具结果；超时或出错时朗读模板。 |
 | `talker.*` | 关 | `baseUrl` 为空时使用 dsh 自带 llm 服务；设置后调用 OpenAI 兼容 `/chat/completions`（密钥只留在宿主，发送前先做密钥脱敏）。 |
 
+**长回合结果播报（`turnSummary`，P2-10）。** 长回合（至少 `minDurationMs`，默认 20 秒，或至少 `minTools` 个工具，默认 3）结束时，在朗读答案**之前**先说一句简短结果，例如「Ho gaya: 3 tools chale, 42 second laga.」或「Done: 3 tools ran in 42 seconds.」，随后照常朗读完整答案。短回合不播报。语言 `auto` 跟随你最后一条消息（含天城文或 Hinglish 词 → Hinglish）。顺序如何保证：回合已经算长时，某一步答案的前几句最多暂缓 `holdMs`（默认 2 秒）。如果这一步随后调用工具，暂缓的句子原样朗读、不加结果句；如果这一步结束或暂缓到时，先朗读结果句，再按原顺序朗读这些句子。打断会丢弃暂缓的句子。`useTalker: true` 时结果句由 talker 生成（超时回退模板），回合结束信号会等结果句与暂缓句入队后再发出。
+
+```yaml
+    turnSummary:
+      enabled: auto              # auto = 配置 remoteAsr 时开启
+      minDurationMs: 20000       # 长回合 = 至少这么久（0 = 不看时长）……
+      minTools: 3                # ……或至少这么多工具（0 = 不看工具数）
+      holdMs: 2000
+      language: auto             # auto | hinglish | english
+      hinglish: { tools: 'Ho gaya: {tools} chale, {elapsed} laga.', noTools: 'Ho gaya, {elapsed} laga.' }
+      english:  { tools: 'Done: {tools} ran in {elapsed}.', noTools: 'Done after {elapsed}.' }
+      useTalker: false
+```
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

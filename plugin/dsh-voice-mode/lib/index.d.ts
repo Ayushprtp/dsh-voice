@@ -194,8 +194,23 @@ export interface TalkerConfig {
 
 export declare const TalkerSchema: z<TalkerConfig>
 
+/** Maya patch P2-10: one spoken outcome line before the answer of a long turn. */
+export interface TurnSummaryConfig {
+  enabled: boolean | 'auto'
+  minDurationMs: number
+  minTools: number
+  holdMs: number
+  language: 'auto' | 'hinglish' | 'english'
+  hinglish: { tools: string; noTools: string }
+  english: { tools: string; noTools: string }
+  useTalker: boolean
+}
+
+export declare const TurnSummarySchema: z<TurnSummaryConfig>
+
 /** Maya patch P2-9/P2-10 keys (interface merging keeps upstream Config lines unchanged). */
 export interface Config {
   statusSpeech: StatusSpeechConfig
   talker: TalkerConfig
+  turnSummary: TurnSummaryConfig
 }

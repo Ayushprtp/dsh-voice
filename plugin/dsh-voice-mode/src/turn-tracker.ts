@@ -33,6 +33,10 @@ export interface TurnSnapshot {
 export interface StreamObserver {
   /** Every chunk, before it is forwarded. */
   chunk(chunk: { type: string; id?: unknown; name?: unknown; reason?: unknown }): void
+  /** P2-10: a sentence that would be enqueued now (passed speak/mute); the observer enqueues it. */
+  sentence?(text: string): void
+  /** P2-10: the stream ended (after the tail flush). */
+  end?(aborted: boolean): void
 }
 
 interface TurnState {

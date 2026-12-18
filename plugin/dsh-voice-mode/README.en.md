@@ -259,6 +259,20 @@ An empty or whitespace-only result counts as "no speech", not an error. Barge-in
 | `statusSpeech.useTalker` | `false` | Ask the talker for one spoken sentence about the latest tool results; on timeout or error the template is spoken. |
 | `talker.*` | off | Empty `baseUrl` uses dsh's own llm service. A set `baseUrl` calls an OpenAI-compatible `/chat/completions` (key stays on the host; text is passed through secret redaction first). |
 
+**Outcome line for long turns (`turnSummary`, P2-10).** When a long turn ends (at least `minDurationMs`, default 20 s, or at least `minTools` tools, default 3), one short line is spoken **before** the answer is read, for example "Ho gaya: 3 tools chale, 42 second laga." or "Done: 3 tools ran in 42 seconds." The full answer is read normally right after it. Short turns get no line. Language `auto` follows your last message (Devanagari or Hinglish words → Hinglish). How the order is kept: once a turn is long, the first answer sentences of a step are held for up to `holdMs` (default 2 s). If that step then calls a tool, the held sentences are spoken unchanged and no line is added; if the step ends, or the hold time runs out, the line is spoken first and then the sentences in their original order. Barge-in drops the held sentences. With `useTalker: true` the line comes from the talker (template on timeout), and the turn-end signal waits until the line and the held sentences are queued.
+
+```yaml
+    turnSummary:
+      enabled: auto              # auto = on when remoteAsr is set
+      minDurationMs: 20000       # long turn = this long (0 = ignore) ...
+      minTools: 3                # ... or this many tools (0 = ignore)
+      holdMs: 2000
+      language: auto             # auto | hinglish | english
+      hinglish: { tools: 'Ho gaya: {tools} chale, {elapsed} laga.', noTools: 'Ho gaya, {elapsed} laga.' }
+      english:  { tools: 'Done: {tools} ran in {elapsed}.', noTools: 'Done after {elapsed}.' }
+      useTalker: false
+```
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:

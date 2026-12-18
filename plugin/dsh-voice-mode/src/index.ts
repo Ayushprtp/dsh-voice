@@ -53,6 +53,7 @@ import { ProgressSpeaker, PROGRESS_DEFAULTS, type ProgressSpeechConfig, type Too
 import { AttentionAnnouncer, ATTENTION_DEFAULTS, combineNarrators, type AttentionSpeechConfig } from './attention-speech.ts'
 import { StatusResponder, STATUS_DEFAULTS, type StatusSpeechConfig } from './status-speech.ts'
 import { TurnTracker, type StreamObserver } from './turn-tracker.ts'
+import { TurnSummarizer, TURN_SUMMARY_DEFAULTS, type TurnSummaryConfig } from './turn-summary.ts'
 import { createTalker, TALKER_DEFAULTS, type TalkerConfig } from './talker.ts'
 import { AsrReplacementSchema, createAsrReplacer, type AsrReplacement } from './asr-replacements.ts'
 import { SentenceSegmenter } from './segmenter.ts'
@@ -613,6 +614,8 @@ export interface Config {
   statusSpeech: StatusSpeechConfig
   /** Maya patch P2-9/P2-10: optional one-sentence LLM "talker" (used only when a feature sets useTalker). */
   talker: TalkerConfig
+  /** Maya patch P2-10: one spoken outcome line before the answer of a long turn. */
+  turnSummary: TurnSummaryConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -693,6 +696,22 @@ export const StatusSpeechSchema: z<StatusSpeechConfig> = z.object({
   hinglish: StatusTemplatesSchema(STATUS_DEFAULTS.hinglish),
   english: StatusTemplatesSchema(STATUS_DEFAULTS.english),
   useTalker: z.boolean().default(false).description('Summarise the latest tool results with the talker LLM (falls back to the template).'),
+})
+
+/** Maya patch P2-10: "Ho gaya: 3 tools chale, 42 second laga." before the answer of a long turn. */
+const SummaryTemplatesSchema = (d: TurnSummaryConfig['english']): z<TurnSummaryConfig['english']> => z.object({
+  tools: z.string().default(d.tools).description('{tools} ("3 tools") {count} {elapsed} {steps}.'),
+  noTools: z.string().default(d.noTools).description('Used when no tool ran. {elapsed} {steps}.'),
+})
+export const TurnSummarySchema: z<TurnSummaryConfig> = z.object({
+  enabled: z.union([z.boolean(), z.const('auto')]).default(TURN_SUMMARY_DEFAULTS.enabled).description("Speak a one-line outcome before the answer of a long turn. 'auto' = only when remoteAsr is configured."),
+  minDurationMs: z.number().min(0).max(600000).default(TURN_SUMMARY_DEFAULTS.minDurationMs).description('Long turn = at least this long (0 = ignore)...'),
+  minTools: z.number().min(0).max(100).default(TURN_SUMMARY_DEFAULTS.minTools).description('...or at least this many tools (0 = ignore).'),
+  holdMs: z.number().min(0).max(10000).default(TURN_SUMMARY_DEFAULTS.holdMs).description('Max delay of the first answer sentences while waiting to know the step is the last one.'),
+  language: z.union([z.const('auto'), z.const('hinglish'), z.const('english')]).default(TURN_SUMMARY_DEFAULTS.language),
+  hinglish: SummaryTemplatesSchema(TURN_SUMMARY_DEFAULTS.hinglish),
+  english: SummaryTemplatesSchema(TURN_SUMMARY_DEFAULTS.english),
+  useTalker: z.boolean().default(false).description('One-sentence talker summary instead of the template (template on timeout).'),
 })
 
 /** Maya patch P2-9/P2-10: optional talker LLM (empty baseUrl = dsh llm service with the default model). */
@@ -813,6 +832,7 @@ export const Config: z<Config> = z.object({
   attentionSpeech: AttentionSpeechSchema,
   statusSpeech: StatusSpeechSchema,
   talker: TalkerSchema,
+  turnSummary: TurnSummarySchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -1386,7 +1406,15 @@ export function apply(ctx: Context, config: Config): void {
     talk,
     talkTimeoutMs: () => config.talker?.timeoutMs ?? TALKER_DEFAULTS.timeoutMs,
   })
-  const wantToolResults = (): boolean => status.enabled() && status.cfg().useTalker
+  // Maya patch P2-10: spoken outcome line before the answer of a long turn.
+  const turnSummary = new TurnSummarizer({
+    tracker,
+    config: () => config.turnSummary,
+    autoOn: remoteAsrOn,
+    talk,
+    talkTimeoutMs: () => config.talker?.timeoutMs ?? TALKER_DEFAULTS.timeoutMs,
+  })
+  const wantToolResults = (): boolean => (status.enabled() && status.cfg().useTalker) || (turnSummary.enabled() && turnSummary.cfg().useTalker)
   ctx.on('session/event', (session, event) => {
     const sid = session?.id
     if (!sid || sid !== activeVoiceSession) return
@@ -1606,6 +1634,17 @@ export function apply(ctx: Context, config: Config): void {
     tapInFlight.add(sessionId) // R15（Important-4）：回收表项前据此避让仍在飞的流
     tracker.onStreamStart(sessionId, options.messages, wantToolResults())
     const observer: StreamObserver = { chunk: (c) => { if (c.type === 'tool-call-delta') tracker.onToolCall(sessionId, c.id as string | undefined, c.name as string | undefined) } }
+    if (turnSummary.enabled()) {
+      // P2-10: sentences pass through the step gate (summary first on a long turn); enqueue re-checks mute.
+      const speakNow = vset.readAloud !== 'off'
+      const gate = turnSummary.beginStep(sessionId, (text) => {
+        if (speakNow && !readMuted.has(sessionId) && turnGen.get(sessionId) === gen) queue.enqueue(sessionId, text)
+      })
+      const track = observer.chunk
+      observer.chunk = (c) => { track(c); gate.chunk(c) }
+      observer.sentence = gate.sentence
+      observer.end = gate.end
+    }
     return tapActiveStream(
       sessionId,
       next(),
@@ -1655,7 +1694,8 @@ export function apply(ctx: Context, config: Config): void {
     progress.onTurnEnd(agent.id)
     attention.onTurnEnd(agent.id)
     tracker.onTurnEnd(agent.id)
-    queue.noteTurnEnd(agent.id)
+    turnSummary.onTurnEnd(agent.id)
+    turnSummary.settle(agent.id, () => queue.noteTurnEnd(agent.id)) // P2-10: after a pending talker summary
   })
 
   // R15（Issue #15 Important-7）：回合以 **error** 收场时同样不派发 turn-stopping
@@ -1672,7 +1712,8 @@ export function apply(ctx: Context, config: Config): void {
     progress.onTurnEnd(agent.id)
     attention.onTurnEnd(agent.id)
     tracker.onTurnEnd(agent.id)
-    queue.noteTurnEnd(agent.id)
+    turnSummary.onTurnEnd(agent.id)
+    turnSummary.settle(agent.id, () => queue.noteTurnEnd(agent.id)) // P2-10: after a pending talker summary
   })
 
   // R15（Issue #15 Important-6 / Important-11）：回合位置真源。`agent/pre-step` 每个 step 派发
@@ -2837,11 +2878,16 @@ async function* tapActiveStream(
   let firstSentenceBroadcast = false
   let flushed = false
   let finishReason: unknown = null
+  // Maya patch P2-10: with a step gate, sentences go through it (summary first on long turns).
+  const say = (s: string): void => {
+    if (observer?.sentence) observer.sentence(s)
+    else queue.enqueue(sessionId, s)
+  }
   const flushOnce = (): void => {
     if (flushed) return
     flushed = true
     for (const s of segmenter.flush()) {
-      if (speak && !muted()) queue.enqueue(sessionId, s)
+      if (speak && !muted()) say(s)
     }
   }
   try {
@@ -2861,7 +2907,7 @@ async function* tapActiveStream(
             firstSentenceBroadcast = true
             broadcast('latency', { sessionId, stage: 'first-sentence-text' })
           }
-          if (speak && !muted()) queue.enqueue(sessionId, s)
+          if (speak && !muted()) say(s)
         }
       }
       // 工具调用事件：提示音（toolBeep 设置项控制播放；默认关）。
@@ -2881,6 +2927,7 @@ async function* tapActiveStream(
       typeof finishReason === 'object' &&
       (finishReason as { kind?: unknown }).kind === 'aborted'
     if (!aborted) flushOnce()
+    observer?.end?.(aborted) // Maya patch P2-10: release / summarise held sentences
     onTurn('listening') // P2-4：回合结束 → 回听（用户可随时开口）
   }
 }

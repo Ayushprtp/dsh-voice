@@ -125,3 +125,4 @@ test/progress-speech.test.mjs
 test/remote-asr.test.mjs
 test/attention-speech.test.mjs
 test/status-speech.test.mjs
+test/turn-summary.test.mjs

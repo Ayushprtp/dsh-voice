@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "b5e2ca2";
+globalThis.__DSHVM_BUILD_TAG__ = "7b9ae2b";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -3303,6 +3303,169 @@ var TurnTracker = class {
   }
 };
 
+// src/turn-summary.ts
+var TURN_SUMMARY_DEFAULTS = {
+  enabled: "auto",
+  minDurationMs: 2e4,
+  minTools: 3,
+  holdMs: 2e3,
+  language: "auto",
+  hinglish: { tools: "Ho gaya: {tools} chale, {elapsed} laga.", noTools: "Ho gaya, {elapsed} laga." },
+  english: { tools: "Done: {tools} ran in {elapsed}.", noTools: "Done after {elapsed}." },
+  useTalker: false
+};
+function isLongTurn(snap, now, cfg) {
+  const byTime = cfg.minDurationMs > 0 && now - snap.startedAt >= cfg.minDurationMs;
+  const byTools = cfg.minTools > 0 && snap.tools.length >= cfg.minTools;
+  return byTime || byTools;
+}
+function buildTurnSummary(snap, now, lang, cfg = TURN_SUMMARY_DEFAULTS) {
+  const base = lang === "hinglish" ? TURN_SUMMARY_DEFAULTS.hinglish : TURN_SUMMARY_DEFAULTS.english;
+  const t = { ...base, ...lang === "hinglish" ? cfg.hinglish : cfg.english };
+  const n = snap.tools.length;
+  return fillTemplate(n ? t.tools : t.noTools, {
+    tools: `${n} ${n === 1 ? "tool" : "tools"}`,
+    count: n,
+    elapsed: formatElapsed(now - snap.startedAt, lang),
+    steps: snap.steps
+  });
+}
+function talkerSummaryPrompt(lang) {
+  return lang === "hinglish" ? "You are a voice assistant. In ONE short spoken sentence in Hinglish (Roman script), max 20 words, no markdown, say that the task is done and the main outcome. The full answer is read right after you." : "You are a voice assistant. In ONE short spoken sentence in English, max 20 words, no markdown, say that the task is done and the main outcome. The full answer is read right after you.";
+}
+var TurnSummarizer = class {
+  tracker;
+  config;
+  autoOn;
+  talk;
+  talkTimeoutMs;
+  now;
+  /** Sessions whose summary was already spoken (or decided) in the current turn. */
+  spoken = /* @__PURE__ */ new Set();
+  /** Sessions with a talker summary in flight → callbacks to run once it is enqueued. */
+  pending = /* @__PURE__ */ new Map();
+  constructor(opts) {
+    this.tracker = opts.tracker;
+    this.config = opts.config;
+    this.autoOn = opts.autoOn;
+    this.talk = opts.talk;
+    this.talkTimeoutMs = opts.talkTimeoutMs ?? (() => 2500);
+    this.now = opts.now ?? Date.now;
+  }
+  cfg() {
+    return { ...TURN_SUMMARY_DEFAULTS, ...this.config() ?? {} };
+  }
+  enabled() {
+    const e = this.cfg().enabled;
+    return e === true || e === "auto" && this.autoOn();
+  }
+  /** Gate for one model step of `sessionId`. `enqueue` must re-check speak/mute at call time. */
+  beginStep(sessionId, enqueue) {
+    let state = "pass";
+    let held = [];
+    let holdStart = 0;
+    let ended = false;
+    let abortedDuringPending = false;
+    const release = () => {
+      const out = held;
+      held = [];
+      for (const s of out) enqueue(s);
+    };
+    const commit = () => {
+      const c = this.cfg();
+      const snap = this.tracker.snapshot(sessionId);
+      this.spoken.add(sessionId);
+      if (!snap) {
+        state = "done";
+        release();
+        return;
+      }
+      const now = this.now();
+      const lang = c.language === "hinglish" || c.language === "english" ? c.language : detectSpokenLang(snap.lastUserText);
+      const line = buildTurnSummary(snap, now, lang, c);
+      if (!c.useTalker || !this.talk) {
+        enqueue(line);
+        state = "done";
+        release();
+        return;
+      }
+      state = "pending";
+      const waiters = [];
+      this.pending.set(sessionId, waiters);
+      const facts = `Outcome: ${line}
+Latest tool results:
+${snap.lastToolResults.join("\n---\n").slice(0, 3e3) || "(none)"}`;
+      void talkOrFallback(this.talk, talkerSummaryPrompt(lang), facts, line, this.talkTimeoutMs()).then((spokenLine) => {
+        if (this.pending.get(sessionId) === waiters) this.pending.delete(sessionId);
+        if (!abortedDuringPending) {
+          enqueue(spokenLine);
+          release();
+        }
+        held = [];
+        state = "done";
+        for (const w of waiters) w();
+      });
+    };
+    const checkHold = () => {
+      if (state === "hold" && this.now() - holdStart >= Math.max(0, this.cfg().holdMs)) commit();
+    };
+    return {
+      sentence: (text) => {
+        if (state === "pass") {
+          const snap = !ended && this.enabled() && !this.spoken.has(sessionId) ? this.tracker.snapshot(sessionId) : void 0;
+          if (snap && isLongTurn(snap, this.now(), this.cfg())) {
+            state = "hold";
+            holdStart = this.now();
+            held = [text];
+            checkHold();
+            return;
+          }
+          enqueue(text);
+          return;
+        }
+        if (state === "hold" || state === "pending") {
+          held.push(text);
+          if (state === "hold") checkHold();
+          return;
+        }
+        enqueue(text);
+      },
+      chunk: (chunk) => {
+        const toolCall = chunk.type === "tool-call-delta" || chunk.type === "finish" && chunk.reason?.kind === "tool-calls";
+        if (toolCall && (state === "hold" || state === "pass")) {
+          state = "done";
+          release();
+          return;
+        }
+        checkHold();
+      },
+      end: (aborted) => {
+        ended = true;
+        if (state === "hold") {
+          if (aborted) {
+            held = [];
+            state = "done";
+            return;
+          }
+          commit();
+          return;
+        }
+        if (state === "pending" && aborted) abortedDuringPending = true;
+      }
+    };
+  }
+  /** Run `done` (the turn-end signal) after any talker summary of this session has been enqueued. */
+  settle(sessionId, done) {
+    const waiters = this.pending.get(sessionId);
+    if (waiters) waiters.push(done);
+    else done();
+  }
+  /** The turn ended: the next turn may speak its own summary. */
+  onTurnEnd(sessionId) {
+    this.spoken.delete(sessionId);
+  }
+};
+
 // src/asr-replacements.ts
 import z from "@deepseek-ai/schemastery";
 var AsrReplacementSchema = z.object({
@@ -5997,6 +6160,20 @@ var StatusSpeechSchema = z2.object({
   english: StatusTemplatesSchema(STATUS_DEFAULTS.english),
   useTalker: z2.boolean().default(false).description("Summarise the latest tool results with the talker LLM (falls back to the template).")
 });
+var SummaryTemplatesSchema = (d) => z2.object({
+  tools: z2.string().default(d.tools).description('{tools} ("3 tools") {count} {elapsed} {steps}.'),
+  noTools: z2.string().default(d.noTools).description("Used when no tool ran. {elapsed} {steps}.")
+});
+var TurnSummarySchema = z2.object({
+  enabled: z2.union([z2.boolean(), z2.const("auto")]).default(TURN_SUMMARY_DEFAULTS.enabled).description("Speak a one-line outcome before the answer of a long turn. 'auto' = only when remoteAsr is configured."),
+  minDurationMs: z2.number().min(0).max(6e5).default(TURN_SUMMARY_DEFAULTS.minDurationMs).description("Long turn = at least this long (0 = ignore)..."),
+  minTools: z2.number().min(0).max(100).default(TURN_SUMMARY_DEFAULTS.minTools).description("...or at least this many tools (0 = ignore)."),
+  holdMs: z2.number().min(0).max(1e4).default(TURN_SUMMARY_DEFAULTS.holdMs).description("Max delay of the first answer sentences while waiting to know the step is the last one."),
+  language: z2.union([z2.const("auto"), z2.const("hinglish"), z2.const("english")]).default(TURN_SUMMARY_DEFAULTS.language),
+  hinglish: SummaryTemplatesSchema(TURN_SUMMARY_DEFAULTS.hinglish),
+  english: SummaryTemplatesSchema(TURN_SUMMARY_DEFAULTS.english),
+  useTalker: z2.boolean().default(false).description("One-sentence talker summary instead of the template (template on timeout).")
+});
 var TalkerSchema = z2.object({
   baseUrl: z2.string().default(TALKER_DEFAULTS.baseUrl).description("OpenAI-compatible base URL, e.g. http://192.168.1.239:8091/v1. Empty = dsh llm service (agent default model)."),
   model: z2.string().default(TALKER_DEFAULTS.model).description("Model name for the OpenAI-compatible endpoint, e.g. qwen4-35b-a3b."),
@@ -6074,6 +6251,7 @@ var Config = z2.object({
   attentionSpeech: AttentionSpeechSchema,
   statusSpeech: StatusSpeechSchema,
   talker: TalkerSchema,
+  turnSummary: TurnSummarySchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -6489,7 +6667,14 @@ function apply(ctx, config) {
     talk,
     talkTimeoutMs: () => config.talker?.timeoutMs ?? TALKER_DEFAULTS.timeoutMs
   });
-  const wantToolResults = () => status.enabled() && status.cfg().useTalker;
+  const turnSummary = new TurnSummarizer({
+    tracker,
+    config: () => config.turnSummary,
+    autoOn: remoteAsrOn,
+    talk,
+    talkTimeoutMs: () => config.talker?.timeoutMs ?? TALKER_DEFAULTS.timeoutMs
+  });
+  const wantToolResults = () => status.enabled() && status.cfg().useTalker || turnSummary.enabled() && turnSummary.cfg().useTalker;
   ctx.on("session/event", (session, event) => {
     const sid = session?.id;
     if (!sid || sid !== activeVoiceSession) return;
@@ -6634,6 +6819,19 @@ function apply(ctx, config) {
     const observer = { chunk: (c) => {
       if (c.type === "tool-call-delta") tracker.onToolCall(sessionId, c.id, c.name);
     } };
+    if (turnSummary.enabled()) {
+      const speakNow = vset.readAloud !== "off";
+      const gate = turnSummary.beginStep(sessionId, (text) => {
+        if (speakNow && !readMuted.has(sessionId) && turnGen.get(sessionId) === gen) queue.enqueue(sessionId, text);
+      });
+      const track = observer.chunk;
+      observer.chunk = (c) => {
+        track(c);
+        gate.chunk(c);
+      };
+      observer.sentence = gate.sentence;
+      observer.end = gate.end;
+    }
     return tapActiveStream(
       sessionId,
       next(),
@@ -6660,13 +6858,15 @@ function apply(ctx, config) {
     progress.onTurnEnd(agent.id);
     attention.onTurnEnd(agent.id);
     tracker.onTurnEnd(agent.id);
-    queue.noteTurnEnd(agent.id);
+    turnSummary.onTurnEnd(agent.id);
+    turnSummary.settle(agent.id, () => queue.noteTurnEnd(agent.id));
   });
   ctx.on("agent/error", ({ agent }) => {
     progress.onTurnEnd(agent.id);
     attention.onTurnEnd(agent.id);
     tracker.onTurnEnd(agent.id);
-    queue.noteTurnEnd(agent.id);
+    turnSummary.onTurnEnd(agent.id);
+    turnSummary.settle(agent.id, () => queue.noteTurnEnd(agent.id));
   });
   ctx.on("agent/pre-step", ({ agent, turn, step }, next) => {
     const sid = agent.id;
@@ -7551,11 +7751,15 @@ async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, spea
   let firstSentenceBroadcast = false;
   let flushed = false;
   let finishReason = null;
+  const say = (s) => {
+    if (observer?.sentence) observer.sentence(s);
+    else queue.enqueue(sessionId, s);
+  };
   const flushOnce = () => {
     if (flushed) return;
     flushed = true;
     for (const s of segmenter.flush()) {
-      if (speak && !muted()) queue.enqueue(sessionId, s);
+      if (speak && !muted()) say(s);
     }
   };
   try {
@@ -7572,7 +7776,7 @@ async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, spea
             firstSentenceBroadcast = true;
             broadcast("latency", { sessionId, stage: "first-sentence-text" });
           }
-          if (speak && !muted()) queue.enqueue(sessionId, s);
+          if (speak && !muted()) say(s);
         }
       }
       if (chunk.type === "tool-call-delta" && chunk.name) {
@@ -7587,6 +7791,7 @@ async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, spea
   } finally {
     const aborted = finishReason !== null && typeof finishReason === "object" && finishReason.kind === "aborted";
     if (!aborted) flushOnce();
+    observer?.end?.(aborted);
     onTurn("listening");
   }
 }
@@ -7604,6 +7809,7 @@ export {
   RemoteAsrConfig,
   StatusSpeechSchema,
   TalkerSchema,
+  TurnSummarySchema,
   VoiceSettingsSchema,
   apply,
   createVoiceSettingsSchema,
