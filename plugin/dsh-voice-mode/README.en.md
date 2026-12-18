@@ -304,6 +304,28 @@ An empty or whitespace-only result counts as "no speech", not an error. Barge-in
 
 Hinglish cannot be pronounced by a Chinese voice. With `auto`, lines that would be Hinglish are spoken in English when the engine is Edge or Kokoro with a Chinese voice. **Settings → Voice** shows a warning under the voice when spoken lines are active, the language is `hinglish` or `auto`, and the voice is a Chinese Edge/Kokoro voice: pick an English or Hindi voice (e.g. `en-IN-…`, `hi-IN-…`) or set `language: en`.
 
+#### Voice prompt confirm, read-back and voice log (Maya A2, A3, A5)
+
+Rule: **voice never approves, sends a risky command or answers an on-screen question by itself.** Before a voice prompt is auto-sent, the browser asks the host (`POST /voice-mode/voice-policy`). The host decides; only a click sends.
+
+- **Risky prompt (A2).** Delete, remove, deploy, push, send, email, pay, payment, transfer, refund, rm, drop, truncate, merge, force, reset, revert, revoke, publish, release, approve, upload, share, kill, and the Hinglish / Hindi forms (hatao, mita do, bhej do, bhugtan, uda do, मिटा दो, हटाओ, भेज दो, भुगतान…). Matching is whole word or word stem; when unsure, the prompt counts as risky. In `strict` mode the prompt is **not sent**: the voice status bar shows a card with **Send / Edit / Cancel**, and the plugin says "Screen pe confirm karo" ("Please confirm on screen" if you spoke English). Saying "haan", "yes" or "send" while the card is open does not send: the words are added to the draft and stay held.
+- **Read-back (A3).** A prompt longer than `readBack.minWords` words (or a risky one) gets one spoken line, "Aap keh rahe ho: <first 12 words>…" / "You said: …", and the same card. Short safe prompts are sent as before. With the public Edge voice the plugin does not quote your words, it only asks you to check the screen.
+- **Voice log (A5).** One JSONL file per day in `<profile home>/voice-audit/` (directory 0700, files 0600). Each line: time, session, heard text, sent text, action (`sent`, `held`, `confirmed`, `edited`, `dropped`, `status-answered`), policy decision. Text passes through `redactSecrets`. **No audio is stored.** Files older than `retentionDays` are deleted on start and daily. Read it in **Settings → Voice → Voice log** or `GET /voice-mode/voice-audit?days=N`.
+- If the host check fails or is rate-limited, the card is shown (fail closed).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `voicePolicy.mode` | `auto` | `strict` = hold risky prompts for an on-screen Send; `standard` = never hold (logged only); `off`; `auto` = `strict` when remote ASR is configured, otherwise off. |
+| `voicePolicy.riskyPatterns` | `[]` | Extra patterns: `word`, `stem*` or a phrase (`pause all`). Added to the built-in list. |
+| `voicePolicy.safeTools` | `[]` | Phrases or tool / command names never counted as risky (for example `send test event`). Built in: `drop-down`, `dropdown`, `push notification`, `push to talk`, `post request`, `git status`, `git diff`, `git log`. |
+| `readBack.enabled` | `auto` | `true` / `false` / `auto` (= with remote ASR). |
+| `readBack.minWords` | `25` | Prompts with more words than this are read back. |
+| `readBack.maxSpokenWords` | `12` | Words of the prompt spoken back. |
+| `voiceAudit.enabled` | `auto` | `true` / `false` / `auto` (= with remote ASR). |
+| `voiceAudit.retentionDays` | `14` | Days of log files kept. |
+
+With remote ASR not configured and these keys at their defaults, nothing changes: no request, no card, no spoken line, no file. dsh permission presets and plan mode are not switched by the plugin (see `docs/maya-integration.md`).
+
 ### Streaming Maya TTS (`mayaTts`)
 
 Maya patch P1-6. With `ttsEngine: openai` pointed at a Maya TTS server, set `mayaTts.stream: true` to stream every spoken sentence over Maya's `WS /v1/tts/stream`. The server sends 80 ms PCM frames while it synthesizes, and the client plays them as they arrive, so a sentence starts after ~50 ms instead of after the whole sentence (~1.85 s on `/audio/speech`, measured over 5 sentences on our server). With `stream: false` (the default) nothing changes: no socket, no new requests.
@@ -398,6 +420,9 @@ Rules starting or ending with ASCII letters/digits match whole words only (`sina
 | `POST /voice-mode/correct` | Pre-send LLM transcript correction (falls back to original text on failure/timeout) |
 | `GET /voice-mode/config` | Client bootstrap configuration snapshot |
 | `GET /voice-mode/voices` | Available voice catalog |
+| `POST /voice-mode/voice-policy` | Maya A2/A3: check a voice prompt before auto-send (hold or pass; never sends) |
+| `POST /voice-mode/voice-policy/decision` | Maya A5: audit record of an on-screen Send / Edit / Cancel click |
+| `GET /voice-mode/voice-audit` | Maya A5: voice log entries of the last `days` days |
 
 ---
 

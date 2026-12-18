@@ -372,7 +372,7 @@ await t('wiring: host-only Config key, not a browser setting; every call site gu
   assert.match(idx, /createTalker\(\(\) => config\.talker, ctx, createAllowlistedFetch\(\(\) => config\.allowedHosts\)\)/)
   assert.match(idx, /path: `\$\{base\}\$\{REMOTE_ASR_HOST_CHECK_PATH\}`/)
   const dts = readFileSync(new URL('../build.mjs', import.meta.url), 'utf8')
-  assert.match(dts, /export interface Config \{\n  allowedHosts: string\[\]\n\}\n`/)
+  assert.match(dts, /export interface Config \{\n  allowedHosts: string\[\]\n\}\n/)
   const ra = readFileSync(new URL('../src/remote-asr.ts', import.meta.url), 'utf8')
   assert.equal((ra.match(/await fetch\(/g) ?? []).length, 0, 'remote ASR has no unguarded fetch')
 })

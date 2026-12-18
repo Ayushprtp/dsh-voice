@@ -134,3 +134,5 @@ test/status-speech.test.mjs
 test/turn-summary.test.mjs
 test/maya-tts-speed.test.mjs
 test/host-allowlist.test.mjs
+test/voice-policy.test.mjs
+test/voice-audit.test.mjs

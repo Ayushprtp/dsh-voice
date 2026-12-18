@@ -92,6 +92,7 @@ import { takeOnceHint } from './once-hint.ts'
 import { redactSecrets } from './redact.ts'
 import { LatencyWindow, detectLatencyLang, formatLatencyLine, turnFromMarks, type LatencyLang, type LatencySummary } from './latency-stats.ts'
 import { concatPcm16Wavs, pcm16ToWav, rawPcmRate } from './pcm-wav.ts'
+import { VoiceConfirmCard, type VoiceHold, type VoiceHoldDecision } from './voice-confirm-card.tsx'
 
 /** /presets 缓存（模块级，一次拉取；失败返回 null 且不缓存，下次重试）。 */
 let presetVoiceCache: Record<string, string> | null = null
@@ -177,6 +178,8 @@ interface VoiceUiState {
   wakeWord: string
   /** Maya patch P1-7: remote preview caption while speaking (status bar only; cleared with every partial update). */
   preview?: string
+  /** Maya patch A2/A3: a voice prompt waiting for an on-screen Send / Edit / Cancel (null/absent = none). */
+  voiceHold?: VoiceHold | null
 }
 
 /**
@@ -396,6 +399,13 @@ interface VoiceBus {
   /** Maya patch P2-9: ask the host whether this running-turn final is a status question it answered by voice.
    *  true = answered on the host; the caller must not steer or queue the text. */
   statusQuery?(sessionId: string, text: string): Promise<boolean>
+  /** Maya patch A2/A3: ask the host whether a voice prompt must wait for an on-screen confirm.
+   *  Any failure → hold with reason 'unchecked' (fail closed; only called when /config says voiceGuard). */
+  voicePolicy?(sessionId: string, text: string): Promise<{ hold: boolean; reason?: VoiceHold['reason']; matched: string[] }>
+  /** Maya patch A5: audit record of an on-screen card click (or of speech held while the card was open). */
+  voicePolicyDecision?(sessionId: string, text: string, decision: VoiceHoldDecision | 'held'): void
+  /** Maya patch A2/A3: set by the mic owner; called ONLY by the confirm card's trusted click handlers. */
+  policyDecide?: (d: VoiceHoldDecision) => void
   /** Issue #15 批 7：瞬态提示（5s 自动清除；仅当 notice 仍是本次文案才清，防冲掉用户新提示）。 */
   setNotice(hint: string): void
   /** P1-5 开发埋点：ASR 引擎事件（utterance-end/endpoint-fired/submitted）入链。 */
@@ -2429,6 +2439,33 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
         .then((j) => j?.handled === true)
         .catch(() => false)
     },
+    voicePolicy(sessionId, text) {
+      // Maya patch A2/A3: fail closed — no answer from the host = the card asks for an on-screen decision.
+      const unchecked = { hold: true, reason: 'unchecked' as const, matched: [] as string[] }
+      return fetch(`${location.origin}${BASE_PATH}/voice-policy`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId, text }),
+        signal: AbortSignal.timeout(2500),
+      })
+        .then((r) => (r.ok ? (r.json() as Promise<{ hold?: unknown; reason?: unknown; matched?: unknown }>) : null))
+        .then((j) => {
+          if (!j || typeof j.hold !== 'boolean') return unchecked
+          const matched = Array.isArray(j.matched) ? j.matched.filter((m): m is string => typeof m === 'string').slice(0, 10) : []
+          if (!j.hold) return { hold: false, matched }
+          const reason: VoiceHold['reason'] = j.reason === 'risky' || j.reason === 'long' ? j.reason : 'unchecked'
+          return { hold: true, reason, matched }
+        })
+        .catch(() => unchecked)
+    },
+    voicePolicyDecision(sessionId, text, decision) {
+      void fetch(`${location.origin}${BASE_PATH}/voice-policy/decision`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId, text, decision }),
+        signal: AbortSignal.timeout(2500),
+      }).catch(() => undefined)
+    },
     stampTelemetry,
     noteTurnText,
     resetTelemetry,
@@ -2561,6 +2598,8 @@ interface VoiceBootConfig {
   llmCorrect: boolean
   /** Maya patch P2-9: host answers status questions (present only when on). */
   statusSpeech?: boolean
+  /** Maya patch A2/A3/A5: host checks voice prompts before auto-send (present only when on). */
+  voiceGuard?: boolean
   /** 批 G 任务 3：让位窗口时长（ms，500-3000，默认 1500）。onBackchannel 命中后 TTS 丢帧持续时间。 */
   yieldMs: number
   /** 批 B：ITN（逆文本规范化：口语数字 → 书面数字；默认 true）。 */
@@ -3041,6 +3080,7 @@ export function MicButton({
         bargeInSalvage: c.bargeInSalvage !== false,
         llmCorrect: c.llmCorrect === true,
         ...(c.statusSpeech === true ? { statusSpeech: true } : {}),
+        ...(c.voiceGuard === true ? { voiceGuard: true } : {}),
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
         yieldMs: typeof c.yieldMs === 'number' && c.yieldMs >= 500 && c.yieldMs <= 3000 ? c.yieldMs : 1500,
         // 批 B：5 ASR 字段透传（host /config handler 在 c2120d9 已透传 4 字段，本批补 senseVoice + 客户端白名单对齐）。
@@ -3355,6 +3395,31 @@ export function MicButton({
           } catch {
             // clearing the draft failed: the answer is spoken anyway
           }
+        })
+        return
+      }
+    }
+    // Maya patch A2/A3: voice prompt guard. Asked only when /config says voiceGuard (off = upstream path,
+    // no request). Held (risky / long / host unreachable) → an on-screen card; ONLY its Send click sends.
+    // While a card is open nothing spoken is ever sent: the newer draft just replaces the card text.
+    const guardSid = sidRef.current
+    if (bootNow().voiceGuard === true && typeof bus.voicePolicy === 'function' && guardSid) {
+      if (policyPassRef.current === draftSnapshot) {
+        policyPassRef.current = null // cleared by the host or confirmed on screen: take the normal path below
+      } else if (bus.ui.voiceHold) {
+        bus.setUi({ voiceHold: { ...bus.ui.voiceHold, text: draftSnapshot } })
+        bus.voicePolicyDecision?.(guardSid, draftSnapshot, 'held')
+        return
+      } else {
+        void bus.voicePolicy(guardSid, draftSnapshot).then((d) => {
+          if (draftRef.current.trim() !== draftSnapshot) return // user kept talking: the newer draft submits itself
+          if (!d.hold) {
+            policyPassRef.current = draftSnapshot
+            if (bootNow().statusSpeech === true) statusPassRef.current = draftSnapshot // already checked once
+            submitDraftNow(draftSnapshot)
+            return
+          }
+          bus.setUi({ voiceHold: { text: draftSnapshot, reason: d.reason ?? 'unchecked', matched: d.matched } })
         })
         return
       }
@@ -4648,6 +4713,39 @@ export function MicButton({
   const correctCycleRef = useRef(0)
   /** Maya patch P2-9: draft already checked by /status-query (not a status question) → skip the second check. */
   const statusPassRef = useRef<string | null>(null)
+  /** Maya patch A2/A3: draft cleared by /voice-policy or confirmed on screen → skip the second check. */
+  const policyPassRef = useRef<string | null>(null)
+  /** Maya patch A2/A3: on-screen decision for a held voice prompt. Called ONLY from the confirm card's
+   *  trusted click handlers (voice-confirm-card.tsx) — never from speech, transcripts or timers. */
+  const decideVoiceHold = (d: VoiceHoldDecision): void => {
+    const hold = bus.ui.voiceHold
+    const sid = sidRef.current
+    if (!hold || !sid) return
+    bus.setUi({ voiceHold: null })
+    if (d === 'cancel') {
+      bus.voicePolicyDecision?.(sid, hold.text, 'cancel')
+      try {
+        actionsRef.current?.setDraft?.('')
+      } catch {
+        // clearing failed: the text stays in the draft, nothing is sent
+      }
+      return
+    }
+    if (d === 'edit') {
+      bus.voicePolicyDecision?.(sid, hold.text, 'edit') // the text stays in the composer for a manual send
+      return
+    }
+    const text = draftRef.current.trim() || hold.text // what is on screen now is what the click confirms
+    bus.voicePolicyDecision?.(sid, text, 'send')
+    policyPassRef.current = text
+    if (bootNow().statusSpeech === true) statusPassRef.current = text
+    submitDraftNow(text)
+  }
+  useEffect(() => {
+    // Maya patch A2/A3: the mic owner of the active voice session handles card clicks; a stale card is dropped.
+    if (sidRef.current && bus.activeSessionId === sidRef.current) bus.policyDecide = decideVoiceHold
+    else if (!bus.activeSessionId && bus.ui.voiceHold) bus.setUi({ voiceHold: null })
+  })
   const livePhase = useInputHook((s: any) => (s?.phase as string) ?? '') ?? ''
   const phaseRef = useRef('')
   phaseRef.current = livePhase
@@ -5662,6 +5760,8 @@ export function VoiceStatusBar({ bus, sessionId }: StatusBarProps): React.ReactE
           )}
         </div>
       )}
+      {/* Maya patch A2/A3: held voice prompt — decided only by a click on this card. */}
+      {b.ui.voiceHold && b.active === sessionId && <VoiceConfirmCard hold={b.ui.voiceHold} decide={bus.policyDecide} />}
       {telParts.length > 0 && (
         <div
           aria-hidden="true"

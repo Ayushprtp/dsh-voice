@@ -33,6 +33,7 @@ import { computePendingFields } from './effective-pending.ts'
 import { REPLACEMENTS_MAX_PAYLOAD_BYTES, replacementsPayloadBytes } from './asr-replacements.ts'
 import { formatShortcutForDisplay } from './mic-gesture.ts'
 import { RemoteAsrHostNotice, RemoteAsrTestButton, RemoteAsrUrlField } from './remote-asr-settings-form.tsx'
+import { VoiceAuditView } from './voice-audit-view.tsx'
 
 const IS_MAC_UI = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')
 
@@ -2675,6 +2676,8 @@ export function VoiceSettingsCard({
   }
   /** Maya patch P0-4: optional `maya` block of GET /settings (present only when spoken lines are active). */
   const [mayaView, setMayaView] = useState<{ speechLanguage?: unknown; spokenLinesActive?: unknown } | null>(null)
+  /** Maya patch A5: GET /settings carries voiceAudit:true only when the voice log is on. */
+  const [voiceAuditOn, setVoiceAuditOn] = useState(false)
   const refreshSecretKeys = (): void => {
     void fetch(location.origin + BASE_PATH + '/settings', { signal: AbortSignal.timeout(8000) })
       .then((res) =>
@@ -2683,11 +2686,13 @@ export function VoiceSettingsCard({
               keys?: { openaiApiKey?: boolean; mimoApiKey?: boolean; openaiApiKeys?: Record<string, boolean>; remoteAsrApiKey?: boolean }
               keysFromConfig?: { openaiApiKey?: boolean; mimoApiKey?: boolean; openaiApiKeys?: Record<string, boolean>; remoteAsrApiKey?: boolean }
               maya?: { speechLanguage?: unknown; spokenLinesActive?: unknown }
+              voiceAudit?: unknown
             }>)
           : null,
       )
       .then((data) => {
         setMayaView(data?.maya && typeof data.maya === 'object' ? data.maya : null)
+        setVoiceAuditOn(data?.voiceAudit === true)
         if (data?.keys) {
           setSecretKeys({
             openaiApiKey: Boolean(data.keys.openaiApiKey),
@@ -3259,6 +3264,8 @@ export function VoiceSettingsCard({
                 <Row name="remoteAsrFailureNotice" desc={tr('descRemoteAsrFailureNotice')}>
                   <TextField score={scope} field="remoteAsrFailureNotice" value={value.remoteAsrFailureNotice ?? ''} />
                 </Row>
+                {/* Maya patch A5: read-only voice log (only when the audit log is on). */}
+                {voiceAuditOn && <VoiceAuditView />}
                 <GroupTitle>{tr('segTuning')}</GroupTitle>
                 <Row name="echoGateDb" desc={tr('descEchoGate')}>
                   <NumberField score={scope} field="echoGateDb" value={value.echoGateDb ?? 6} min={3} max={12} step={1} />

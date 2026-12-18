@@ -147,3 +147,55 @@ baseline. Turn on the telemetry flag (`localStorage.setItem('dsh-voice-mode.tele
 | 10-minute real voice session (Hindi + English) with telemetry on | human |
 | Approve the merge and push | human |
 | Any default that sends data off-machine | human |
+
+## 8. Voice prompt policy, read-back and voice log (A2, A3, A5)
+
+Config keys, defaults and user-facing behaviour: README → "Voice prompt confirm, read-back and voice log".
+
+**Flow.** Browser `submitDraftNow` (in `src/client.tsx`): P2-9 status check → **voice guard** → optional LLM
+correction → steer / queue / send. The guard runs only when `/config` carries `voiceGuard: true`
+(`voicePolicy`, `readBack` or `voiceAudit` effectively on; all default `auto` = remote ASR configured).
+
+1. Browser → `POST /voice-mode/voice-policy {sessionId, text}` (loopback unless `allowLan`, same origin,
+   POST only, 20 per 10 s per session).
+2. Host → `decideVoicePrompt` in `src/voice-policy.ts`: classify (built-in en / Devanagari / Hinglish
+   patterns + `riskyPatterns`, after removing `safeTools` phrases), then hold for `risky` (strict, or
+   read-back on) or `long` (read-back on, more than `minWords` words). Held → one spoken line through the
+   TTS queue (active voice session, read-aloud on, not muted) and an audit `held` entry; passed → audit `sent`.
+3. Held → the browser shows `VoiceConfirmCard` (`src/voice-confirm-card.tsx`) in the voice status bar.
+   Send / Edit / Cancel run only from a trusted DOM click (`event.isTrusted`). Send re-enters
+   `submitDraftNow` with a one-shot pass, so the normal path (correction, steer, queue) runs unchanged.
+4. While a card is open, every new voice draft only replaces the card text (audit `held`); no host call,
+   no send. Host error, timeout or rate limit → card with reason `unchecked` (fail closed).
+
+**Spoken lines.** Language = the prompt's own language (`detectSpokenLang`), else the session's last final,
+through `resolveSpokenLang` (Hinglish is never sent to a Chinese Edge / Kokoro voice). Risky: "Screen pe
+confirm karo." / "Please confirm on screen."; read-back prefix "Aap keh rahe ho: <first 12 words>…" /
+"You said: …"; long: "Screen pe Send dabao." / "Press Send on screen.". The user's words are not quoted
+when the TTS engine is `edge` (public cloud voice): rule 4.
+
+**Voice log.** `src/voice-audit.ts`, `<profile home>/voice-audit/YYYY-MM-DD.jsonl` (UTC day), directory
+0700, files 0600, fields `t, sessionId, heard, sent, action, route?, policy?, reason?`, every string through
+`redactSecrets`, 2000 characters max, unknown fields dropped, never audio. Sources: the policy route
+(`held`, `sent`), the card (`confirmed`, `edited`, `dropped`, `held`), the P0-1 remote ASR drop (`dropped`),
+P2-9 status answers (`status-answered`). Retention `voiceAudit.retentionDays` (14): prune on start and on
+the first write / hourly check of each new day. Read: `GET /voice-mode/voice-audit?days=N` (GET only, same
+guards, 30 per minute) and Settings → Voice → "Voice log" (shown only when GET /settings carries
+`voiceAudit: true`). Other modules record through the optional `VoiceAuditSink` interface.
+
+**Host API gap (dsh permission presets / plan mode).** Checked 2026-12-18 against the dsh source and the
+npm tarballs. `@deepseek-ai/dsh-permission-presets` and `@deepseek-ai/dsh-plan-mode` are published for
+every version in `>=0.1.1-rc.2 <0.4.0-0` (`ctx.permissionPresets.set(session, name)`,
+`ctx.planMode.set(agent, active)`), but the plugin does not use them:
+- the API differs across the range (`current(events)` in 0.1.1-rc.2, `current(session)` from 0.2.x);
+- both are optional services a deployment may not load, and preset names are deployment config, so a
+  "stricter" preset is not guaranteed to exist;
+- a preset switch is persistent for the whole session and silently overrides the user's own choice;
+- plan mode is guidance only ("every tool remains available"), not enforcement.
+Tool approvals already happen on screen under the session's own approval policy (voice only announces
+them, P0-2). The voice guard adds the missing step: a risky **prompt** is never sent without a click.
+
+**Known limits.** Keyword matching is not intent detection: "don't delete anything" is held (false
+positive by design), and a risky request phrased without any listed word passes (add it to
+`riskyPatterns`). Optional LLM correction (`llmCorrect`, off by default) runs after the check, so a
+correction that adds a risky word is not re-checked. Hold-to-talk release still goes through the check.

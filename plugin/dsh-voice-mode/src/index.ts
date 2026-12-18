@@ -53,7 +53,7 @@ import { ProgressSpeaker, PROGRESS_DEFAULTS, type ProgressSpeechConfig, type Too
 import { AttentionAnnouncer, ATTENTION_DEFAULTS, combineNarrators, type AttentionSpeechConfig } from './attention-speech.ts'
 import { SPOKEN_STYLE_DEFAULTS, withSpokenStyle, type SpokenStyleConfig } from './spoken-style.ts'
 import { mergeAsrReplacementPresets } from './asr-presets.ts'
-import { SessionLanguageTracker, isChineseEdgeOrKokoroVoice, mayaSettingsView, resolveSpokenLang } from './spoken-language.ts'
+import { SessionLanguageTracker, detectSpokenLang, isChineseEdgeOrKokoroVoice, mayaSettingsView, resolveSpokenLang } from './spoken-language.ts'
 import { StatusResponder, STATUS_DEFAULTS, type StatusSpeechConfig } from './status-speech.ts'
 import { TurnTracker, type StreamObserver } from './turn-tracker.ts'
 import { TurnSummarizer, TURN_SUMMARY_DEFAULTS, type TurnSummaryConfig } from './turn-summary.ts'
@@ -82,6 +82,9 @@ import { effectiveRemoteAsr, REMOTE_ASR_SETTING_DEFAULTS, REMOTE_ASR_URL_PATTERN
 import { REMOTE_ASR_TEST_PATH, remoteAsrTestHandler } from './remote-asr-route.ts'
 import { closePinnedAgents, createAllowlistedFetch, guardOutbound, openAiTtsGuardActive, parseAllowedHosts } from './host-allowlist.ts'
 import { REMOTE_ASR_HOST_CHECK_PATH, remoteAsrHostCheckHandler } from './remote-asr-host-check.ts'
+import { decideVoicePrompt, effectivePolicyMode, readBackOn, READ_BACK_DEFAULTS, VOICE_POLICY_DEFAULTS, type ReadBackConfig, type VoicePolicyConfig } from './voice-policy.ts'
+import { VOICE_AUDIT_DEFAULTS, VOICE_AUDIT_DIR, VoiceAuditLog, type VoiceAuditConfig } from './voice-audit.ts'
+import { VOICE_AUDIT_PATH, VOICE_POLICY_DECISION_PATH, VOICE_POLICY_PATH, voiceAuditHandler, voicePolicyDecisionHandler, voicePolicyHandler } from './voice-guard-route.ts'
 
 export const name = 'voice-mode'
 
@@ -644,6 +647,12 @@ export interface Config {
   allowedHosts: string[]
   /** Maya patch P2-10: one spoken outcome line before the answer of a long turn. */
   turnSummary: TurnSummaryConfig
+  /** Maya patch A2: hold risky voice prompts for an on-screen confirm ('auto' = strict with remoteAsr). */
+  voicePolicy: VoicePolicyConfig
+  /** Maya patch A3: spoken read-back + on-screen Send/Edit for long or risky voice prompts. */
+  readBack: ReadBackConfig
+  /** Maya patch A5: host-side JSONL voice audit log (text only, never audio). */
+  voiceAudit: VoiceAuditConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -769,6 +778,26 @@ export const TurnSummarySchema: z<TurnSummaryConfig> = z.object({
   useTalker: z.boolean().default(false).description('One-sentence talker summary instead of the template (template on timeout).'),
 })
 
+/** Maya patch A2: voice permission policy (the decision is always made on screen). */
+export const VoicePolicySchema: z<VoicePolicyConfig> = z.object({
+  mode: z.union([z.const('auto'), z.const('strict'), z.const('standard'), z.const('off')]).default(VOICE_POLICY_DEFAULTS.mode).description("strict = risky voice prompts wait for an on-screen Send; standard = never held (audit only); 'auto' = strict only when remoteAsr is configured, else off."),
+  riskyPatterns: z.array(z.string()).default([]).description('Extra risky patterns: word, stem* or a phrase (added to the built-in en/hi/Hinglish list).'),
+  safeTools: z.array(z.string()).default([]).description('Safe phrases / tool or command names never counted as risky (e.g. "drop-down", "git status").'),
+})
+
+/** Maya patch A3: read-back of long or risky voice prompts. */
+export const ReadBackSchema: z<ReadBackConfig> = z.object({
+  enabled: z.union([z.boolean(), z.const('auto')]).default(READ_BACK_DEFAULTS.enabled).description("Speak \"Aap keh rahe ho: ...\" and wait for an on-screen Send/Edit. 'auto' = only when remoteAsr is configured."),
+  minWords: z.number().min(1).max(500).default(READ_BACK_DEFAULTS.minWords).description('Prompts with more words than this are read back.'),
+  maxSpokenWords: z.number().min(1).max(60).default(READ_BACK_DEFAULTS.maxSpokenWords).description('At most this many words are spoken back.'),
+})
+
+/** Maya patch A5: voice audit log (JSONL under <profile home>/voice-audit, 0600; text only). */
+export const VoiceAuditSchema: z<VoiceAuditConfig> = z.object({
+  enabled: z.union([z.boolean(), z.const('auto')]).default(VOICE_AUDIT_DEFAULTS.enabled).description("Record heard/sent text and decisions per voice session. 'auto' = only when remoteAsr is configured."),
+  retentionDays: z.number().min(1).max(3650).default(VOICE_AUDIT_DEFAULTS.retentionDays).description('Day files older than this are deleted.'),
+})
+
 /** Maya patch P2-9/P2-10: optional talker LLM (empty baseUrl = dsh llm service with the default model). */
 export const TalkerSchema: z<TalkerConfig> = z.object({
   baseUrl: z.string().default(TALKER_DEFAULTS.baseUrl).description('OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model).'),
@@ -892,6 +921,9 @@ export const Config: z<Config> = z.object({
   talker: TalkerSchema,
   allowedHosts: z.array(z.string()).default([]).description('Maya patch A1 (host config only): hosts the plugin may call for remote ASR, Maya TTS (HTTP + WebSocket), the talker and — when remote ASR is on or this list is non-empty — the OpenAI-compatible TTS. Hostnames, *.suffix wildcards, IPs or CIDRs (e.g. 100.64.0.0/10). Empty = this machine (loopback) only. Link-local/metadata addresses are always blocked.'),
   turnSummary: TurnSummarySchema,
+  voicePolicy: VoicePolicySchema,
+  readBack: ReadBackSchema,
+  voiceAudit: VoiceAuditSchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -1204,6 +1236,12 @@ export function apply(ctx: Context, config: Config): void {
     }
   })()
   const settingsFile = settingsFilePath(profileHome)
+  // Maya patch A5: voice audit log next to the settings overlay (dir 0700, files 0600; 'auto' = with remoteAsr).
+  const voiceAudit = new VoiceAuditLog({
+    dir: join(dirname(settingsFile), VOICE_AUDIT_DIR),
+    config: () => config.voiceAudit,
+    remoteAsrOn: () => effectiveRemoteAsr(vset, config.remoteAsr) !== null,
+  })
   /** 路径 B：以 Config 为默认值，叠加覆盖层并经 schema 校验/补全（非法值抛 ValidationError）。 */
   const resolveSettings = (o: Record<string, unknown>): VoiceSettingsValue =>
     (createVoiceSettingsSchema(voiceSettingsFromConfig(config)) as unknown as (data: unknown) => VoiceSettingsValue)(o)
@@ -1325,6 +1363,7 @@ export function apply(ctx: Context, config: Config): void {
     onRemoteAsrFailure: (sid, streakStart) => {
       const notice = effectiveRemoteAsr(vset, config.remoteAsr)?.failureNotice?.trim()
       if (streakStart && notice && sid === activeVoiceSession && vset.readAloud !== 'off') queue.enqueue(sid, notice)
+      voiceAudit.record({ t: Date.now(), sessionId: sid, heard: '', sent: null, action: 'dropped', reason: 'remote ASR failed (P0-1 drop)' }) // Maya patch A5
     },
     // Maya patch P1-5: passive remote ASR timing (only called when remote ASR is configured).
     onRemoteAsrTiming: (sid, ms, status) => latency.noteRemoteAsr(sid, ms, status, Date.now()),
@@ -1533,6 +1572,9 @@ export function apply(ctx: Context, config: Config): void {
     talkTimeoutMs: () => config.talker?.timeoutMs ?? TALKER_DEFAULTS.timeoutMs,
   })
   const wantToolResults = (): boolean => (status.enabled() && status.cfg().useTalker) || (turnSummary.enabled() && turnSummary.cfg().useTalker)
+  // Maya patch A2/A3: voice prompt guard (decides only; the browser sends after an on-screen click).
+  const voiceGuardOn = (): boolean =>
+    effectivePolicyMode(config.voicePolicy, remoteAsrOn()) !== 'off' || readBackOn(config.readBack, remoteAsrOn()) || voiceAudit.enabled()
   ctx.on('session/event', (session, event) => {
     const sid = session?.id
     if (!sid || sid !== activeVoiceSession) return
@@ -1908,6 +1950,50 @@ export function apply(ctx: Context, config: Config): void {
     }),
   )
 
+  // Maya patch A2/A3/A5: voice prompt guard + audit routes (see voice-guard-route.ts).
+  const guardDeps = {
+    denyNonLoopback,
+    denyCrossOrigin,
+    allow: (key: string, max: number, windowMs: number) => limiter.hit(key, max, windowMs),
+    respond: respondJson,
+    readBody: (req: IncomingMessage, res: ServerResponse, onBody: (body: string) => void) => collectBody(req, res, MAX_JSON_BODY, onBody),
+    enabled: () => config.enabled && voiceGuardOn(),
+    decide: (sid: string, text: string) =>
+      decideVoicePrompt(text, {
+        policy: config.voicePolicy,
+        readBack: config.readBack,
+        remoteAsrOn: remoteAsrOn(),
+        lang: resolveSpokenLang(config.progressSpeech?.language, detectSpokenLang(text) ?? spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice)),
+        // the user's own words are quoted only to a voice the user configured (not the public Edge voice)
+        quote: vset.ttsEngine !== 'edge',
+      }),
+    speak: (sid: string, line: string) => {
+      if (sid === activeVoiceSession && vset.readAloud !== 'off' && !readMuted.has(sid)) queue.enqueue(sid, line)
+    },
+    audit: voiceAudit,
+  }
+  ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: `${base}${VOICE_POLICY_PATH}`, handler: voicePolicyHandler(guardDeps) }))
+  ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: `${base}${VOICE_POLICY_DECISION_PATH}`, handler: voicePolicyDecisionHandler(guardDeps) }))
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: `${base}${VOICE_AUDIT_PATH}`,
+      handler: voiceAuditHandler({
+        denyNonLoopback,
+        denyCrossOrigin,
+        allow: (key, max, windowMs) => limiter.hit(key, max, windowMs),
+        respond: respondJson,
+        enabled: () => voiceAudit.enabled(),
+        retentionDays: () => voiceAudit.retentionDays(),
+        read: (days) => voiceAudit.read(days),
+      }),
+    }),
+  )
+  // A5 retention: prune on start and once a day (only touches <profile home>/voice-audit).
+  voiceAudit.maybePrune()
+  const voiceAuditPrune = setInterval(() => voiceAudit.maybePrune(), 3_600_000)
+  ctx.effect(() => () => clearInterval(voiceAuditPrune))
+
   ctx.effect(() =>
     ctx.webServer.register({
       kind: 'exact',
@@ -1959,6 +2045,8 @@ export function apply(ctx: Context, config: Config): void {
             buildTag: BUILD_TAG,
             // Maya patch P2-9: present only when on (payload unchanged when off).
             ...(status.enabled() ? { statusSpeech: true } : {}),
+            // Maya patch A2/A3/A5: present only when on (payload unchanged when off).
+            ...(voiceGuardOn() ? { voiceGuard: true } : {}),
           })
       },
     }),
@@ -2144,6 +2232,7 @@ export function apply(ctx: Context, config: Config): void {
             return
           }
           const handled = status.handle(sid, text, () => vset.readAloud !== 'off' && !readMuted.has(sid))
+          if (handled) voiceAudit.record({ t: Date.now(), sessionId: sid, heard: text, sent: null, action: 'status-answered' }) // Maya patch A5
           respondJson(res, 200, { handled })
         })
       },
@@ -2659,7 +2748,7 @@ export function apply(ctx: Context, config: Config): void {
           // 密钥字段**永不回传**（ADR-0013）：空串表示「未在此层覆盖」，由 has* 说明是否已配置。
           // 组装逻辑收敛在 settings-view.buildSettingsGetView（行数守卫见 settings-store.test.mjs）。
           const view = buildSettingsGetView(vset, config)
-          respondJson(res, 200, { managedBy: settingsScopeRef ? 'dsh' : 'plugin', ...view, ...mayaSettingsView(config.progressSpeech, config.attentionSpeech, remoteAsrOn()) })
+          respondJson(res, 200, { managedBy: settingsScopeRef ? 'dsh' : 'plugin', ...view, ...mayaSettingsView(config.progressSpeech, config.attentionSpeech, remoteAsrOn()), ...(voiceAudit.enabled() ? { voiceAudit: true } : {}) })
           return
         }
         // 同 I2 铁律：错误响应走 respondJson，不留隐式头三段式（第三方 gzip 包装器下断链）。
