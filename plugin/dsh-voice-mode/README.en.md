@@ -363,6 +363,10 @@ Maya patch B4. When a remote voice service fails `failuresToTrip` times in a row
 
 Services tracked: `maya-stt`, `maya-tts-http`, `maya-tts-ws`, `talker` (the talker is silent: its callers already speak a template). Aborts and barge-ins never count as failures.
 
+### Diagnostics page (Maya B3)
+
+**Settings → Voice Mode → Advanced → Diagnostics** (shown only when remote ASR is configured) lists the health of each service (`maya-stt`, `maya-tts-http`, `maya-tts-ws`, `talker`: state, failures in a row, trips, last error), latency p50/p95 per stage (P1-5), which local models are downloaded (zipformer2, Silero VAD, SenseVoice, VITS, Kokoro), stats from optional providers (e.g. policy decision counts, when such a feature is installed), and the plugin version/build, Node and dsh versions. **Copy diagnostics** puts a markdown summary and the JSON on the clipboard for bug reports. Everything is redacted twice (host and browser): keys and tokens, URL credentials and query strings, and any transcript text (what the user said is never included). The data comes from `GET /voice-mode/diagnostics` (loopback unless `allowLan`, same origin, 30 requests/min); the route makes no network call of its own.
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:
@@ -399,6 +403,7 @@ Rules starting or ending with ASCII letters/digits match whole words only (`sina
 | `POST /voice-mode/correct` | Pre-send LLM transcript correction (falls back to original text on failure/timeout) |
 | `GET /voice-mode/config` | Client bootstrap configuration snapshot |
 | `GET /voice-mode/voices` | Available voice catalog |
+| `GET /voice-mode/diagnostics` | Maya patch B3: redacted diagnostics (service health, latency p50/p95, model cache, versions); `{active:false}` when remote ASR is not configured |
 
 ---
 

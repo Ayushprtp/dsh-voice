@@ -82,6 +82,8 @@ import { effectiveRemoteAsr, REMOTE_ASR_SETTING_DEFAULTS, REMOTE_ASR_URL_PATTERN
 import { REMOTE_ASR_TEST_PATH, remoteAsrTestHandler } from './remote-asr-route.ts'
 import { ServiceHealth, SERVICE_HEALTH_DEFAULTS, healthTalker, type ServiceHealthConfig } from './service-health.ts'
 import { createHealthWiring } from './service-health-host.ts'
+import { DIAGNOSTICS_PATH, createDiagnosticsRoute, modelDirPresent } from './diagnostics-host.ts'
+import type { DiagnosticsProvider } from './diagnostics.ts'
 
 export const name = 'voice-mode'
 
@@ -1322,6 +1324,8 @@ export function apply(ctx: Context, config: Config): void {
     redact: (t) => redactSecrets(t),
   })
   ctx.effect(() => () => health.dispose())
+  /** Maya patch B3: optional stats providers for the Diagnostics page (policy / audit / router plug in here). */
+  const diagnosticsProviders: DiagnosticsProvider[] = []
   const asr = createAsrRuntime({
     cacheDir: config.cacheDir,
     modelHost: () => vset.modelHost,
@@ -2518,6 +2522,37 @@ export function apply(ctx: Context, config: Config): void {
         respondJson,
         collectBody: (req, res, onBody) => collectBody(req, res, MAX_JSON_BODY, onBody),
         log: (line) => console.log(line),
+      }),
+    }),
+  )
+
+  // Maya patch B3: GET /voice-mode/diagnostics (redacted; `{ active: false }` when no remote service is set).
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: `${base}${DIAGNOSTICS_PATH}`,
+      handler: createDiagnosticsRoute({
+        active: remoteAsrOn,
+        buildTag: BUILD_TAG,
+        services: () => health.snapshot(),
+        latency: () => {
+          const { recent: _recent, ...rest } = latency.snapshot(Date.now())
+          return rest
+        },
+        models: async () => ({
+          ...asr.modelStatus(),
+          tts: {
+            engine: queue.status().engine,
+            vits: await modelDirPresent(config.cacheDir, TTS_MODEL_REPO),
+            kokoroInt8: await modelDirPresent(config.cacheDir, kokoroModelDir('int8')),
+            kokoroFp32: await modelDirPresent(config.cacheDir, kokoroModelDir('fp32')),
+          },
+        }),
+        providers: () => diagnosticsProviders,
+        denyNonLoopback,
+        denyCrossOrigin,
+        rateOk: (req) => limiter.hit(`diagnostics:${clientKey(req)}`, 30, 60000),
+        respondJson,
       }),
     }),
   )

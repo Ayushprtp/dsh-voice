@@ -105,6 +105,20 @@ Without a probe the service is half-open after `downForMs`: the next real reques
 Rule 2: `enabled: 'auto'` (default) = on only when remote ASR is configured. With every remote field
 empty, `ServiceHealth` is a no-op: no probes, no timers, no new spoken lines.
 
+### 4.2 Diagnostics (B3)
+
+Settings → Voice Mode → Advanced → **Diagnostics** appears only when remote ASR is configured. It reads
+`GET /voice-mode/diagnostics` (loopback unless `allowLan`, same origin, 30/min; `{ active: false }` when no
+remote service is configured) and shows: `ServiceHealth.snapshot()` per service (state, failures in a row,
+trips, last error), latency p50/p95 per stage (P1-5 summary, durations only), local model cache
+(zipformer2, VAD, SenseVoice, VITS, Kokoro int8/fp32 downloaded or not), optional providers' snapshots and
+plugin/Node/dsh versions. Other features add stats by pushing `{ name, snapshot() }` into
+`diagnosticsProviders` in `index.ts` (integration point for policy / audit / router counts).
+
+"Copy diagnostics" = markdown summary + JSON. Redaction runs on the host and again in the browser:
+`redactSecrets`, URL credentials / query strings / fragments stripped, secret-like keys and transcript-like
+keys (`…text`, `…heard`, `…sent`, `…transcript`, `…prompt`, …) replaced by `[redacted]`, home dir → `~`.
+
 ## 5. Privacy and trust boundary
 
 - Audio and transcripts go only to the URLs you configure. Nothing is sent off-machine by default.

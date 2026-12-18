@@ -33,6 +33,7 @@ import { computePendingFields } from './effective-pending.ts'
 import { REPLACEMENTS_MAX_PAYLOAD_BYTES, replacementsPayloadBytes } from './asr-replacements.ts'
 import { formatShortcutForDisplay } from './mic-gesture.ts'
 import { RemoteAsrTestButton, RemoteAsrUrlField } from './remote-asr-settings-form.tsx'
+import { DiagnosticsSection } from './diagnostics-view.tsx'
 
 const IS_MAC_UI = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')
 
@@ -3284,6 +3285,9 @@ export function VoiceSettingsCard({
                   {tr('settingsEffectiveNote')}
                 </div>
                 <ModelStatusView />
+                {/* Maya patch B3: Diagnostics (only with remote ASR configured: rule 2, no new UI otherwise). */}
+                {String(value.remoteAsrBaseUrl ?? '').trim() ? <GroupTitle>{tr('secDiagnostics')}</GroupTitle> : null}
+                <DiagnosticsSection enabled={Boolean(String(value.remoteAsrBaseUrl ?? '').trim())} />
               </div>
             ) : null}
           </div>

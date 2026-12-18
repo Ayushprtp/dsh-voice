@@ -1,9 +1,9 @@
-globalThis.__DSHVM_BUILD_TAG__ = "0945050";
+globalThis.__DSHVM_BUILD_TAG__ = "65fc35d";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
-import { dirname as dirname2, join as join5 } from "node:path";
-import { homedir as homedir2 } from "node:os";
+import { dirname as dirname3, join as join6 } from "node:path";
+import { homedir as homedir3 } from "node:os";
 import { rm } from "node:fs/promises";
 
 // src/asr-host.ts
@@ -5382,6 +5382,26 @@ var en = {
   interruptedNotice: "Playback interrupted \u2014 go ahead",
   senseDegradedNotice: "Final-pass model failed to load; temporarily using the backup recogniser (accuracy may drop slightly)",
   remoteAsrUnavailableNotice: "Maya ASR unavailable: that sentence was dropped and not sent",
+  secDiagnostics: "Diagnostics",
+  diagRefresh: "Refresh",
+  diagLoading: "Loading\u2026",
+  diagUnavailable: "Diagnostics unavailable",
+  diagServices: "Services",
+  diagBreakerOff: "circuit breaker off",
+  diagColService: "Service",
+  diagColState: "State",
+  diagColFails: "Fails in a row",
+  diagColTrips: "Trips",
+  diagColLastError: "Last error",
+  diagStateUp: "up",
+  diagStateDown: "down",
+  diagStateHalfOpen: "trial",
+  diagLatency: "Latency p50 / p95 ({turns} turns)",
+  diagModels: "Local model cache",
+  diagDownloaded: "downloaded",
+  diagMissing: "not downloaded",
+  diagProviders: "Policy and stats",
+  diagVersions: "Versions",
   partialFail: "Live captions temporarily unavailable (recognition channel error, retrying)",
   detectFail: "Break-in detection temporarily unavailable (detect channel error, retrying)",
   sseReconnect: "State sync disconnected, reconnecting\u2026",
@@ -7566,6 +7586,145 @@ function createHealthWiring(d) {
   };
 }
 
+// src/diagnostics-host.ts
+import { readdir as readdir2, readFile as readFile2 } from "node:fs/promises";
+import { homedir as homedir2, platform } from "node:os";
+import { dirname as dirname2, join as join5 } from "node:path";
+
+// src/diagnostics.ts
+var SECRET_KEY = /(^|_|-)?(api[-_]?key|apikey|key|token|secret|password|passwd|authorization|auth|cookie|bearer)s?$/i;
+var TEXT_KEY = /(text|texts|transcript|transcripts|heard|sent|caption|captions|prompt|prompts|partial|partials|utterance|utterances|message|messages|content|draft|drafts|preview|said|question|questions|answer|answers)$/i;
+var REDACTED = "[redacted]";
+function stripUrlParts(s) {
+  return s.replace(/\b([a-z][a-z0-9+.-]*:\/\/)([^\s"'<>]*)/gi, (_m, scheme, rest) => {
+    let r = rest.replace(/^[^/@\s]*@/, "");
+    const cut = r.search(/[?#]/);
+    if (cut >= 0) r = r.slice(0, cut);
+    return scheme + r;
+  });
+}
+function redactDiagnosticString(s, home) {
+  let out = redactSecrets(stripUrlParts(s));
+  if (home && home.length > 1) out = out.split(home).join("~");
+  return out;
+}
+function redactDiagnostics(value, home) {
+  const walk = (v, depth) => {
+    if (depth > 8) return "[depth]";
+    if (typeof v === "string") return redactDiagnosticString(v, home);
+    if (typeof v === "number" || typeof v === "boolean" || v === null || v === void 0) return v;
+    if (typeof v === "bigint") return String(v);
+    if (Array.isArray(v)) return v.slice(0, 200).map((x) => walk(x, depth + 1));
+    if (typeof v === "object") {
+      const out = {};
+      let n = 0;
+      for (const [k, x] of Object.entries(v)) {
+        if (++n > 200) break;
+        if (SECRET_KEY.test(k) && typeof x !== "boolean" && typeof x !== "number") out[k] = x === "" || x === null || x === void 0 ? x : REDACTED;
+        else if (TEXT_KEY.test(k) && typeof x !== "boolean" && typeof x !== "number" && x !== null && x !== void 0) out[k] = REDACTED;
+        else out[k] = walk(x, depth + 1);
+      }
+      return out;
+    }
+    return void 0;
+  };
+  return walk(value, 0);
+}
+
+// src/diagnostics-host.ts
+var DIAGNOSTICS_PATH = "/diagnostics";
+var pluginVersionCache;
+async function pluginVersion() {
+  if (pluginVersionCache !== void 0) return pluginVersionCache;
+  try {
+    const j = JSON.parse(await readFile2(new URL("../package.json", import.meta.url), "utf8"));
+    pluginVersionCache = typeof j.version === "string" ? j.version : null;
+  } catch {
+    pluginVersionCache = null;
+  }
+  return pluginVersionCache;
+}
+var dshVersionCache;
+async function dshVersion() {
+  if (dshVersionCache !== void 0) return dshVersionCache;
+  dshVersionCache = null;
+  const env = process.env.DSH_VERSION;
+  if (env && /^[0-9A-Za-z.+-]{1,40}$/.test(env)) return dshVersionCache = env;
+  for (const start of [process.argv[1], process.cwd()]) {
+    let dir = start ? dirname2(start) : "";
+    for (let i = 0; dir && i < 12; i++) {
+      for (const pkg of ["@deepseek-ai/dsh-host-webserver", "@deepseek-ai/dsh"]) {
+        try {
+          const j = JSON.parse(await readFile2(join5(dir, "node_modules", pkg, "package.json"), "utf8"));
+          if (typeof j.version === "string") return dshVersionCache = j.version;
+        } catch {
+        }
+      }
+      const up = dirname2(dir);
+      if (up === dir) break;
+      dir = up;
+    }
+  }
+  return dshVersionCache;
+}
+async function modelDirPresent(cacheDir, repo) {
+  try {
+    return (await readdir2(join5(cacheDir, repo))).length > 0;
+  } catch {
+    return false;
+  }
+}
+async function buildDiagnostics(d) {
+  const now = (d.now ?? Date.now)();
+  const safe = async (fn) => {
+    try {
+      return await fn();
+    } catch (e) {
+      return { error: String(e?.message ?? e) };
+    }
+  };
+  const providers = {};
+  const list = await safe(() => d.providers?.() ?? []);
+  for (const p2 of Array.isArray(list) ? list : []) {
+    if (!p2 || typeof p2.name !== "string" || typeof p2.snapshot !== "function") continue;
+    providers[p2.name.slice(0, 64)] = await safe(() => p2.snapshot());
+  }
+  const payload = {
+    generatedAt: new Date(now).toISOString(),
+    plugin: { name: "dsh-voice-mode", version: await pluginVersion(), buildTag: d.buildTag },
+    runtime: { node: process.version, dsh: await dshVersion(), platform: `${platform()}-${process.arch}` },
+    services: await safe(d.services),
+    latency: await safe(d.latency),
+    models: await safe(d.models),
+    providers
+  };
+  return redactDiagnostics(payload, homedir2());
+}
+function createDiagnosticsRoute(d) {
+  return (req, res) => {
+    if (d.denyNonLoopback(req, res)) return;
+    if (d.denyCrossOrigin(req, res)) return;
+    if (!d.rateOk(req)) {
+      d.respondJson(res, 429, { code: "rate_limited", error: "rate limited" });
+      return;
+    }
+    if (req.method !== "GET") {
+      res.setHeader("allow", "GET");
+      d.respondJson(res, 405, { code: "method_not_allowed", error: "GET required" });
+      return;
+    }
+    res.setHeader("cache-control", "no-store");
+    if (!d.active()) {
+      d.respondJson(res, 200, { active: false });
+      return;
+    }
+    void buildDiagnostics(d).then(
+      (payload) => d.respondJson(res, 200, { active: true, ...payload }),
+      () => d.respondJson(res, 500, { code: "internal", error: "diagnostics failed" })
+    );
+  };
+}
+
 // src/index.ts
 var BUILD_TAG = (() => {
   const v = globalThis.__DSHVM_BUILD_TAG__;
@@ -7600,7 +7759,7 @@ var respondJson2 = (res, status, payload) => {
 var VOICE_SPOKEN_SECTION = "voice-mode:spoken-format";
 var VOICE_SPOKEN_SECTION_ORDER = 10300;
 var inject = ["webServer", "settings", "sessions"];
-var defaultModelCacheDir = () => process.platform === "win32" ? join5(process.env.LOCALAPPDATA ?? join5(homedir2(), "AppData", "Local"), "dsh-voice-mode", "models") : join5(homedir2(), ".cache", "dsh-voice-mode", "models");
+var defaultModelCacheDir = () => process.platform === "win32" ? join6(process.env.LOCALAPPDATA ?? join6(homedir3(), "AppData", "Local"), "dsh-voice-mode", "models") : join6(homedir3(), ".cache", "dsh-voice-mode", "models");
 var VOICE_SETTINGS_DEFAULTS = {
   ttsEngine: "edge",
   kokoroModel: "int8",
@@ -8157,7 +8316,7 @@ function apply(ctx, config) {
     if (loaded.warn) console.warn(`[dsh-voice-mode] ignoring settings overlay ${settingsFile}: ${redactSecrets(loaded.warn)}`);
     let migrated = false;
     if (!loaded.exists) {
-      const legacy = readLegacyVoiceSettings(dirname2(settingsFile), SETTING_KEYS);
+      const legacy = readLegacyVoiceSettings(dirname3(settingsFile), SETTING_KEYS);
       if (Object.keys(legacy).length > 0) {
         loaded.values = legacy;
         migrated = true;
@@ -8213,6 +8372,7 @@ function apply(ctx, config) {
     redact: (t) => redactSecrets(t)
   });
   ctx.effect(() => () => health.dispose());
+  const diagnosticsProviders = [];
   const asr = createAsrRuntime({
     cacheDir: config.cacheDir,
     modelHost: () => vset.modelHost,
@@ -9056,7 +9216,7 @@ function apply(ctx, config) {
             respondJson2(res, 400, { code: "bad_request", error: "invalid json" });
             return;
           }
-          const dirs = engine === "kokoro" ? [kokoroModelDir("int8"), kokoroModelDir("fp32")].map((d) => join5(config.cacheDir, d)) : [join5(config.cacheDir, TTS_MODEL_REPO)];
+          const dirs = engine === "kokoro" ? [kokoroModelDir("int8"), kokoroModelDir("fp32")].map((d) => join6(config.cacheDir, d)) : [join6(config.cacheDir, TTS_MODEL_REPO)];
           void Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))).then(() => {
             if (engineKind === engine) {
               queue.setEngine(makeEngine(engine));
@@ -9132,6 +9292,35 @@ function apply(ctx, config) {
         respondJson: respondJson2,
         collectBody: (req, res, onBody) => collectBody(req, res, MAX_JSON_BODY, onBody),
         log: (line) => console.log(line)
+      })
+    })
+  );
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: "exact",
+      path: `${base}${DIAGNOSTICS_PATH}`,
+      handler: createDiagnosticsRoute({
+        active: remoteAsrOn,
+        buildTag: BUILD_TAG,
+        services: () => health.snapshot(),
+        latency: () => {
+          const { recent: _recent, ...rest } = latency.snapshot(Date.now());
+          return rest;
+        },
+        models: async () => ({
+          ...asr.modelStatus(),
+          tts: {
+            engine: queue.status().engine,
+            vits: await modelDirPresent(config.cacheDir, TTS_MODEL_REPO),
+            kokoroInt8: await modelDirPresent(config.cacheDir, kokoroModelDir("int8")),
+            kokoroFp32: await modelDirPresent(config.cacheDir, kokoroModelDir("fp32"))
+          }
+        }),
+        providers: () => diagnosticsProviders,
+        denyNonLoopback,
+        denyCrossOrigin,
+        rateOk: (req) => limiter.hit(`diagnostics:${clientKey(req)}`, 30, 6e4),
+        respondJson: respondJson2
       })
     })
   );

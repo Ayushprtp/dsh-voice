@@ -362,6 +362,10 @@ Maya 补丁 B4。远程语音服务连续失败 `failuresToTrip` 次（默认 3�
 
 跟踪的服务：`maya-stt`、`maya-tts-http`、`maya-tts-ws`、`talker`（talker 故障不播报：调用方本就会改读模板）。打断与中止从不计为失败。
 
+### 诊断页（Maya B3）
+
+**设置 → 语音模式 → 高级 → 诊断**（仅在配置了远程识别时显示）列出各服务健康（`maya-stt`、`maya-tts-http`、`maya-tts-ws`、`talker`：状态、连续失败、熔断次数、最近错误）、各阶段延迟 p50/p95（P1-5）、本地模型下载情况（zipformer2、Silero VAD、SenseVoice、VITS、Kokoro）、可选统计提供方（如安装了策略功能时的判定计数）以及插件版本/构建、Node 与 dsh 版本。**复制诊断**把 markdown 摘要与 JSON 复制到剪贴板，便于报告问题。宿主与浏览器各脱敏一次：密钥与令牌、URL 凭据与查询串、任何转写文本（从不包含用户说的话）。数据来自 `GET /voice-mode/diagnostics`（除非 `allowLan` 否则仅回环、同源、每分钟 30 次）；该路由自身不发起任何网络请求。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：
@@ -398,6 +402,7 @@ Maya 补丁 B4。远程语音服务连续失败 `failuresToTrip` 次（默认 3�
 | `POST /voice-mode/correct` | 发送前轻量大模型文本纠错接口（失败或超时自动回退原文） |
 | `GET /voice-mode/config` | 客户端启动运行参数快照 |
 | `GET /voice-mode/voices` | 获取当前可用音色目录 |
+| `GET /voice-mode/diagnostics` | Maya 补丁 B3：脱敏诊断（服务健康、延迟 p50/p95、模型缓存、版本）；未配置远程识别时只回 `{active:false}` |
 
 ---
 
