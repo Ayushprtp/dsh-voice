@@ -41,3 +41,24 @@ wrapper on HTTP + stream paths, optional-member mirroring, real request body via
 **Open risks / human**
 - Choose the map (which voice for whisper, whether "haha," sounds right) by listening; nothing is on by default.
 - Switching voice mid-answer may sound like a different speaker; keep it to rare tags.
+
+## D2 — Echo and noise (everything possible without real devices)
+
+**What changed**
+- Audit: mic constraints kept (AEC on, NS/AGC off, mono); documented why in `docs/maya-integration.md` §6c.
+- New `src/device-profile.ts`: `classifyDevice`, `bargeInFloors`, `applyBargeInFloors`, `detectDeviceProfile`
+  (enumerateDevices only, bounded, never throws), `deviceTuningActive`.
+- Client: enter flow applies the floors to the echo gate and the barge-in confirm frames only when the host
+  sends `deviceTuning: true`; the effective values go to the ASR engine, the debug log and the fixture
+  recorder. Settings: device hint under the barge-in option (zh + en strings).
+- Host: config key `deviceTuning` (default `auto`), flag in `/config` and `GET /settings` only when on.
+- New `docs/maya-aec-checklist.md` for the human device checks.
+
+**Tests**: `test/device-profile.test.mjs` — 14 classification cases (Chrome/Edge Windows, Chrome macOS,
+Android, iPhone, Electron, Bluetooth, HDMI, no labels), floors, raise-only application, detection with
+default devices / no mediaDevices / throwing / hanging enumerateDevices, rule 2, wiring and the capture
+constraints.
+
+**NOT done (needs a human):** real-device AEC verification on Chrome, Edge, Android Chrome over Tailscale
+HTTPS and dsh Desktop with headset and speaker — fill in the checklist. The floor values (8/9 dB,
+0.3/0.4 s) are first guesses until then.

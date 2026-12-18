@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "ba49f68";
+globalThis.__DSHVM_BUILD_TAG__ = "46a4f70";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -6497,6 +6497,9 @@ var en = {
   voiceHintChineseVoice: "Note: this is a Chinese voice. For English replies, pick an English voice (en-\u2026) from the list.",
   // Maya patch P0-4
   voiceHintHinglishChineseVoice: "Warning: spoken progress/attention lines are in Hinglish (progressSpeech.language is hinglish or auto) and a Chinese voice cannot pronounce Hinglish. Pick an English or Hindi voice (e.g. en-IN-\u2026, hi-IN-\u2026) or set language to en.",
+  deviceHintMobile: "This device: phone. Barge-in is stricter (echo gate at least 9 dB, at least 0.4 s of speech) so the speaker does not interrupt itself. A headset works best.",
+  deviceHintSpeaker: "This device: speakers. Barge-in is stricter (echo gate at least 8 dB, at least 0.3 s of speech). A headset works best, or use manual barge-in.",
+  deviceHintHeadset: "This device: headset. Your barge-in settings are used as they are.",
   voiceHintEnglishVoice: "Note: this is an English voice and reads Chinese replies poorly. For Chinese conversations, pick a Chinese voice (zh-\u2026).",
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: "Remote speech recognition (Maya)",
@@ -7386,6 +7389,13 @@ var MayaEmotionEngine = class {
     return this.inner.prepare();
   }
 };
+
+// src/device-profile.ts
+function deviceTuningActive(cfg, remoteAsrOn) {
+  const e = cfg?.enabled ?? "auto";
+  return e === true || e === "auto" && remoteAsrOn;
+}
+var DEVICE_TUNING_DEFAULTS = Object.freeze({ enabled: "auto" });
 
 // src/engine-rebuild.ts
 function stableApiKeys(m) {
@@ -8291,6 +8301,9 @@ var MayaEmotionSchema = z2.object({
   enabled: z2.union([z2.boolean(), z2.const("auto")]).default(MAYA_EMOTION_DEFAULTS.enabled).description("'auto' = only when mayaTts.stream is on. With an empty map nothing changes."),
   map: z2.dict(MayaEmotionEntrySchema).default({}).description("Keys: laugh, sigh, emphasis, whisper, break. Tags without an entry keep today's behaviour (stripped).")
 });
+var DeviceTuningSchema = z2.object({
+  enabled: z2.union([z2.boolean(), z2.const("auto")]).default(DEVICE_TUNING_DEFAULTS.enabled).description("Speakers: echo gate \u2265 8 dB and \u2265 0.3 s of speech before barge-in; phones: \u2265 9 dB and \u2265 0.4 s; headsets unchanged. 'auto' = only when remoteAsr is configured.")
+});
 var TalkerSchema = z2.object({
   baseUrl: z2.string().default(TALKER_DEFAULTS.baseUrl).description("OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model)."),
   model: z2.string().default(TALKER_DEFAULTS.model).description("Model name for the OpenAI-compatible endpoint, e.g. qwen4-35b-a3b."),
@@ -8374,6 +8387,7 @@ var Config = z2.object({
   turnSummary: TurnSummarySchema,
   speechNormalize: SpeechNormalizeSchema,
   mayaEmotion: MayaEmotionSchema,
+  deviceTuning: DeviceTuningSchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -9125,7 +9139,9 @@ function apply(ctx, config) {
           // （插件升级后只刷新页面不重启宿主时，宿主侧修复不会生效，需明确提示）。
           buildTag: BUILD_TAG,
           // Maya patch P2-9: present only when on (payload unchanged when off).
-          ...status.enabled() ? { statusSpeech: true } : {}
+          ...status.enabled() ? { statusSpeech: true } : {},
+          // Maya patch D2: same rule (absent when off).
+          ...deviceTuningActive(config.deviceTuning, remoteAsrOn()) ? { deviceTuning: true } : {}
         });
       }
     })
@@ -9649,7 +9665,7 @@ function apply(ctx, config) {
         if (denyNonLoopback(req, res)) return;
         if (req.method === "GET") {
           const view = buildSettingsGetView(vset, config);
-          respondJson2(res, 200, { managedBy: settingsScopeRef ? "dsh" : "plugin", ...view, ...mayaSettingsView(config.progressSpeech, config.attentionSpeech, remoteAsrOn()) });
+          respondJson2(res, 200, { managedBy: settingsScopeRef ? "dsh" : "plugin", ...view, ...mayaSettingsView(config.progressSpeech, config.attentionSpeech, remoteAsrOn()), ...deviceTuningActive(config.deviceTuning, remoteAsrOn()) ? { deviceTuning: true } : {} });
           return;
         }
         if (req.method !== "POST") {
@@ -9997,6 +10013,7 @@ function ttsDebug(line) {
 export {
   AttentionSpeechSchema,
   Config,
+  DeviceTuningSchema,
   MayaEmotionSchema,
   MayaTtsSchema,
   MimoTtsConfig,

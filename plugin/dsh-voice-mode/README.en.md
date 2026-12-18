@@ -389,6 +389,24 @@ Maya patch D3 (ADR-0007). Maya TTS has no style or emotion control: it ignores `
 
 The default map is empty: nothing changes (neutral). Tags without an entry keep today's behaviour. A `voice` that the server does not know fails that sentence with HTTP 400 (then the engine's normal fallback applies), so take names from `GET /v1/voices`.
 
+### Barge-in per device: headset vs speaker, phone vs desktop (`deviceTuning`)
+
+Maya patch D2. On a laptop speaker or a phone on speaker, the AI's own voice leaks into the mic and can interrupt it. When `deviceTuning` is on (default `auto` = only with `remoteAsr`), the browser classifies the device from the default input/output device names and the user agent, and barge-in gets stricter **floors** (never lower than your own setting):
+
+| Device | Echo gate (`echoGateDb`) at least | Speech before barge-in at least |
+|---|---|---|
+| Headset | your setting | your setting |
+| Desktop / laptop speakers | 8 dB | 0.3 s |
+| Phone (not on a headset) | 9 dB | 0.4 s |
+| Unknown (no device names yet) | your setting | your setting |
+
+```yaml
+    deviceTuning:
+      enabled: auto    # auto = only with remoteAsr; true = always; false = off
+```
+
+Settings → Voice shows the detected device under the barge-in option. The microphone request is unchanged: echo cancellation on, noise suppression and auto gain off (they would break the linear echo path the echo canceller needs). Device names are empty until the mic was allowed once, and Android Chrome does not list output devices, so the classification is a best guess. **Whether echo cancellation really works on a device is a human check:** see `docs/maya-aec-checklist.md` (Chrome, Edge, Android Chrome over Tailscale, dsh Desktop; headset and speaker).
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:

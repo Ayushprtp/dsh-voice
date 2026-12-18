@@ -162,6 +162,24 @@ place of a tag, `instructions` on the HTTP path only (Maya ignores it; OpenAI `g
 `style` reserved. Real check: `laugh → "haha,"` came back as "हाँ हाँ"; `whisper → Vaidehi` and
 `break → ","` synthesised and transcribed correctly. Default map empty → engine not wrapped → no change.
 
+## 6c. Echo and noise per device (D2, `deviceTuning`)
+
+Audit of the capture path: `getUserMedia` asks for `echoCancellation: true`, `noiseSuppression: false`,
+`autoGainControl: false`, mono (upstream choice, kept: NS/AGC are non-linear and break the linear echo path
+for both the browser AEC and the plugin's NLMS canceller). After the mic opens, `echoCancellation` from
+`track.getSettings()` decides `detect` barge-in (false → manual).
+
+D2 adds device classification (`src/device-profile.ts`, browser-side, no permission prompt:
+`enumerateDevices` only, 300 ms cap) and barge-in floors: speakers 8 dB / 3 frames (0.3 s), phones
+9 dB / 4 frames (0.4 s), headsets and unknown desktops unchanged. The host only sends `deviceTuning: true` in
+`/config` and `GET /settings` when on (absent = upstream path). Classification is a heuristic on device names
+(empty before the first mic permission; Android Chrome lists no outputs). The device form ("phone") is
+always known from the user agent, so phones get the floor even without names.
+
+**Not verified here:** native AEC quality on real devices. That is the human checklist
+`docs/maya-aec-checklist.md` (11 rows: Chrome/Edge/macOS Chrome desktop, Android Chrome over Tailscale,
+dsh Desktop; headset vs speaker). The floor values are first guesses to be tuned from that checklist.
+
 ## 7. Human checkpoints
 
 | Step | Owner |
@@ -171,3 +189,4 @@ place of a tag, `instructions` on the HTTP path only (Maya ignores it; OpenAI `g
 | 10-minute real voice session (Hindi + English) with telemetry on | human |
 | Approve the merge and push | human |
 | Any default that sends data off-machine | human |
+| Fill in the AEC device checklist (`docs/maya-aec-checklist.md`) | human |

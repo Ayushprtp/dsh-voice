@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "ba49f68";
+globalThis.__DSHVM_BUILD_TAG__ = "46a4f70";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -2199,6 +2199,65 @@ function createAsrEngine(config, sessionId) {
   };
 }
 
+// src/device-profile.ts
+var HEADSET_RE = /\b(head ?set|head ?phones?|ear ?phones?|ear ?buds?|airpods|buds\d*|hands-?free|bluetooth|bt|jabra|plantronics|poly|sennheiser|bose|beats|sony wh|wh-\d|wf-\d|hyperx|steelseries|corsair|logitech h\d+|usb headset)\b/i;
+var SPEAKER_RE = /\b(speakers?|speakerphone|loudspeaker|built-?in|internal|realtek|macbook|laptop|monitor|hdmi|displayport|display audio|tv)\b/i;
+var MOBILE_UA_RE = /\b(Android|iPhone|iPad|iPod|Mobile|Mobi)\b/;
+function classifyDevice(input) {
+  const ua = input.userAgent ?? "";
+  const form = input.uaMobile === true || MOBILE_UA_RE.test(ua) && !/\bElectron\//.test(ua) ? "mobile" : "desktop";
+  const out = (input.outputLabel ?? "").trim();
+  const inp = (input.inputLabel ?? "").trim();
+  if (out && HEADSET_RE.test(out)) return { form, route: "headset", basis: out };
+  if (out && SPEAKER_RE.test(out)) return { form, route: "speaker", basis: out };
+  if (inp && HEADSET_RE.test(inp)) return { form, route: "headset", basis: inp };
+  if (inp && SPEAKER_RE.test(inp)) return { form, route: "speaker", basis: inp };
+  return { form, route: "unknown", basis: "" };
+}
+var BARGE_IN_FLOORS = {
+  speaker: { echoGateDb: 8, confirmFrames: 3 },
+  mobile: { echoGateDb: 9, confirmFrames: 4 }
+};
+function bargeInFloors(p) {
+  if (p.route === "headset") return { echoGateDb: 0, confirmFrames: 0 };
+  if (p.form === "mobile") return { ...BARGE_IN_FLOORS.mobile };
+  if (p.route === "speaker") return { ...BARGE_IN_FLOORS.speaker };
+  return { echoGateDb: 0, confirmFrames: 0 };
+}
+function applyBargeInFloors(user, floors) {
+  return {
+    echoGateDb: Math.min(12, Math.max(user.echoGateDb, floors.echoGateDb)),
+    confirmFrames: Math.max(user.confirmFrames, floors.confirmFrames)
+  };
+}
+function deviceHintKey(p) {
+  if (p.route === "headset") return "deviceHintHeadset";
+  if (p.form === "mobile") return "deviceHintMobile";
+  if (p.route === "speaker") return "deviceHintSpeaker";
+  return null;
+}
+function pickDefault(devices, kind) {
+  const of = devices.filter((d) => d.kind === kind);
+  const def = of.find((d) => d.deviceId === "default") ?? of.find((d) => d.label);
+  return def?.label ?? "";
+}
+async function detectDeviceProfile(nav, timeoutMs = 300) {
+  const base = { userAgent: nav?.userAgent ?? "", uaMobile: nav?.userAgentData?.mobile };
+  const enumerate = nav?.mediaDevices?.enumerateDevices;
+  if (typeof enumerate !== "function") return classifyDevice(base);
+  try {
+    const devices = await Promise.race([
+      enumerate.call(nav.mediaDevices),
+      new Promise((resolve2) => setTimeout(() => resolve2(null), timeoutMs))
+    ]);
+    if (!Array.isArray(devices)) return classifyDevice(base);
+    return classifyDevice({ ...base, inputLabel: pickDefault(devices, "audioinput"), outputLabel: pickDefault(devices, "audiooutput") });
+  } catch {
+    return classifyDevice(base);
+  }
+}
+var DEVICE_TUNING_DEFAULTS = Object.freeze({ enabled: "auto" });
+
 // src/aec.ts
 var DEFAULT_FILTER_LENGTH = 256;
 var DEFAULT_DELAY = 64;
@@ -2832,6 +2891,9 @@ var zh = {
   voiceHintChineseVoice: "\u63D0\u793A\uFF1A\u5F53\u524D\u662F\u4E2D\u6587\u97F3\u8272\uFF1B\u82E5\u4E3B\u8981\u7528\u82F1\u6587\u5BF9\u8BDD\uFF0C\u5EFA\u8BAE\u5728\u5217\u8868\u4E2D\u9009\u62E9\u82F1\u6587\u97F3\u8272\uFF08en-\u2026\uFF09\u3002",
   // Maya patch P0-4
   voiceHintHinglishChineseVoice: "\u8B66\u544A\uFF1A\u8BED\u97F3\u8FDB\u5EA6/\u63D0\u9192\u64AD\u62A5\u4E3A Hinglish\uFF08progressSpeech.language \u4E3A hinglish \u6216 auto\uFF09\uFF0C\u4E2D\u6587\u97F3\u8272\u8BFB\u4E0D\u51C6 Hinglish\u3002\u8BF7\u9009\u62E9\u82F1\u6587\u6216\u5370\u5730\u8BED\u97F3\u8272\uFF08\u5982 en-IN-\u2026\u3001hi-IN-\u2026\uFF09\uFF0C\u6216\u628A language \u8BBE\u4E3A en\u3002",
+  deviceHintMobile: "\u672C\u8BBE\u5907\uFF1A\u624B\u673A\u3002\u6253\u65AD\u66F4\u4E25\u683C\uFF08\u56DE\u58F0\u95E8\u9650\u81F3\u5C11 9 dB\u3001\u81F3\u5C11 0.4 s \u4EBA\u58F0\uFF09\uFF0C\u4EE5\u514D\u5916\u653E\u56DE\u58F0\u81EA\u6253\u65AD\u3002\u6234\u8033\u673A\u6548\u679C\u6700\u597D\u3002",
+  deviceHintSpeaker: "\u672C\u8BBE\u5907\uFF1A\u5916\u653E\u626C\u58F0\u5668\u3002\u6253\u65AD\u66F4\u4E25\u683C\uFF08\u56DE\u58F0\u95E8\u9650\u81F3\u5C11 8 dB\u3001\u81F3\u5C11 0.3 s \u4EBA\u58F0\uFF09\u3002\u6234\u8033\u673A\u6548\u679C\u6700\u597D\uFF0C\u6216\u6539\u7528\u624B\u52A8\u6253\u65AD\u3002",
+  deviceHintHeadset: "\u672C\u8BBE\u5907\uFF1A\u8033\u673A\u3002\u4F7F\u7528\u4F60\u7684\u6253\u65AD\u8BBE\u7F6E\uFF0C\u4E0D\u989D\u5916\u6536\u7D27\u3002",
   voiceHintEnglishVoice: "\u63D0\u793A\uFF1A\u5F53\u524D\u662F\u82F1\u6587\u97F3\u8272\uFF0C\u6717\u8BFB\u4E2D\u6587\u56DE\u590D\u6548\u679C\u4E0D\u4F73\uFF1B\u4E2D\u6587\u5BF9\u8BDD\u5EFA\u8BAE\u9009\u62E9\u4E2D\u6587\u97F3\u8272\uFF08zh-\u2026\uFF09\u3002",
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: "\u8FDC\u7A0B\u8BED\u97F3\u8BC6\u522B\uFF08Maya\uFF09",
@@ -3302,6 +3364,9 @@ var en = {
   voiceHintChineseVoice: "Note: this is a Chinese voice. For English replies, pick an English voice (en-\u2026) from the list.",
   // Maya patch P0-4
   voiceHintHinglishChineseVoice: "Warning: spoken progress/attention lines are in Hinglish (progressSpeech.language is hinglish or auto) and a Chinese voice cannot pronounce Hinglish. Pick an English or Hindi voice (e.g. en-IN-\u2026, hi-IN-\u2026) or set language to en.",
+  deviceHintMobile: "This device: phone. Barge-in is stricter (echo gate at least 9 dB, at least 0.4 s of speech) so the speaker does not interrupt itself. A headset works best.",
+  deviceHintSpeaker: "This device: speakers. Barge-in is stricter (echo gate at least 8 dB, at least 0.3 s of speech). A headset works best, or use manual barge-in.",
+  deviceHintHeadset: "This device: headset. Your barge-in settings are used as they are.",
   voiceHintEnglishVoice: "Note: this is an English voice and reads Chinese replies poorly. For Chinese conversations, pick a Chinese voice (zh-\u2026).",
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: "Remote speech recognition (Maya)",
@@ -7041,11 +7106,14 @@ function VoiceSettingsCard({
     return out;
   };
   const [mayaView, setMayaView] = (0, import_react3.useState)(null);
+  const [deviceHint, setDeviceHint] = (0, import_react3.useState)(null);
   const refreshSecretKeys = () => {
     void fetch(location.origin + BASE_PATH2 + "/settings", { signal: AbortSignal.timeout(8e3) }).then(
       (res) => res.ok ? res.json() : null
     ).then((data) => {
       setMayaView(data?.maya && typeof data.maya === "object" ? data.maya : null);
+      if (data?.deviceTuning === true) void detectDeviceProfile(navigator).then((p) => setDeviceHint(deviceHintKey(p)));
+      else setDeviceHint(null);
       if (data?.keys) {
         setSecretKeys({
           openaiApiKey: Boolean(data.keys.openaiApiKey),
@@ -7200,7 +7268,8 @@ function VoiceSettingsCard({
                 ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 11.5, lineHeight: "17px", color: t2.term }, children: value.bargeInMode === "auto" ? t("bargeInInlineAuto") : value.bargeInMode === "manual" ? IS_MAC_UI ? t("bargeInInlineManualMac") : t("bargeInInlineManual") : t("bargeInInlineDetect") })
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 11.5, lineHeight: "17px", color: t2.term }, children: value.bargeInMode === "auto" ? t("bargeInInlineAuto") : value.bargeInMode === "manual" ? IS_MAC_UI ? t("bargeInInlineManualMac") : t("bargeInInlineManual") : t("bargeInInlineDetect") }),
+            deviceHint && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { fontSize: 11.5, lineHeight: "17px", color: t2.term }, children: t(deviceHint === "deviceHintMobile" ? "deviceHintMobile" : deviceHint === "deviceHintSpeaker" ? "deviceHintSpeaker" : "deviceHintHeadset") })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Row, { name: "silenceMs", desc: t("descSilence"), children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(NumberField, { score: scope, field: "silenceMs", value: value.silenceMs ?? 1500, min: 500, max: 3e4, step: 100 }) }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(GroupTitle, { children: t("secShortcut") }),
@@ -10068,6 +10137,7 @@ function MicButton({
         bargeInSalvage: c.bargeInSalvage !== false,
         llmCorrect: c.llmCorrect === true,
         ...c.statusSpeech === true ? { statusSpeech: true } : {},
+        ...c.deviceTuning === true ? { deviceTuning: true } : {},
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
         yieldMs: typeof c.yieldMs === "number" && c.yieldMs >= 500 && c.yieldMs <= 3e3 ? c.yieldMs : 1500,
         // 批 B：5 ASR 字段透传（host /config handler 在 c2120d9 已透传 4 字段，本批补 senseVoice + 客户端白名单对齐）。
@@ -10472,6 +10542,11 @@ function MicButton({
         if (localRef.current === "off") void bus.exit(sid);
         return;
       }
+      const deviceProfile = cfg.deviceTuning === true ? await detectDeviceProfile(navigator) : null;
+      if (deviceProfile && enterEpochRef.current !== myEnter) {
+        if (localRef.current === "off") void bus.exit(sid);
+        return;
+      }
       const basePath = cfg.basePath;
       if (cfg.readAloud !== "off" && cfg.ttsNeedsKey === true && cfg.ttsKeyPresent === false) {
         bus.setUi({ notice: t("ttsKeyMissingNotice") });
@@ -10480,7 +10555,11 @@ function MicButton({
       }
       const silenceMs = cfg.silenceMs;
       const interruptLevel = cfg.interruptLevel;
-      const confirmFrames = INT_CONFIRM_FRAMES[interruptLevel] ?? 2;
+      const tuned = applyBargeInFloors(
+        { echoGateDb: cfg.echoGateDb, confirmFrames: INT_CONFIRM_FRAMES[interruptLevel] ?? 2 },
+        deviceProfile ? bargeInFloors(deviceProfile) : { echoGateDb: 0, confirmFrames: 0 }
+      );
+      const confirmFrames = tuned.confirmFrames;
       try {
         const snap = scope?.getSnapshot?.();
         const sv = snap && snap.status === "ready" && snap.value ? snap.value : {};
@@ -10553,8 +10632,9 @@ function MicButton({
         build: BUILD_TAG,
         mode: cfg.mode,
         bargeInMode,
-        echoGateDb: cfg.echoGateDb,
+        echoGateDb: tuned.echoGateDb,
         interruptLevel,
+        ...deviceProfile ? { device: `${deviceProfile.form}/${deviceProfile.route}` } : {},
         silenceMs,
         sessionId: sid
       });
@@ -10611,7 +10691,7 @@ function MicButton({
           // once 的采音/断句/唤醒词与 toggle 完全一致，区别只在定稿后的收尾（见 onSegment）
           mode: cfg.mode === "hold" ? "hold" : "toggle",
           wakeWord: cfg.wakeWord,
-          echoGateDb: cfg.echoGateDb,
+          echoGateDb: tuned.echoGateDb,
           // 批 7N（ADR-0006）：打断方式透传——manual 时 handleAudio 仅在 holdActive 期间入流。
           bargeInMode: cfg.bargeInMode,
           echo: bus.echoForAsr(),
@@ -10741,7 +10821,7 @@ function MicButton({
         build: BUILD_TAG,
         mode: cfg.mode,
         bargeInMode,
-        echoGateDb: cfg.echoGateDb,
+        echoGateDb: tuned.echoGateDb,
         interruptLevel
       });
       engine.onTelemetry((e) => bus.stampTelemetry(e.stage, e.at));

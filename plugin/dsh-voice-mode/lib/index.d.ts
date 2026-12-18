@@ -284,3 +284,14 @@ export declare const MayaEmotionSchema: z<MayaEmotionConfig>
 export interface Config {
   mayaEmotion: MayaEmotionConfig
 }
+
+/** Maya patch D2: per-device barge-in floors (auto = only with remoteAsr). */
+export interface DeviceTuningConfig {
+  enabled: boolean | 'auto'
+}
+
+export declare const DeviceTuningSchema: z<DeviceTuningConfig>
+
+export interface Config {
+  deviceTuning: DeviceTuningConfig
+}

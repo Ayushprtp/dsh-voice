@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from 'react'
 import { t as tr, useLang, activeLocale, type TKey } from './i18n.ts'
 import { errorText } from './error-text.ts'
 import { hinglishVoiceWarning } from './spoken-language.ts'
+import { detectDeviceProfile, deviceHintKey } from './device-profile.ts'
 import { edgeAllOptions, edgeCommonOptions, hostOptions, kokoroOptions, vitsOptions, voiceLangHint, type EdgeRawVoice } from './voice-labels.ts'
 import { MIMO_VOICES } from './voice-catalog.ts'
 
@@ -2675,6 +2676,8 @@ export function VoiceSettingsCard({
   }
   /** Maya patch P0-4: optional `maya` block of GET /settings (present only when spoken lines are active). */
   const [mayaView, setMayaView] = useState<{ speechLanguage?: unknown; spokenLinesActive?: unknown } | null>(null)
+  /** Maya patch D2: device hint under barge-in (only when GET /settings says deviceTuning is on). */
+  const [deviceHint, setDeviceHint] = useState<'deviceHintMobile' | 'deviceHintSpeaker' | 'deviceHintHeadset' | null>(null)
   const refreshSecretKeys = (): void => {
     void fetch(location.origin + BASE_PATH + '/settings', { signal: AbortSignal.timeout(8000) })
       .then((res) =>
@@ -2683,11 +2686,14 @@ export function VoiceSettingsCard({
               keys?: { openaiApiKey?: boolean; mimoApiKey?: boolean; openaiApiKeys?: Record<string, boolean>; remoteAsrApiKey?: boolean }
               keysFromConfig?: { openaiApiKey?: boolean; mimoApiKey?: boolean; openaiApiKeys?: Record<string, boolean>; remoteAsrApiKey?: boolean }
               maya?: { speechLanguage?: unknown; spokenLinesActive?: unknown }
+              deviceTuning?: unknown
             }>)
           : null,
       )
       .then((data) => {
         setMayaView(data?.maya && typeof data.maya === 'object' ? data.maya : null)
+        if (data?.deviceTuning === true) void detectDeviceProfile(navigator).then((p) => setDeviceHint(deviceHintKey(p)))
+        else setDeviceHint(null)
         if (data?.keys) {
           setSecretKeys({
             openaiApiKey: Boolean(data.keys.openaiApiKey),
@@ -2915,6 +2921,7 @@ export function VoiceSettingsCard({
                           : tr('bargeInInlineManual')
                         : tr('bargeInInlineDetect')}
                   </span>
+                  {deviceHint && <span style={{ fontSize: 11.5, lineHeight: '17px', color: t.term }}>{tr(deviceHint === 'deviceHintMobile' ? 'deviceHintMobile' : deviceHint === 'deviceHintSpeaker' ? 'deviceHintSpeaker' : 'deviceHintHeadset')}</span>}
                 </Row>
                 <Row name="silenceMs" desc={tr('descSilence')}>
                   <NumberField score={scope} field="silenceMs" value={value.silenceMs ?? 1500} min={500} max={30000} step={100} />

@@ -73,6 +73,7 @@ import { correctText } from './llm-correct.ts'
 import { OPENAI_PRESETS, OpenAiTtsEngine, presetRequiresKey } from './tts-openai.ts'
 import { MayaStreamTtsEngine, mayaStreamUrl } from './tts-maya-stream.ts'
 import { MayaEmotionEngine, MAYA_EMOTION_DEFAULTS, mayaEmotionActive, type MayaEmotionConfig } from './maya-emotion.ts'
+import { DEVICE_TUNING_DEFAULTS, deviceTuningActive, type DeviceTuningConfig } from './device-profile.ts'
 import { resolveOnlineTts } from './online-tts.ts'
 import { engineRebuildReason } from './engine-rebuild.ts'
 import { applyClearSecrets, buildSettingsGetView, mergePresetApiKeys } from './settings-view.ts'
@@ -646,6 +647,8 @@ export interface Config {
   speechNormalize: SpeechNormalizeConfig
   /** Maya patch D3: emotion tags → Maya voice / spoken text (auto = only with mayaTts.stream; empty map = no change). */
   mayaEmotion: MayaEmotionConfig
+  /** Maya patch D2: stricter barge-in floors on speakers / phones (auto = only with remoteAsr). */
+  deviceTuning: DeviceTuningConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -789,6 +792,11 @@ export const MayaEmotionSchema: z<MayaEmotionConfig> = z.object({
   map: z.dict(MayaEmotionEntrySchema).default({}).description('Keys: laugh, sigh, emphasis, whisper, break. Tags without an entry keep today\'s behaviour (stripped).'),
 })
 
+/** Maya patch D2: per-device barge-in floors (client side; the host only says whether they are on). */
+export const DeviceTuningSchema: z<DeviceTuningConfig> = z.object({
+  enabled: z.union([z.boolean(), z.const('auto')]).default(DEVICE_TUNING_DEFAULTS.enabled).description("Speakers: echo gate ≥ 8 dB and ≥ 0.3 s of speech before barge-in; phones: ≥ 9 dB and ≥ 0.4 s; headsets unchanged. 'auto' = only when remoteAsr is configured."),
+})
+
 /** Maya patch P2-9/P2-10: optional talker LLM (empty baseUrl = dsh llm service with the default model). */
 export const TalkerSchema: z<TalkerConfig> = z.object({
   baseUrl: z.string().default(TALKER_DEFAULTS.baseUrl).description('OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model).'),
@@ -913,6 +921,7 @@ export const Config: z<Config> = z.object({
   turnSummary: TurnSummarySchema,
   speechNormalize: SpeechNormalizeSchema,
   mayaEmotion: MayaEmotionSchema,
+  deviceTuning: DeviceTuningSchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -1955,6 +1964,8 @@ export function apply(ctx: Context, config: Config): void {
             buildTag: BUILD_TAG,
             // Maya patch P2-9: present only when on (payload unchanged when off).
             ...(status.enabled() ? { statusSpeech: true } : {}),
+            // Maya patch D2: same rule (absent when off).
+            ...(deviceTuningActive(config.deviceTuning, remoteAsrOn()) ? { deviceTuning: true } : {}),
           })
       },
     }),
@@ -2655,7 +2666,7 @@ export function apply(ctx: Context, config: Config): void {
           // 密钥字段**永不回传**（ADR-0013）：空串表示「未在此层覆盖」，由 has* 说明是否已配置。
           // 组装逻辑收敛在 settings-view.buildSettingsGetView（行数守卫见 settings-store.test.mjs）。
           const view = buildSettingsGetView(vset, config)
-          respondJson(res, 200, { managedBy: settingsScopeRef ? 'dsh' : 'plugin', ...view, ...mayaSettingsView(config.progressSpeech, config.attentionSpeech, remoteAsrOn()) })
+          respondJson(res, 200, { managedBy: settingsScopeRef ? 'dsh' : 'plugin', ...view, ...mayaSettingsView(config.progressSpeech, config.attentionSpeech, remoteAsrOn()), ...(deviceTuningActive(config.deviceTuning, remoteAsrOn()) ? { deviceTuning: true } : {}) })
           return
         }
         // 同 I2 铁律：错误响应走 respondJson，不留隐式头三段式（第三方 gzip 包装器下断链）。

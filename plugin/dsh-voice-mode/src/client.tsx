@@ -11,6 +11,7 @@
 import * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { createAsrEngine, type AsrEngine, type AsrState, type EchoRefSource } from './asr.ts'
+import { applyBargeInFloors, bargeInFloors, detectDeviceProfile, type DeviceProfile } from './device-profile.ts'
 import { NlmsAec, estimateBulkDelay } from './aec.ts'
 import { resampleLinear } from './resample.ts'
 import { fixtureRecorder } from './fixture-recorder.ts'
@@ -2561,6 +2562,8 @@ interface VoiceBootConfig {
   llmCorrect: boolean
   /** Maya patch P2-9: host answers status questions (present only when on). */
   statusSpeech?: boolean
+  /** Maya patch D2: per-device barge-in floors (present only when the host turns them on). */
+  deviceTuning?: boolean
   /** 批 G 任务 3：让位窗口时长（ms，500-3000，默认 1500）。onBackchannel 命中后 TTS 丢帧持续时间。 */
   yieldMs: number
   /** 批 B：ITN（逆文本规范化：口语数字 → 书面数字；默认 true）。 */
@@ -3041,6 +3044,7 @@ export function MicButton({
         bargeInSalvage: c.bargeInSalvage !== false,
         llmCorrect: c.llmCorrect === true,
         ...(c.statusSpeech === true ? { statusSpeech: true } : {}),
+        ...(c.deviceTuning === true ? { deviceTuning: true } : {}),
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
         yieldMs: typeof c.yieldMs === 'number' && c.yieldMs >= 500 && c.yieldMs <= 3000 ? c.yieldMs : 1500,
         // 批 B：5 ASR 字段透传（host /config handler 在 c2120d9 已透传 4 字段，本批补 senseVoice + 客户端白名单对齐）。
@@ -3554,6 +3558,12 @@ export function MicButton({
         if (localRef.current === 'off') void bus.exit(sid) // I-7：取消发生在 config 拉取期间——释放已 arm 的 host 会话
         return
       }
+      // Maya patch D2: device profile for barge-in floors (only when the host turned deviceTuning on).
+      const deviceProfile: DeviceProfile | null = cfg.deviceTuning === true ? await detectDeviceProfile(navigator) : null
+      if (deviceProfile && enterEpochRef.current !== myEnter) {
+        if (localRef.current === 'off') void bus.exit(sid)
+        return
+      }
       const basePath = cfg.basePath
       // 朗读可用性前置：云引擎明确缺 Key 时，进模式即给常驻可行动提示（识别/字幕仍可用）。
       if (cfg.readAloud !== 'off' && cfg.ttsNeedsKey === true && cfg.ttsKeyPresent === false) {
@@ -3563,7 +3573,12 @@ export function MicButton({
       }
       const silenceMs = cfg.silenceMs
       const interruptLevel = cfg.interruptLevel
-      const confirmFrames = INT_CONFIRM_FRAMES[interruptLevel] ?? 2
+      // Maya patch D2: speaker / phone → stricter floors (never lower than the user's setting).
+      const tuned = applyBargeInFloors(
+        { echoGateDb: cfg.echoGateDb, confirmFrames: INT_CONFIRM_FRAMES[interruptLevel] ?? 2 },
+        deviceProfile ? bargeInFloors(deviceProfile) : { echoGateDb: 0, confirmFrames: 0 },
+      )
+      const confirmFrames = tuned.confirmFrames
       // P1-2 入口探针：云引擎（edge/openai/mimo）在进入成功后试合成一次，不阻塞进入
       // （fire-and-forget + 纪元守卫，迟到结果不误报）。
       // A2 修复：① readAloud=off 不打扰；② 单次失败用 ttsProbeFail（不谎称“连续失败”）。
@@ -3661,8 +3676,9 @@ export function MicButton({
         build: BUILD_TAG,
         mode: cfg.mode,
         bargeInMode,
-        echoGateDb: cfg.echoGateDb,
+        echoGateDb: tuned.echoGateDb,
         interruptLevel,
+        ...(deviceProfile ? { device: `${deviceProfile.form}/${deviceProfile.route}` } : {}),
         silenceMs,
         sessionId: sid,
       })
@@ -3741,7 +3757,7 @@ export function MicButton({
           // once 的采音/断句/唤醒词与 toggle 完全一致，区别只在定稿后的收尾（见 onSegment）
           mode: cfg.mode === 'hold' ? 'hold' : 'toggle',
           wakeWord: cfg.wakeWord,
-          echoGateDb: cfg.echoGateDb,
+          echoGateDb: tuned.echoGateDb,
           // 批 7N（ADR-0006）：打断方式透传——manual 时 handleAudio 仅在 holdActive 期间入流。
           bargeInMode: cfg.bargeInMode,
           echo: bus.echoForAsr(),
@@ -3904,7 +3920,7 @@ export function MicButton({
         build: BUILD_TAG,
         mode: cfg.mode,
         bargeInMode,
-        echoGateDb: cfg.echoGateDb,
+        echoGateDb: tuned.echoGateDb,
         interruptLevel,
       })
       // P1-5 延迟埋点链：ASR 侧三枚时间戳（说完/端点/定稿上传）入链。
