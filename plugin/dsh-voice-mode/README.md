@@ -299,7 +299,7 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
 | `progressSpeech.*Template`、`attentionSpeech.*Template` | 内置 Hinglish | 填写自定义文本即覆盖语言选择；与内置模板相同的值视为「未设置」。 |
 | `spokenStyle.enabled` | `auto` | 在语音提示词末尾追加口语风格规则：用用户的语言回答、数字按口语说法读、绝不朗读代码/命令/URL/表格。`auto` = 仅配置 `remoteAsr` 时；`true` = 始终。关闭时提示词与上游逐字节一致。 |
 | `spokenStyle.hindiScript` | `roman` | 回答中印地语的书写方式：`roman`（适合读拉丁字母的音色）或 `devanagari`（天城文）。 |
-| `asrReplacementPresets`（配置） | `[]` | 命名纠错预设，合并在 `asrReplacements` **之后**。`team-zappian` 纠正 Zappian、ClickGo、zp2trk、Splitwise、LiveKit、Qwen、Maya，以及实测误识别「paper lead」→「pay per lead」、「paper call」→「pay per call」。用户规则优先：与用户词表相同的预设写法被丢弃；超出 12000 字节上限的预设规则被跳过。仅配置文件（设置面板中没有此项）。 |
+| `asrReplacementPresets`（配置） | `[]` | 命名纠错预设，合并在 `asrReplacements` **之后**。`team-zappian` 纠正 Zappian、ClickGo、zp2trk、Splitwise、LiveKit、Qwen、Maya，以及实测误识别「paper lead」→「pay per lead」、「paper call」→「pay per call」。B1 起还纠正 Hinglish 评测中 Maya Transcribe 的实际输出：「cligo」「clickto」→ ClickGo、「zp to」→ zp2trk、「post back」「post bag(s)」→ postback(s)、被拆开的 sub ID（「s 2」「s एक」「एस 3」「s two」→ s1–s7；不收「s one」，因为它也会命中印地语词「sone」）、「यूआर l」→ URL。注意预设写法忽略内部空格匹配（「post back」也命中「postback」）。用户规则优先：与用户词表相同的预设写法被丢弃；超出 12000 字节上限的预设规则被跳过。仅配置文件（设置面板中没有此项）。 |
 
 中文音色读不准 Hinglish。`auto` 时，若引擎为 Edge 或 Kokoro 且音色为中文，本应为 Hinglish 的播报改用英语。**设置 → 音色** 在播报已启用、语言为 `hinglish` 或 `auto`、且音色为 Edge/Kokoro 中文音色时显示警告：请改选英语或印地语音色（如 `en-IN-…`、`hi-IN-…`），或设 `language: en`。
 
@@ -382,6 +382,10 @@ Maya patch A1。Maya 补丁的每个出站请求在发出前都要通过 `allowe
 规则：仅 http/https/ws/wss，URL 中不能带 `user:password@`，拒绝重定向。主机名只解析**一次**；列表中的名字可解析到除"始终禁止"网段外的任何地址，不在列表中的名字只有在所有解析结果都是回环或落在列表中的 IP/网段时才放行。链路本地与云元数据地址（169.254.0.0/16、fe80::/10、0.0.0.0/8、`::`、fd00:ec2::254、100.100.100.200）始终禁止，即使写进列表。连接固定到检查过的 IP（防 DNS 重绑定），Host 头与 TLS SNI 仍使用主机名。
 
 **升级提示：** 不在本机的远程识别或 Maya 地址，现在需要把主机加入 `allowedHosts`。加入之前，**设置 → 语音模式 → 远程语音识别** 会在地址下显示 `host_not_allowed`，**测试连接**也会报告，远程识别按失败处理（`onFailure: drop` 时不会向智能体发送任何内容）。
+
+### Hinglish 识别评测（Maya B1/B2）
+
+仅为开发工具，插件运行时行为不变。`test/fixtures/hinglish/` 收录 66 条 Maya TTS 生成的短句（印地语、Hinglish、英语各 22 条），含 Zappian 业务词与参考文本。`node scripts/eval-asr.mjs --base-url http://<maya-host>:8201/v1 --model maya-transcribe --presets team-zappian` 以插件同款请求逐条识别，按语言输出严格 WER、转写无关 WER、CER 与团队词命中情况。`--baseline test/fixtures/hinglish/baseline.json` 在 WER 变差超过 2 个百分点时失败（退出码 1）；`--stub identity|corrupt` 离线运行（CI 用）；`--rescore result.json` 改词表后不联网重算。音频为 TTS 生成，真人录音集仍待采集（格式见 `test/fixtures/hinglish/real/README.md`）。基线与归一化规则见仓库内 `docs/maya-asr-baseline.md`、`docs/maya-integration.md`。B2 新增 `test/fixtures/hinglish-acoustic/`（18 条小片段：「matlab… campaign 15 ka payout」句中停顿、打断、以及「haan」「accha」「hmm」「ok」「theek hai」等附和语）与 `test/hinglish-acoustic.test.mjs`，锁定现状缺口：Hinglish 犹豫词后停顿 2 秒会被提前切成两轮；朗读期间的印地语/Hinglish 附和语会被当作打断。候选规则（`src/hinglish-turn-cues.ts`）已有测试，但尚未接入运行时。
 
 ### 识别纠错词表（`asrReplacements`）
 

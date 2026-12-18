@@ -1,0 +1,997 @@
+{
+  "schema": "dsh-voice-mode/asr-eval-result@1",
+  "label": "maya-transcribe 2026-12-19 (TTS-generated audio)",
+  "generatedAt": "2026-12-18T18:44:18.173Z",
+  "source": "tts-generated",
+  "note": "TTS-generated audio; real-voice WER still required.",
+  "endpoint": "http://<maya-host>:8201/v1",
+  "model": "maya-transcribe",
+  "language": "",
+  "rescoredFrom": {
+    "label": "maya-transcribe-2026-12-19",
+    "generatedAt": "2026-12-18T18:32:00.967Z"
+  },
+  "presets": [
+    "team-zappian"
+  ],
+  "replacementsFile": "",
+  "tolerance": 0.02,
+  "failures": 0,
+  "latencyMs": {
+    "p50": 257,
+    "p95": 464
+  },
+  "variants": {
+    "raw": {
+      "overall": {
+        "utterances": 66,
+        "refWords": 489,
+        "substitutions": 167,
+        "deletions": 4,
+        "insertions": 29,
+        "wer": 0.409,
+        "werTranslit": 0.1595,
+        "cer": 0.2913,
+        "exact": 11
+      },
+      "hi": {
+        "utterances": 22,
+        "refWords": 169,
+        "substitutions": 44,
+        "deletions": 1,
+        "insertions": 8,
+        "wer": 0.3136,
+        "werTranslit": 0.1598,
+        "cer": 0.3417,
+        "exact": 2
+      },
+      "hinglish": {
+        "utterances": 22,
+        "refWords": 158,
+        "substitutions": 104,
+        "deletions": 2,
+        "insertions": 9,
+        "wer": 0.7278,
+        "werTranslit": 0.1519,
+        "cer": 0.5138,
+        "exact": 0
+      },
+      "en": {
+        "utterances": 22,
+        "refWords": 162,
+        "substitutions": 19,
+        "deletions": 1,
+        "insertions": 12,
+        "wer": 0.1975,
+        "werTranslit": 0.1667,
+        "cer": 0.0347,
+        "exact": 9
+      }
+    },
+    "replaced": {
+      "overall": {
+        "utterances": 66,
+        "refWords": 489,
+        "substitutions": 148,
+        "deletions": 4,
+        "insertions": 12,
+        "wer": 0.3354,
+        "werTranslit": 0.0879,
+        "cer": 0.2835,
+        "exact": 16
+      },
+      "hi": {
+        "utterances": 22,
+        "refWords": 169,
+        "substitutions": 39,
+        "deletions": 1,
+        "insertions": 4,
+        "wer": 0.2604,
+        "werTranslit": 0.1065,
+        "cer": 0.3307,
+        "exact": 3
+      },
+      "hinglish": {
+        "utterances": 22,
+        "refWords": 158,
+        "substitutions": 99,
+        "deletions": 2,
+        "insertions": 5,
+        "wer": 0.6709,
+        "werTranslit": 0.0949,
+        "cer": 0.5109,
+        "exact": 0
+      },
+      "en": {
+        "utterances": 22,
+        "refWords": 162,
+        "substitutions": 10,
+        "deletions": 1,
+        "insertions": 3,
+        "wer": 0.0864,
+        "werTranslit": 0.0617,
+        "cer": 0.025,
+        "exact": 13
+      }
+    }
+  },
+  "vocabulary": {
+    "raw": {
+      "clickgo": {
+        "inRef": 5,
+        "heard": 0
+      },
+      "zp2trk": {
+        "inRef": 3,
+        "heard": 0
+      },
+      "postback": {
+        "inRef": 5,
+        "heard": 2
+      },
+      "postbacks": {
+        "inRef": 1,
+        "heard": 0
+      },
+      "payout": {
+        "inRef": 5,
+        "heard": 4
+      },
+      "pending": {
+        "inRef": 3,
+        "heard": 2
+      },
+      "payable": {
+        "inRef": 3,
+        "heard": 2
+      },
+      "revoked": {
+        "inRef": 3,
+        "heard": 1
+      },
+      "ebc": {
+        "inRef": 3,
+        "heard": 2
+      },
+      "s1": {
+        "inRef": 3,
+        "heard": 0
+      },
+      "s2": {
+        "inRef": 3,
+        "heard": 0
+      },
+      "s3": {
+        "inRef": 2,
+        "heard": 0
+      },
+      "s4": {
+        "inRef": 1,
+        "heard": 0
+      },
+      "s5": {
+        "inRef": 1,
+        "heard": 0
+      },
+      "s7": {
+        "inRef": 1,
+        "heard": 0
+      },
+      "campaign": {
+        "inRef": 9,
+        "heard": 9
+      },
+      "publisher": {
+        "inRef": 4,
+        "heard": 4
+      },
+      "leads": {
+        "inRef": 6,
+        "heard": 5
+      }
+    },
+    "replaced": {
+      "clickgo": {
+        "inRef": 5,
+        "heard": 4
+      },
+      "zp2trk": {
+        "inRef": 3,
+        "heard": 1
+      },
+      "postback": {
+        "inRef": 5,
+        "heard": 5
+      },
+      "postbacks": {
+        "inRef": 1,
+        "heard": 1
+      },
+      "payout": {
+        "inRef": 5,
+        "heard": 4
+      },
+      "pending": {
+        "inRef": 3,
+        "heard": 2
+      },
+      "payable": {
+        "inRef": 3,
+        "heard": 2
+      },
+      "revoked": {
+        "inRef": 3,
+        "heard": 1
+      },
+      "ebc": {
+        "inRef": 3,
+        "heard": 2
+      },
+      "s1": {
+        "inRef": 3,
+        "heard": 1
+      },
+      "s2": {
+        "inRef": 3,
+        "heard": 3
+      },
+      "s3": {
+        "inRef": 2,
+        "heard": 1
+      },
+      "s4": {
+        "inRef": 1,
+        "heard": 1
+      },
+      "s5": {
+        "inRef": 1,
+        "heard": 1
+      },
+      "s7": {
+        "inRef": 1,
+        "heard": 1
+      },
+      "campaign": {
+        "inRef": 9,
+        "heard": 9
+      },
+      "publisher": {
+        "inRef": 4,
+        "heard": 4
+      },
+      "leads": {
+        "inRef": 6,
+        "heard": 5
+      }
+    }
+  },
+  "utterances": [
+    {
+      "id": "hi01",
+      "language": "hi",
+      "voice": "Siddhant",
+      "ref": "कल शाम तक सारे लीड्स की रिपोर्ट भेज दो।",
+      "hyp": "कल शाम तक सारे leads की report भेज दो",
+      "hypReplaced": "कल शाम तक सारे leads की report भेज दो",
+      "ms": 413,
+      "wer": 0.2222,
+      "werReplaced": 0.2222
+    },
+    {
+      "id": "hi02",
+      "language": "hi",
+      "voice": "Vaidehi",
+      "ref": "campaign 15 का payout कितना है?",
+      "hyp": "campaign 15 का payout कितना है",
+      "hypReplaced": "campaign 15 का payout कितना है",
+      "ms": 241,
+      "wer": 0,
+      "werReplaced": 0
+    },
+    {
+      "id": "hi03",
+      "language": "hi",
+      "voice": "Nakul",
+      "ref": "ClickGo पर आज कितने postback आए?",
+      "hyp": "लिक्कू पर आज कितने post back आए",
+      "hypReplaced": "लिक्कू पर आज कितने postback आए",
+      "ms": 335,
+      "wer": 0.5,
+      "werReplaced": 0.1667
+    },
+    {
+      "id": "hi04",
+      "language": "hi",
+      "voice": "Malini",
+      "ref": "जो लीड PENDING में हैं उनको दोबारा चेक करो।",
+      "hyp": "जो lead pending में हैं उनको दोबारा check करो",
+      "hypReplaced": "जो lead pending में हैं उनको दोबारा check करो",
+      "ms": 442,
+      "wer": 0.2222,
+      "werReplaced": 0.2222
+    },
+    {
+      "id": "hi05",
+      "language": "hi",
+      "voice": "Anirban",
+      "ref": "पिछले हफ्ते के REVOKED लीड्स की लिस्ट निकालो।",
+      "hyp": "पिछले हफ़्ते के revoked leads की list निकालो",
+      "hypReplaced": "पिछले हफ़्ते के revoked leads की list निकालो",
+      "ms": 384,
+      "wer": 0.25,
+      "werReplaced": 0.25
+    },
+    {
+      "id": "hi06",
+      "language": "hi",
+      "voice": "Charvi",
+      "ref": "इस महीने की कमाई दो लाख रुपये से ऊपर गई।",
+      "hyp": "इस महीने की कमाई दो लाख रुपये से ऊपर गई",
+      "hypReplaced": "इस महीने की कमाई दो लाख रुपये से ऊपर गई",
+      "ms": 566,
+      "wer": 0,
+      "werReplaced": 0
+    },
+    {
+      "id": "hi07",
+      "language": "hi",
+      "voice": "Siddhant",
+      "ref": "EBC campaign का बजट पचास हज़ार रुपये कर दो।",
+      "hyp": "ebc campaign का budget पचास हज़ार रुपये कर दो",
+      "hypReplaced": "ebc campaign का budget पचास हज़ार रुपये कर दो",
+      "ms": 378,
+      "wer": 0.125,
+      "werReplaced": 0.125
+    },
+    {
+      "id": "hi08",
+      "language": "hi",
+      "voice": "Vaidehi",
+      "ref": "सब आईडी s3 में कौन सा पब्लिशर है?",
+      "hyp": "सब ids तीन में कौन सा publisher है",
+      "hypReplaced": "सब ids तीन में कौन सा publisher है",
+      "ms": 374,
+      "wer": 0.375,
+      "werReplaced": 0.375
+    },
+    {
+      "id": "hi09",
+      "language": "hi",
+      "voice": "Nakul",
+      "ref": "कल सुबह दस बजे मीटिंग है, सबको बता देना।",
+      "hyp": "कल सुबह दस बजे meeting है सबको बता देना",
+      "hypReplaced": "कल सुबह दस बजे meeting है सबको बता देना",
+      "ms": 435,
+      "wer": 0.1111,
+      "werReplaced": 0.1111
+    },
+    {
+      "id": "hi10",
+      "language": "hi",
+      "voice": "Malini",
+      "ref": "zp2trk का ट्रैकिंग लिंक काम नहीं कर रहा।",
+      "hyp": "ज़ेपी डोटर के का tracking link काम नहीं कर रहा",
+      "hypReplaced": "ज़ेपी डोटर के का tracking link काम नहीं कर रहा",
+      "ms": 453,
+      "wer": 0.625,
+      "werReplaced": 0.625
+    },
+    {
+      "id": "hi11",
+      "language": "hi",
+      "voice": "Anirban",
+      "ref": "आज की कुल कमाई कितनी हुई?",
+      "hyp": "पाँच की कुल कमाई कितनी हुई l",
+      "hypReplaced": "पाँच की कुल कमाई कितनी हुई l",
+      "ms": 342,
+      "wer": 0.3333,
+      "werReplaced": 0.3333
+    },
+    {
+      "id": "hi12",
+      "language": "hi",
+      "voice": "Charvi",
+      "ref": "सारे PAYABLE लीड्स को अलग शीट में डालो।",
+      "hyp": "सारी payable leaves को अलग sheet में डालो",
+      "hypReplaced": "सारी payable leaves को अलग sheet में डालो",
+      "ms": 331,
+      "wer": 0.375,
+      "werReplaced": 0.375
+    },
+    {
+      "id": "hi13",
+      "language": "hi",
+      "voice": "Siddhant",
+      "ref": "पंद्रह दिसंबर से पहले इनवॉइस भेजना है।",
+      "hyp": "पंद्रह दिसंबर से पहले invoice भेजना है",
+      "hypReplaced": "पंद्रह दिसंबर से पहले invoice भेजना है",
+      "ms": 411,
+      "wer": 0.1429,
+      "werReplaced": 0.1429
+    },
+    {
+      "id": "hi14",
+      "language": "hi",
+      "voice": "Vaidehi",
+      "ref": "एक करोड़ का टारगेट इस साल पूरा करना है।",
+      "hyp": "एक करोड़ का target इस साल पूरा करना है",
+      "hypReplaced": "एक करोड़ का target इस साल पूरा करना है",
+      "ms": 472,
+      "wer": 0.125,
+      "werReplaced": 0.125
+    },
+    {
+      "id": "hi15",
+      "language": "hi",
+      "voice": "Nakul",
+      "ref": "नया ऑफर ClickGo पर लाइव कर दो।",
+      "hyp": "नया offer clickto पर live कर दो",
+      "hypReplaced": "नया offer ClickGo पर live कर दो",
+      "ms": 227,
+      "wer": 0.4286,
+      "werReplaced": 0.2857
+    },
+    {
+      "id": "hi16",
+      "language": "hi",
+      "voice": "Malini",
+      "ref": "डुप्लिकेट लीड्स हटाकर फाइनल नंबर बताओ।",
+      "hyp": "duplicate leads हटाकर final number बताओ",
+      "hypReplaced": "duplicate leads हटाकर final number बताओ",
+      "ms": 224,
+      "wer": 0.6667,
+      "werReplaced": 0.6667
+    },
+    {
+      "id": "hi17",
+      "language": "hi",
+      "voice": "Anirban",
+      "ref": "कॉल सेंटर से कितनी क्वालिफाइड कॉल आईं?",
+      "hyp": "call center से कितनी qualified call आईं",
+      "hypReplaced": "call center से कितनी qualified call आईं",
+      "ms": 240,
+      "wer": 0.5714,
+      "werReplaced": 0.5714
+    },
+    {
+      "id": "hi18",
+      "language": "hi",
+      "voice": "Charvi",
+      "ref": "ईमेल कैंपेन का ओपन रेट बहुत कम है।",
+      "hyp": "email campaign का open rate बहुत कम है",
+      "hypReplaced": "email campaign का open rate बहुत कम है",
+      "ms": 250,
+      "wer": 0.5,
+      "werReplaced": 0.5
+    },
+    {
+      "id": "hi19",
+      "language": "hi",
+      "voice": "Siddhant",
+      "ref": "पब्लिशर को उसका पेमेंट शुक्रवार तक मिल जाएगा।",
+      "hyp": "publisher को उसका payment शुक्रवार तक मिल जाएगा",
+      "hypReplaced": "publisher को उसका payment शुक्रवार तक मिल जाएगा",
+      "ms": 438,
+      "wer": 0.25,
+      "werReplaced": 0.25
+    },
+    {
+      "id": "hi20",
+      "language": "hi",
+      "voice": "Vaidehi",
+      "ref": "postback URL में s1 और s2 दोनों भेजो।",
+      "hyp": "postback यूआर l में s एक और s दो दोनों भेजो",
+      "hypReplaced": "postback URL में s1 और s2 दोनों भेजो",
+      "ms": 472,
+      "wer": 0.75,
+      "werReplaced": 0
+    },
+    {
+      "id": "hi21",
+      "language": "hi",
+      "voice": "Nakul",
+      "ref": "रात को सर्वर धीमा क्यों हो गया था?",
+      "hyp": "रात को सर्वधीमा क्यों हो गया था l",
+      "hypReplaced": "रात को सर्वधीमा क्यों हो गया था l",
+      "ms": 390,
+      "wer": 0.375,
+      "werReplaced": 0.375
+    },
+    {
+      "id": "hi22",
+      "language": "hi",
+      "voice": "Malini",
+      "ref": "यह काम आज ही ख़त्म करना ज़रूरी है।",
+      "hyp": "ये काम आज ही खत्म करना ज़रूरी है",
+      "hypReplaced": "ये काम आज ही खत्म करना ज़रूरी है",
+      "ms": 444,
+      "wer": 0.125,
+      "werReplaced": 0.125
+    },
+    {
+      "id": "hg01",
+      "language": "hinglish",
+      "voice": "Anirban",
+      "ref": "Matlab campaign 15 ka payout kitna hai?",
+      "hyp": "मतलब campaign 15 का payout कितना है",
+      "hypReplaced": "मतलब campaign 15 का payout कितना है",
+      "ms": 287,
+      "wer": 0.5714,
+      "werReplaced": 0.5714
+    },
+    {
+      "id": "hg02",
+      "language": "hinglish",
+      "voice": "Charvi",
+      "ref": "ClickGo pe aaj kitne postback aaye?",
+      "hyp": "cligo पे आज कितने post back आए",
+      "hypReplaced": "ClickGo पे आज कितने postback आए",
+      "ms": 269,
+      "wer": 1.1667,
+      "werReplaced": 0.6667
+    },
+    {
+      "id": "hg03",
+      "language": "hinglish",
+      "voice": "Siddhant",
+      "ref": "PENDING wale leads ko dobara check karo.",
+      "hyp": "parking वाले leads को दोबारा check करो",
+      "hypReplaced": "parking वाले leads को दोबारा check करो",
+      "ms": 324,
+      "wer": 0.7143,
+      "werReplaced": 0.7143
+    },
+    {
+      "id": "hg04",
+      "language": "hinglish",
+      "voice": "Vaidehi",
+      "ref": "zp2trk ka link open nahi ho raha.",
+      "hyp": "zpt auto का link open नहीं हो रहा",
+      "hypReplaced": "zpt auto का link open नहीं हो रहा",
+      "ms": 264,
+      "wer": 0.8571,
+      "werReplaced": 0.8571
+    },
+    {
+      "id": "hg05",
+      "language": "hinglish",
+      "voice": "Nakul",
+      "ref": "EBC campaign ka budget badha do.",
+      "hyp": "ebc campaign का budget बढ़ा",
+      "hypReplaced": "ebc campaign का budget बढ़ा",
+      "ms": 205,
+      "wer": 0.5,
+      "werReplaced": 0.5
+    },
+    {
+      "id": "hg06",
+      "language": "hinglish",
+      "voice": "Malini",
+      "ref": "s1 aur s2 dono postback mein bhejo.",
+      "hyp": "s one और s 2 दोनों postback में भेजो",
+      "hypReplaced": "s one और s2 दोनों postback में भेजो",
+      "ms": 358,
+      "wer": 1.1429,
+      "werReplaced": 0.8571
+    },
+    {
+      "id": "hg07",
+      "language": "hinglish",
+      "voice": "Anirban",
+      "ref": "Kal subah 10 baje tak report bhej dena.",
+      "hyp": "काल सुबह 10 बजे तक report भेज देना",
+      "hypReplaced": "काल सुबह 10 बजे तक report भेज देना",
+      "ms": 409,
+      "wer": 0.75,
+      "werReplaced": 0.75
+    },
+    {
+      "id": "hg08",
+      "language": "hinglish",
+      "voice": "Charvi",
+      "ref": "REVOKED leads ki list nikal ke share karo.",
+      "hyp": "revokedleases की list निकल के share करो",
+      "hypReplaced": "revokedleases की list निकल के share करो",
+      "ms": 263,
+      "wer": 0.75,
+      "werReplaced": 0.75
+    },
+    {
+      "id": "hg09",
+      "language": "hinglish",
+      "voice": "Siddhant",
+      "ref": "Is mahine ka revenue 2 lakh cross ho gaya.",
+      "hyp": "इस महीने का revenue 2000000 cross हो गया",
+      "hypReplaced": "इस महीने का revenue 2000000 cross हो गया",
+      "ms": 372,
+      "wer": 0.75,
+      "werReplaced": 0.75
+    },
+    {
+      "id": "hg10",
+      "language": "hinglish",
+      "voice": "Vaidehi",
+      "ref": "Payout ko PAYABLE mark kar do.",
+      "hyp": "out को payable mark कर दो",
+      "hypReplaced": "out को payable mark कर दो",
+      "ms": 182,
+      "wer": 0.6667,
+      "werReplaced": 0.6667
+    },
+    {
+      "id": "hg11",
+      "language": "hinglish",
+      "voice": "Nakul",
+      "ref": "Yaar ye offer abhi live karna hai.",
+      "hyp": "यार ये offer अभी live करना है",
+      "hypReplaced": "यार ये offer अभी live करना है",
+      "ms": 286,
+      "wer": 0.7143,
+      "werReplaced": 0.7143
+    },
+    {
+      "id": "hg12",
+      "language": "hinglish",
+      "voice": "Malini",
+      "ref": "Sub ID s4 mein kaunsa publisher hai?",
+      "hyp": "sub आई d s 4 में कौन सा publisher है",
+      "hypReplaced": "sub आई d s4 में कौन सा publisher है",
+      "ms": 303,
+      "wer": 1.1429,
+      "werReplaced": 0.8571
+    },
+    {
+      "id": "hg13",
+      "language": "hinglish",
+      "voice": "Anirban",
+      "ref": "15 December se pehle invoice bhejna hai.",
+      "hyp": "15 दिसंबर से पहले invoice भेजना है",
+      "hypReplaced": "15 दिसंबर से पहले invoice भेजना है",
+      "ms": 431,
+      "wer": 0.7143,
+      "werReplaced": 0.7143
+    },
+    {
+      "id": "hg14",
+      "language": "hinglish",
+      "voice": "Charvi",
+      "ref": "Accha theek hai, kal baat karte hain.",
+      "hyp": "अच्छा ठीक है कल बात करते हैं l",
+      "hypReplaced": "अच्छा ठीक है कल बात करते हैं l",
+      "ms": 400,
+      "wer": 1.1429,
+      "werReplaced": 1.1429
+    },
+    {
+      "id": "hg15",
+      "language": "hinglish",
+      "voice": "Siddhant",
+      "ref": "Ek crore ka target is saal poora karna hai.",
+      "hyp": "एक करोड़ का target इस साल पूरा करना है",
+      "hypReplaced": "एक करोड़ का target इस साल पूरा करना है",
+      "ms": 464,
+      "wer": 0.75,
+      "werReplaced": 0.75
+    },
+    {
+      "id": "hg16",
+      "language": "hinglish",
+      "voice": "Vaidehi",
+      "ref": "Duplicate leads hata ke final number batao.",
+      "hyp": "duplicate leads हटा के final number बताओ",
+      "hypReplaced": "duplicate leads हटा के final number बताओ",
+      "ms": 236,
+      "wer": 0.4286,
+      "werReplaced": 0.4286
+    },
+    {
+      "id": "hg17",
+      "language": "hinglish",
+      "voice": "Nakul",
+      "ref": "Call center se kitni qualified calls aayi?",
+      "hyp": "call center से कितनी qualified calls आई",
+      "hypReplaced": "call center से कितनी qualified calls आई",
+      "ms": 235,
+      "wer": 0.4286,
+      "werReplaced": 0.4286
+    },
+    {
+      "id": "hg18",
+      "language": "hinglish",
+      "voice": "Malini",
+      "ref": "Email campaign ka open rate bahut low hai.",
+      "hyp": "email campaign का open rate बहुत low है",
+      "hypReplaced": "email campaign का open rate बहुत low है",
+      "ms": 248,
+      "wer": 0.375,
+      "werReplaced": 0.375
+    },
+    {
+      "id": "hg19",
+      "language": "hinglish",
+      "voice": "Anirban",
+      "ref": "Publisher ko payment Friday tak mil jayega.",
+      "hyp": "publisher को payment friday तक मिल जाएगा",
+      "hypReplaced": "publisher को payment friday तक मिल जाएगा",
+      "ms": 257,
+      "wer": 0.5714,
+      "werReplaced": 0.5714
+    },
+    {
+      "id": "hg20",
+      "language": "hinglish",
+      "voice": "Charvi",
+      "ref": "Tracking link mein s5 parameter missing hai.",
+      "hyp": "tracking link में s 5 parameter missing है",
+      "hypReplaced": "tracking link में s5 parameter missing है",
+      "ms": 209,
+      "wer": 0.5714,
+      "werReplaced": 0.2857
+    },
+    {
+      "id": "hg21",
+      "language": "hinglish",
+      "voice": "Siddhant",
+      "ref": "Server raat ko slow kyun ho gaya tha?",
+      "hyp": "server रात को slow क्यों हो गया था",
+      "hypReplaced": "server रात को slow क्यों हो गया था",
+      "ms": 330,
+      "wer": 0.75,
+      "werReplaced": 0.75
+    },
+    {
+      "id": "hg22",
+      "language": "hinglish",
+      "voice": "Vaidehi",
+      "ref": "Haan bhai, campaign 22 ko pause kar do.",
+      "hyp": "हाँ भाई campaign 22 को pause कर दो",
+      "hypReplaced": "हाँ भाई campaign 22 को pause कर दो",
+      "ms": 275,
+      "wer": 0.625,
+      "werReplaced": 0.625
+    },
+    {
+      "id": "en01",
+      "language": "en",
+      "voice": "Nakul",
+      "ref": "Check the payout for campaign 15.",
+      "hyp": "check the payout for campaign 15",
+      "hypReplaced": "check the payout for campaign 15",
+      "ms": 145,
+      "wer": 0,
+      "werReplaced": 0
+    },
+    {
+      "id": "en02",
+      "language": "en",
+      "voice": "Malini",
+      "ref": "How many postbacks did ClickGo receive today?",
+      "hyp": "how many post bags did click go receive today",
+      "hypReplaced": "how many postbacks did ClickGo receive today",
+      "ms": 163,
+      "wer": 0.5714,
+      "werReplaced": 0
+    },
+    {
+      "id": "en03",
+      "language": "en",
+      "voice": "Anirban",
+      "ref": "Move all PENDING leads to review.",
+      "hyp": "move all pending leads to review",
+      "hypReplaced": "move all pending leads to review",
+      "ms": 124,
+      "wer": 0,
+      "werReplaced": 0
+    },
+    {
+      "id": "en04",
+      "language": "en",
+      "voice": "Charvi",
+      "ref": "The zp2trk tracking link is returning an error.",
+      "hyp": "the zp to tracking link is returning an error",
+      "hypReplaced": "the zp2trk tracking link is returning an error",
+      "ms": 173,
+      "wer": 0.25,
+      "werReplaced": 0
+    },
+    {
+      "id": "en05",
+      "language": "en",
+      "voice": "Siddhant",
+      "ref": "Increase the EBC campaign budget by 20 percent.",
+      "hyp": "increase the ई bc campaign budget by 20 percent",
+      "hypReplaced": "increase the ई bc campaign budget by 20 percent",
+      "ms": 201,
+      "wer": 0.25,
+      "werReplaced": 0.25
+    },
+    {
+      "id": "en06",
+      "language": "en",
+      "voice": "Vaidehi",
+      "ref": "Send s1 and s2 in the postback URL.",
+      "hyp": "send s one and s 2 in the post back यू rl",
+      "hypReplaced": "send s one and s2 in the postback URL",
+      "ms": 243,
+      "wer": 1,
+      "werReplaced": 0.25
+    },
+    {
+      "id": "en07",
+      "language": "en",
+      "voice": "Nakul",
+      "ref": "Schedule the report for 10 AM tomorrow.",
+      "hyp": "schedule the report for 10 ए m tomorrow",
+      "hypReplaced": "schedule the report for 10 ए m tomorrow",
+      "ms": 184,
+      "wer": 0.2857,
+      "werReplaced": 0.2857
+    },
+    {
+      "id": "en08",
+      "language": "en",
+      "voice": "Malini",
+      "ref": "List every REVOKED lead from last week.",
+      "hyp": "list every reverse lead from last week",
+      "hypReplaced": "list every reverse lead from last week",
+      "ms": 179,
+      "wer": 0.1429,
+      "werReplaced": 0.1429
+    },
+    {
+      "id": "en09",
+      "language": "en",
+      "voice": "Anirban",
+      "ref": "Revenue crossed 2 lakh rupees this month.",
+      "hyp": "revenue crossed 200000 rupees this month",
+      "hypReplaced": "revenue crossed 200000 rupees this month",
+      "ms": 221,
+      "wer": 0,
+      "werReplaced": 0
+    },
+    {
+      "id": "en10",
+      "language": "en",
+      "voice": "Charvi",
+      "ref": "Mark the approved leads as PAYABLE.",
+      "hyp": "mark the approved leads asable",
+      "hypReplaced": "mark the approved leads asable",
+      "ms": 157,
+      "wer": 0.3333,
+      "werReplaced": 0.3333
+    },
+    {
+      "id": "en11",
+      "language": "en",
+      "voice": "Siddhant",
+      "ref": "Which publisher is mapped to sub ID s3?",
+      "hyp": "which publisher is mapped to sub id s 3",
+      "hypReplaced": "which publisher is mapped to sub id s3",
+      "ms": 174,
+      "wer": 0.25,
+      "werReplaced": 0
+    },
+    {
+      "id": "en12",
+      "language": "en",
+      "voice": "Vaidehi",
+      "ref": "Send the invoice before December 15.",
+      "hyp": "send the invoice before 15 december",
+      "hypReplaced": "send the invoice before 15 december",
+      "ms": 143,
+      "wer": 0.3333,
+      "werReplaced": 0.3333
+    },
+    {
+      "id": "en13",
+      "language": "en",
+      "voice": "Nakul",
+      "ref": "Pause campaign 22 until Monday.",
+      "hyp": "pause campaign 22 until monday",
+      "hypReplaced": "pause campaign 22 until monday",
+      "ms": 130,
+      "wer": 0,
+      "werReplaced": 0
+    },
+    {
+      "id": "en14",
+      "language": "en",
+      "voice": "Malini",
+      "ref": "Remove duplicate leads and give me the final count.",
+      "hyp": "remove duplicate leads and give me the final count",
+      "hypReplaced": "remove duplicate leads and give me the final count",
+      "ms": 198,
+      "wer": 0,
+      "werReplaced": 0
+    },
+    {
+      "id": "en15",
+      "language": "en",
+      "voice": "Anirban",
+      "ref": "How many qualified calls came from the call center?",
+      "hyp": "how many qualified calls came from the call center",
+      "hypReplaced": "how many qualified calls came from the call center",
+      "ms": 147,
+      "wer": 0,
+      "werReplaced": 0
+    },
+    {
+      "id": "en16",
+      "language": "en",
+      "voice": "Charvi",
+      "ref": "The email open rate is too low this week.",
+      "hyp": "the email open rate is to low this week",
+      "hypReplaced": "the email open rate is to low this week",
+      "ms": 156,
+      "wer": 0.1111,
+      "werReplaced": 0.1111
+    },
+    {
+      "id": "en17",
+      "language": "en",
+      "voice": "Siddhant",
+      "ref": "The publisher will be paid by Friday.",
+      "hyp": "the publisher will be paid by friday",
+      "hypReplaced": "the publisher will be paid by friday",
+      "ms": 129,
+      "wer": 0,
+      "werReplaced": 0
+    },
+    {
+      "id": "en18",
+      "language": "en",
+      "voice": "Vaidehi",
+      "ref": "Add the s7 parameter to the tracking link.",
+      "hyp": "add the s 7 parameter to the tracking link",
+      "hypReplaced": "add the s7 parameter to the tracking link",
+      "ms": 181,
+      "wer": 0.25,
+      "werReplaced": 0
+    },
+    {
+      "id": "en19",
+      "language": "en",
+      "voice": "Nakul",
+      "ref": "Why was the server slow last night?",
+      "hyp": "why was the server slow last night",
+      "hypReplaced": "why was the server slow last night",
+      "ms": 130,
+      "wer": 0,
+      "werReplaced": 0
+    },
+    {
+      "id": "en20",
+      "language": "en",
+      "voice": "Malini",
+      "ref": "Our target this year is 1 crore rupees.",
+      "hyp": "आ target this year is one crore rupees",
+      "hypReplaced": "आ target this year is one crore rupees",
+      "ms": 151,
+      "wer": 0.1429,
+      "werReplaced": 0.1429
+    },
+    {
+      "id": "en21",
+      "language": "en",
+      "voice": "Anirban",
+      "ref": "Set the payout to ₹450 per lead.",
+      "hyp": "set the payout to 450 rupees per lead",
+      "hypReplaced": "set the payout to 450 rupees per lead",
+      "ms": 202,
+      "wer": 0,
+      "werReplaced": 0
+    },
+    {
+      "id": "en22",
+      "language": "en",
+      "voice": "Charvi",
+      "ref": "Okay, go ahead and ship the new offer on ClickGo.",
+      "hyp": "okay go head and ship the new offer on click go",
+      "hypReplaced": "okay go head and ship the new offer on ClickGo",
+      "ms": 230,
+      "wer": 0.3,
+      "werReplaced": 0.1
+    }
+  ],
+  "presetsVersion": "team-zappian incl. B1 additions"
+}
