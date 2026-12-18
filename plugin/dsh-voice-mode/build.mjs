@@ -496,6 +496,25 @@ export declare const SpeechNormalizeSchema: z<SpeechNormalizeConfig>
 export interface Config {
   speechNormalize: SpeechNormalizeConfig
 }
+
+/** Maya patch D3: emotion tags → Maya voice / spoken text (ADR-0007). */
+export interface MayaEmotionEntry {
+  voice?: string
+  style?: string
+  instructions?: string
+  say?: string
+}
+
+export interface MayaEmotionConfig {
+  enabled: boolean | 'auto'
+  map: Record<string, MayaEmotionEntry>
+}
+
+export declare const MayaEmotionSchema: z<MayaEmotionConfig>
+
+export interface Config {
+  mayaEmotion: MayaEmotionConfig
+}
 `
 {
   const dtsOut = join(outdir, 'index.d.ts')

@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "0945050";
+globalThis.__DSHVM_BUILD_TAG__ = "ba49f68";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -6778,7 +6778,8 @@ var OpenAiTtsEngine = class {
     if (voice) body.voice = voice;
     const rate = options.rate ?? this.rate;
     if (rate !== void 0 && rate > 0 && rate !== 1 && !this.speedUnsupported) body.speed = rate;
-    if (this.options.instructions) body.instructions = this.options.instructions;
+    const instructions = options.instructions || this.options.instructions;
+    if (instructions) body.instructions = instructions;
     const headers = { "content-type": "application/json" };
     if (this.options.apiKey) headers.authorization = `Bearer ${this.options.apiKey}`;
     const ac = new AbortController();
@@ -7293,6 +7294,99 @@ function abortError() {
   return e;
 }
 
+// src/maya-emotion.ts
+var MAYA_EMOTION_DEFAULTS = Object.freeze({ enabled: "auto", map: {} });
+var TAG_RE2 = /<\s*(\/?)\s*(break\s+\d+\s*ms|whisper|laugh|sigh|emphasis)\s*>/gi;
+function clean(v) {
+  return typeof v === "string" && v.trim() ? v.trim() : void 0;
+}
+function planEmotion(text, map) {
+  if (typeof text !== "string" || !map || Object.keys(map).length === 0 || !text.includes("<")) return { text };
+  const plan = { text };
+  let changed = false;
+  const out = text.replace(TAG_RE2, (whole, slash, raw) => {
+    const name2 = raw.toLowerCase().startsWith("break") ? "break" : raw.toLowerCase();
+    const entry = Object.hasOwn(map, name2) ? map[name2] : void 0;
+    if (!entry || typeof entry !== "object") return whole;
+    changed = true;
+    if (!slash && plan.tag === void 0 && (clean(entry.voice) || clean(entry.style) || clean(entry.instructions))) {
+      plan.tag = name2;
+      plan.voice = clean(entry.voice);
+      plan.style = clean(entry.style);
+      plan.instructions = clean(entry.instructions);
+    }
+    if (slash) return " ";
+    const say = typeof entry.say === "string" ? entry.say : "";
+    return say ? ` ${say} ` : " ";
+  });
+  if (changed) plan.text = out.replace(/\s+([,.!?…])/g, "$1").replace(/\s{2,}/g, " ").trim();
+  return plan;
+}
+function mayaEmotionActive(cfg, mayaStream) {
+  const e = cfg?.enabled ?? MAYA_EMOTION_DEFAULTS.enabled;
+  if (!(e === true || e === "auto" && mayaStream)) return false;
+  return !!cfg?.map && Object.keys(cfg.map).length > 0;
+}
+var MayaEmotionEngine = class {
+  inner;
+  cfg;
+  active;
+  constructor(inner, cfg, active) {
+    this.inner = inner;
+    this.cfg = cfg;
+    this.active = active;
+    if (!inner.synthesizeStreaming) this.synthesizeStreaming = void 0;
+    if (!inner.synthesizeWithMime) this.synthesizeWithMime = void 0;
+    if (!inner.interrupt) this.interrupt = void 0;
+    if (!inner.status) this.status = void 0;
+    if (!inner.prepare) this.prepare = void 0;
+  }
+  get mime() {
+    return this.inner.mime;
+  }
+  /** Per-sentence text and options; identity when inactive or nothing is mapped. */
+  plan(text, options = {}) {
+    if (!this.active()) return { text, options };
+    let p2;
+    try {
+      p2 = planEmotion(text, this.cfg()?.map);
+    } catch {
+      return { text, options };
+    }
+    const opts = { ...options };
+    if (p2.voice && !options.voice) opts.voice = p2.voice;
+    if (p2.instructions) opts.instructions = p2.instructions;
+    return { text: p2.text, options: opts };
+  }
+  updateVoice(voice, rate) {
+    this.inner.updateVoice(voice, rate);
+  }
+  synthesize(text, options) {
+    const p2 = this.plan(text, options);
+    return this.inner.synthesize(p2.text, p2.options);
+  }
+  synthesizeWithMime(text, options) {
+    const p2 = this.plan(text, options);
+    return this.inner.synthesizeWithMime(p2.text, p2.options);
+  }
+  synthesizeStreaming(text, onChunk, options) {
+    const p2 = this.plan(text, options);
+    return this.inner.synthesizeStreaming(p2.text, onChunk, p2.options);
+  }
+  interrupt() {
+    this.inner.interrupt?.();
+  }
+  close() {
+    return this.inner.close();
+  }
+  status() {
+    return this.inner.status();
+  }
+  prepare() {
+    return this.inner.prepare();
+  }
+};
+
 // src/engine-rebuild.ts
 function stableApiKeys(m) {
   if (m === null || typeof m !== "object" || Array.isArray(m)) return "";
@@ -7545,11 +7639,11 @@ function decodeBase64Audio(data) {
     throw new MimoTtsError("mimo_bad_audio", "audio payload is not valid base64");
   }
   const padLen = raw.length % 4 === 0 ? 0 : 4 - raw.length % 4;
-  const clean = padLen > 0 ? raw + "=".repeat(padLen) : raw;
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(clean)) {
+  const clean2 = padLen > 0 ? raw + "=".repeat(padLen) : raw;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(clean2)) {
     throw new MimoTtsError("mimo_bad_audio", "audio payload is not valid base64");
   }
-  return Buffer.from(clean, "base64");
+  return Buffer.from(clean2, "base64");
 }
 var MimoTtsEngine2 = class {
   voice;
@@ -8187,6 +8281,16 @@ var SpeechNormalizeSchema = z2.object({
   enabled: z2.union([z2.boolean(), z2.const("auto")]).default(SPEECH_NORMALIZE_DEFAULTS.enabled).description("Read numbers, money (lakh/crore), dates, times, URLs and code names naturally; say once that code or a table is on screen. 'auto' = only when remoteAsr is configured."),
   language: z2.union([z2.const("auto"), z2.const("hinglish"), z2.const("en")]).default(SPEECH_NORMALIZE_DEFAULTS.language).description("'auto' = language of each sentence (fallback: your last message).")
 });
+var MayaEmotionEntrySchema = z2.object({
+  voice: z2.string().description("Maya voice for the whole sentence (GET /v1/voices), e.g. Vaidehi."),
+  say: z2.string().description('Spoken in place of the tag, e.g. "haha," for laugh or "," for break. Empty = tag dropped.'),
+  instructions: z2.string().description("Sent as `instructions` on the HTTP path (OpenAI gpt-4o-mini-tts honours it; Maya ignores it)."),
+  style: z2.string().description("Reserved for a server with style control; not sent today.")
+});
+var MayaEmotionSchema = z2.object({
+  enabled: z2.union([z2.boolean(), z2.const("auto")]).default(MAYA_EMOTION_DEFAULTS.enabled).description("'auto' = only when mayaTts.stream is on. With an empty map nothing changes."),
+  map: z2.dict(MayaEmotionEntrySchema).default({}).description("Keys: laugh, sigh, emphasis, whisper, break. Tags without an entry keep today's behaviour (stripped).")
+});
 var TalkerSchema = z2.object({
   baseUrl: z2.string().default(TALKER_DEFAULTS.baseUrl).description("OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model)."),
   model: z2.string().default(TALKER_DEFAULTS.model).description("Model name for the OpenAI-compatible endpoint, e.g. qwen4-35b-a3b."),
@@ -8269,6 +8373,7 @@ var Config = z2.object({
   talker: TalkerSchema,
   turnSummary: TurnSummarySchema,
   speechNormalize: SpeechNormalizeSchema,
+  mayaEmotion: MayaEmotionSchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -8664,6 +8769,9 @@ function apply(ctx, config) {
           return local;
         }
       });
+      const emo = () => config.mayaEmotion;
+      const emoOn = () => mayaEmotionActive(emo(), !!config.mayaTts?.stream);
+      if (emoOn()) return new MayaEmotionEngine(withMayaStream(http, resolved), emo, emoOn);
       return withMayaStream(http, resolved);
     }
     if (kind === "kokoro") {
@@ -9889,6 +9997,7 @@ function ttsDebug(line) {
 export {
   AttentionSpeechSchema,
   Config,
+  MayaEmotionSchema,
   MayaTtsSchema,
   MimoTtsConfig,
   OpenAiTtsConfig,

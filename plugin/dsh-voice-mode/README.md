@@ -365,6 +365,29 @@ Maya 补丁 D4。每句合成之前，把数字、金额、日期、时间、网
 
 规则：英语按印度计数法（lakh、crore），除非数字按西式分组书写（`150,000`、`1,500,000`）或以美元计。含中文字符的句子原样不动。情感标签（`<laugh>`、`<break 300ms>`）原样透传。`remoteAsr` 为空且 `enabled: auto` 时行为不变（不改写、不加句）。每句约 30 µs。
 
+### Maya 上的情感标签（`mayaEmotion`）
+
+Maya 补丁 D3（ADR-0007）。Maya TTS 没有风格/情感控制：`instructions` / `style` / `emotion` 会被忽略，`<laugh>` 这类内联标签会被照字面读出，所以远程引擎一直把它们剥掉。Maya 支持的是每次请求换一个**音色**。`mayaEmotion.map` 把标签（`laugh`、`sigh`、`emphasis`、`whisper`、`break`）映射为：
+
+| 字段 | 作用 |
+|---|---|
+| `mayaEmotion.map.<tag>.voice` | 整句改用这个 Maya 音色（句中第一个有映射的标签生效）。HTTP 与 WebSocket 两条路径都生效。 |
+| `mayaEmotion.map.<tag>.say` | 在标签位置读出的文字，例如 laugh 用 `haha,`，短停顿用 `,`。没有 `say` 则标签被去掉。 |
+| `mayaEmotion.map.<tag>.instructions` | 在 HTTP 路径上作为 `instructions` 字段发送（OpenAI `gpt-4o-mini-tts` 会遵循；Maya 忽略）。 |
+| `mayaEmotion.map.<tag>.style` | 为将来支持风格控制的服务保留；目前不发送。 |
+
+```yaml
+    mayaEmotion:
+      enabled: auto              # auto = 仅在 mayaTts.stream 打开时；true = 任何 openai 引擎
+      map:
+        whisper: { voice: Vaidehi }   # 平静、温和
+        laugh: { say: 'haha,' }
+        sigh: { say: '...' }
+        break: { say: ',' }
+```
+
+默认映射为空：什么都不变（中性）。没有映射的标签保持现在的行为。服务端不认识的 `voice` 会让这一句得到 HTTP 400（随后走引擎原有的回退），音色名请取自 `GET /v1/voices`。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

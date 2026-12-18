@@ -481,7 +481,9 @@ await t('wiring: opt-in only (stream default false), wraps the openai engine, d.
   assert.match(idx, /mayaTts: MayaTtsSchema/)
   assert.match(idx, /if \(!m\?\.stream\) return http/, 'stream off → the plain openai engine (no socket, no new calls)')
   assert.match(idx, /return withMayaStream\(http, resolved\)/)
-  assert.equal((idx.match(/withMayaStream\(/g) ?? []).length, 1, 'only the openai engine branch is wrapped')
+  // D3 adds the same call inside its emotion wrapper (still the openai branch only).
+  assert.equal((idx.match(/withMayaStream\(/g) ?? []).length, 2, 'only the openai engine branch is wrapped')
+  assert.match(idx, /if \(emoOn\(\)\) return new MayaEmotionEngine\(withMayaStream\(http, resolved\), emo, emoOn\)\n\s*return withMayaStream\(http, resolved\)/)
   const build = readFileSync(new URL('../build.mjs', import.meta.url), 'utf8')
   assert.ok(build.indexOf('export interface MayaTtsConfig') > build.indexOf('export declare function apply('), 'Maya type appended after apply()')
   const q = readFileSync(new URL('../src/tts-queue.ts', import.meta.url), 'utf8')

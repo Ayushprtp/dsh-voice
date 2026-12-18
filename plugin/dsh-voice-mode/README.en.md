@@ -366,6 +366,29 @@ Maya patch D4. Just before a sentence is synthesized, numbers, money, dates, tim
 
 Rules: English uses the Indian system (lakh, crore) unless the number is written the Western way (`150,000`, `1,500,000`) or is in dollars. Sentences with Chinese characters are left alone. Emotion tags (`<laugh>`, `<break 300ms>`) pass through. With `remoteAsr` empty and `enabled: auto`, nothing changes (no rewrite, no extra line). Each sentence takes about 30 µs.
 
+### Emotion tags on Maya (`mayaEmotion`)
+
+Maya patch D3 (ADR-0007). Maya TTS has no style or emotion control: it ignores `instructions` / `style` / `emotion`, and reads inline tags such as `<laugh>` out loud, so remote engines strip them. What Maya does support is a different **voice** per request. `mayaEmotion.map` maps a tag (`laugh`, `sigh`, `emphasis`, `whisper`, `break`) to:
+
+| Field | Effect |
+|---|---|
+| `mayaEmotion.map.<tag>.voice` | The whole sentence is spoken with this Maya voice (first mapped tag in the sentence wins). HTTP and WebSocket paths. |
+| `mayaEmotion.map.<tag>.say` | Spoken in place of the tag, e.g. `haha,` for laugh, `,` for a short pause. Without `say` the tag is dropped. |
+| `mayaEmotion.map.<tag>.instructions` | Sent as `instructions` on the HTTP path (OpenAI `gpt-4o-mini-tts` follows it; Maya ignores it). |
+| `mayaEmotion.map.<tag>.style` | Reserved for a server with style control; not sent today. |
+
+```yaml
+    mayaEmotion:
+      enabled: auto              # auto = only when mayaTts.stream is on; true = any openai engine
+      map:
+        whisper: { voice: Vaidehi }   # calm, gentle
+        laugh: { say: 'haha,' }
+        sigh: { say: '...' }
+        break: { say: ',' }
+```
+
+The default map is empty: nothing changes (neutral). Tags without an entry keep today's behaviour. A `voice` that the server does not know fails that sentence with HTTP 400 (then the engine's normal fallback applies), so take names from `GET /v1/voices`.
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:

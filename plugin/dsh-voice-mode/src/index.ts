@@ -72,6 +72,7 @@ import { en } from './strings.ts'
 import { correctText } from './llm-correct.ts'
 import { OPENAI_PRESETS, OpenAiTtsEngine, presetRequiresKey } from './tts-openai.ts'
 import { MayaStreamTtsEngine, mayaStreamUrl } from './tts-maya-stream.ts'
+import { MayaEmotionEngine, MAYA_EMOTION_DEFAULTS, mayaEmotionActive, type MayaEmotionConfig } from './maya-emotion.ts'
 import { resolveOnlineTts } from './online-tts.ts'
 import { engineRebuildReason } from './engine-rebuild.ts'
 import { applyClearSecrets, buildSettingsGetView, mergePresetApiKeys } from './settings-view.ts'
@@ -643,6 +644,8 @@ export interface Config {
   turnSummary: TurnSummaryConfig
   /** Maya patch D4: numbers, money, dates, URLs and code identifiers spoken naturally (auto = only with remoteAsr). */
   speechNormalize: SpeechNormalizeConfig
+  /** Maya patch D3: emotion tags → Maya voice / spoken text (auto = only with mayaTts.stream; empty map = no change). */
+  mayaEmotion: MayaEmotionConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -774,6 +777,18 @@ export const SpeechNormalizeSchema: z<SpeechNormalizeConfig> = z.object({
   language: z.union([z.const('auto'), z.const('hinglish'), z.const('en')]).default(SPEECH_NORMALIZE_DEFAULTS.language).description("'auto' = language of each sentence (fallback: your last message)."),
 })
 
+/** Maya patch D3: emotion tag → { voice, say, instructions, style } (ADR-0007). */
+const MayaEmotionEntrySchema = z.object({
+  voice: z.string().description('Maya voice for the whole sentence (GET /v1/voices), e.g. Vaidehi.'),
+  say: z.string().description('Spoken in place of the tag, e.g. "haha," for laugh or "," for break. Empty = tag dropped.'),
+  instructions: z.string().description('Sent as `instructions` on the HTTP path (OpenAI gpt-4o-mini-tts honours it; Maya ignores it).'),
+  style: z.string().description('Reserved for a server with style control; not sent today.'),
+})
+export const MayaEmotionSchema: z<MayaEmotionConfig> = z.object({
+  enabled: z.union([z.boolean(), z.const('auto')]).default(MAYA_EMOTION_DEFAULTS.enabled).description("'auto' = only when mayaTts.stream is on. With an empty map nothing changes."),
+  map: z.dict(MayaEmotionEntrySchema).default({}).description('Keys: laugh, sigh, emphasis, whisper, break. Tags without an entry keep today\'s behaviour (stripped).'),
+})
+
 /** Maya patch P2-9/P2-10: optional talker LLM (empty baseUrl = dsh llm service with the default model). */
 export const TalkerSchema: z<TalkerConfig> = z.object({
   baseUrl: z.string().default(TALKER_DEFAULTS.baseUrl).description('OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model).'),
@@ -897,6 +912,7 @@ export const Config: z<Config> = z.object({
   talker: TalkerSchema,
   turnSummary: TurnSummarySchema,
   speechNormalize: SpeechNormalizeSchema,
+  mayaEmotion: MayaEmotionSchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -1453,6 +1469,10 @@ export function apply(ctx: Context, config: Config): void {
                 return local
               },
       })
+      // Maya patch D3: emotion tags → Maya voice; only wrapped when a non-empty map is active.
+      const emo = (): MayaEmotionConfig | undefined => config.mayaEmotion
+      const emoOn = (): boolean => mayaEmotionActive(emo(), !!config.mayaTts?.stream)
+      if (emoOn()) return new MayaEmotionEngine(withMayaStream(http, resolved), emo, emoOn)
       return withMayaStream(http, resolved)
     }
     if (kind === 'kokoro') {

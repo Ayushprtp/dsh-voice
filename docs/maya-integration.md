@@ -139,6 +139,29 @@ Hinglish output through Maya STT (2026-12-18): "do crore pachaas lakh", "chhabbe
 Known gaps: currency ranges (`₹10-20 lakh` → "ten rupees to twenty lakh"); `hh:mm:ss` read as numbers;
 Hinglish ordinal gender ("teesra baar"); a date without a year in `dd/mm` form is not converted.
 
+## 6b. Emotion tags → Maya voice (D3, `mayaEmotion`, ADR-0007)
+
+Probe of `POST <maya-host>:8202/v1/audio/speech` (model `maya3`, 2026-12-18, sequential requests, unknown
+fields given an object value to force a validation error):
+
+| Field | Server reaction |
+|---|---|
+| `voice` | validated against the 21 registered voices (`unknown voice …` on a bad name) |
+| `language` | validated: as, bn, en, gu, hi, kn, ml, mr, or, pa, ta, te |
+| `speed` | only 1.0 (`speed control is not supported`) |
+| `temperature`, `top_p`, `top_k`, `seed`, `repetition_penalty`, `normalize` | validated (sampling / text normalisation) |
+| `instructions`, `style`, `emotion`, `description`, `voice_description`, `prompt`, `tags`, `pitch`, `volume` | accepted and ignored |
+
+Inline tags through Maya TTS → Maya STT: `<laugh>` came back as "ok greater then", `<sigh>` as "see greater
+than" (read literally), `[laugh]` and `(laughs)` were also read as words. So Maya has **no style control
+and no inline tags**; only the voice can change per request.
+
+Implemented safe subset (`src/maya-emotion.ts`, wrapper `MayaEmotionEngine` around the openai / stream
+engine, built only when the map is non-empty and the feature is active): per-sentence `voice`, `say` text in
+place of a tag, `instructions` on the HTTP path only (Maya ignores it; OpenAI `gpt-4o-mini-tts` follows it),
+`style` reserved. Real check: `laugh → "haha,"` came back as "हाँ हाँ"; `whisper → Vaidehi` and
+`break → ","` synthesised and transcribed correctly. Default map empty → engine not wrapped → no change.
+
 ## 7. Human checkpoints
 
 | Step | Owner |
