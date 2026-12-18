@@ -484,6 +484,30 @@ export interface Config {
   talker: TalkerConfig
   turnSummary: TurnSummaryConfig
 }
+
+/** Maya patch C1: voice router (control / status / chat / task); unsure → task. */
+export interface VoiceRouterConfig {
+  enabled: boolean | 'auto'
+  llm: boolean
+  minConfidence: number
+  routeTimeoutMs: number
+  llmMaxWords: number
+  controlWords: Partial<Record<'stop' | 'repeat' | 'slower' | 'faster' | 'louder' | 'quieter' | 'new-session', string[]>>
+  contextTurns: number
+  riskyWords: string[]
+}
+
+export declare const VoiceRouterSchema: z<VoiceRouterConfig>
+
+/** Maya patch C1/C3 keys (interface merging keeps upstream Config lines unchanged). */
+export interface Config {
+  voiceRouter: VoiceRouterConfig
+}
+
+/** Maya patch C3: optional talker summary of fresh tool results. */
+export interface ProgressSpeechConfig {
+  useTalker?: boolean
+}
 `
 {
   const dtsOut = join(outdir, 'index.d.ts')

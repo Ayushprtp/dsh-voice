@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "3d2da96";
+globalThis.__DSHVM_BUILD_TAG__ = "0945050";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -2444,6 +2444,15 @@ var zh = {
   interruptedNotice: "\u5DF2\u6253\u65AD\u6717\u8BFB\uFF0C\u7B49\u4F60\u7EE7\u7EED\u8BF4",
   senseDegradedNotice: "\u5B9A\u7A3F\u6A21\u578B\u52A0\u8F7D\u5931\u8D25\uFF0C\u5DF2\u4E34\u65F6\u964D\u7EA7\u4E3A\u5907\u7528\u8BC6\u522B\uFF08\u51C6\u786E\u7387\u53EF\u80FD\u7565\u964D\uFF09",
   remoteAsrUnavailableNotice: "\u8FDC\u7A0B\u8BED\u97F3\u8BC6\u522B\uFF08Maya\uFF09\u4E0D\u53EF\u7528\uFF1A\u8FD9\u53E5\u8BDD\u5DF2\u4E22\u5F03\uFF0C\u672A\u53D1\u9001",
+  routerPickTarget: "\u9009\u62E9\u8981\u53D1\u9001\u5230\u7684\u4F1A\u8BDD",
+  routerConfirmSend: "\u786E\u8BA4\u53D1\u9001\u5230\u8FD9\u4E2A\u4F1A\u8BDD\uFF1F",
+  routerSend: "\u53D1\u9001",
+  routerCancel: "\u53D6\u6D88",
+  routerSent: "\u5DF2\u53D1\u9001\u5230\u4F1A\u8BDD\uFF1A{title}",
+  routerNotSent: "\u672A\u53D1\u9001\u5230\u5176\u4ED6\u4F1A\u8BDD",
+  routerRefused: "\u4E0D\u80FD\u53D1\u9001\u5230\u5F52\u6863\u6216\u5B50\u4EE3\u7406\u4F1A\u8BDD\uFF1A{title}",
+  routerNoApi: "\u5F53\u524D dsh \u7248\u672C\u4E0D\u652F\u6301\u8FD9\u4E2A\u4F1A\u8BDD\u64CD\u4F5C",
+  routerOpened: "\u5DF2\u5207\u6362\u5230\u4F1A\u8BDD\uFF1A{title}",
   partialFail: "\u5B9E\u65F6\u5B57\u5E55\u6682\u65F6\u4E0D\u53EF\u7528\uFF08\u8BC6\u522B\u901A\u9053\u5F02\u5E38\uFF0C\u91CD\u8BD5\u4E2D\uFF09",
   detectFail: "\u6253\u65AD\u68C0\u6D4B\u6682\u65F6\u4E0D\u53EF\u7528\uFF08\u68C0\u6D4B\u901A\u9053\u5F02\u5E38\uFF0C\u91CD\u8BD5\u4E2D\uFF09",
   sseReconnect: "\u72B6\u6001\u540C\u6B65\u65AD\u8FDE\uFF0C\u91CD\u8FDE\u4E2D\u2026",
@@ -2925,6 +2934,15 @@ var en = {
   interruptedNotice: "Playback interrupted \u2014 go ahead",
   senseDegradedNotice: "Final-pass model failed to load; temporarily using the backup recogniser (accuracy may drop slightly)",
   remoteAsrUnavailableNotice: "Maya ASR unavailable: that sentence was dropped and not sent",
+  routerPickTarget: "Pick the session to use",
+  routerConfirmSend: "Send this to that session?",
+  routerSend: "Send",
+  routerCancel: "Cancel",
+  routerSent: "Sent to session: {title}",
+  routerNotSent: "Not sent to another session",
+  routerRefused: "Cannot use an archived or subagent session: {title}",
+  routerNoApi: "This dsh version does not support that session action",
+  routerOpened: "Switched to session: {title}",
   partialFail: "Live captions temporarily unavailable (recognition channel error, retrying)",
   detectFail: "Break-in detection temporarily unavailable (detect channel error, retrying)",
   sseReconnect: "State sync disconnected, reconnecting\u2026",
@@ -3437,6 +3455,192 @@ async function trySteerSubmit(session, text) {
     return !(r && r.ok === false);
   } catch {
     return false;
+  }
+}
+
+// src/voice-sessions.ts
+function normTitle(s) {
+  return String(s ?? "").toLowerCase().replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").replace(/(^|\s)(session|सेशन)(?=\s|$)/gu, " ").replace(/\s+/g, " ").trim();
+}
+function usable(s) {
+  return !s.archived && s.origin !== "subagent" && !s.parentId;
+}
+function resolveSessionByTitle(spoken, sessions, currentId) {
+  const q = normTitle(spoken);
+  if (!q) return { kind: "none" };
+  const words = q.split(" ");
+  const score = (s) => {
+    const t3 = normTitle(s.title);
+    if (!t3) return 0;
+    if (t3 === q) return 2;
+    const tw = t3.split(" ");
+    return words.every((w) => tw.some((x) => x === w || w.length >= 4 && x.startsWith(w))) ? 1 : 0;
+  };
+  const pool = sessions.filter((s) => s.id !== currentId);
+  const exact = pool.filter((s) => score(s) === 2);
+  const pick2 = exact.length ? exact : pool.filter((s) => score(s) === 1);
+  if (pick2.length === 1) {
+    const s = pick2[0];
+    if (s.archived) return { kind: "refused", id: s.id, why: "archived" };
+    if (s.origin === "subagent" || s.parentId) return { kind: "refused", id: s.id, why: "subagent" };
+    return { kind: "one", id: s.id };
+  }
+  if (pick2.length > 1) {
+    const ok = pick2.filter(usable);
+    return ok.length === 1 ? { kind: "ambiguous", ids: [ok[0].id] } : ok.length ? { kind: "ambiguous", ids: ok.map((s) => s.id) } : { kind: "none" };
+  }
+  return { kind: "none" };
+}
+var SOURCE = "dshVoiceMode";
+function readSessionCandidates(ctx) {
+  const snap = ctx.sessions?.list?.getSnapshot?.();
+  const ids = Array.isArray(snap?.ids) ? snap.ids : [];
+  const byId = snap?.byId ?? {};
+  let archived = [];
+  try {
+    const ws = ctx.get?.("workspaces");
+    const a = ws?.list?.getSnapshot?.()?.archivedSessionIds;
+    if (Array.isArray(a)) archived = a;
+  } catch {
+  }
+  return ids.map((id) => {
+    const s = byId[id] ?? {};
+    return {
+      id,
+      title: String(s.displayTitle ?? s.title ?? ""),
+      origin: typeof s.origin === "string" ? s.origin : void 0,
+      parentId: typeof s.parentId === "string" ? s.parentId : void 0,
+      archived: archived.includes(id)
+    };
+  }).filter((s) => s.title);
+}
+function openSessionInUi(ctx, id) {
+  try {
+    const ui = ctx.get?.("uiWorkspace");
+    if (typeof ui?.openSession === "function") {
+      ui.openSession(id);
+      return true;
+    }
+    if (typeof ctx.sessions?.open === "function") {
+      void ctx.sessions.open(id);
+      return true;
+    }
+  } catch {
+  }
+  return false;
+}
+async function startNewSession(ctx) {
+  try {
+    const ui = ctx.get?.("uiWorkspace");
+    if (typeof ui?.startSession === "function") {
+      ui.startSession();
+      return true;
+    }
+    if (typeof ctx.sessions?.create === "function" && typeof ctx.sessions.open === "function") {
+      const id = await ctx.sessions.create();
+      if (typeof id === "string" && id) {
+        void ctx.sessions.open(id);
+        return true;
+      }
+    }
+  } catch {
+  }
+  return false;
+}
+async function promptFace(face, text) {
+  if (typeof face?.prompt !== "function") return false;
+  const running = face.getSnapshot?.()?.running === true;
+  const r = await face.prompt([{ type: "text", text }], running ? "steer" : "queue");
+  return !(r && r.ok === false);
+}
+async function deliverToSession(ctx, id, text) {
+  try {
+    const bound = ctx.sessions?.binding?.(id)?.session;
+    if (bound) return await promptFace(bound, text);
+    if (typeof ctx.sessions?.using === "function") {
+      return await ctx.sessions.using(id, { source: SOURCE }, async (ref) => promptFace((await ref.ready)?.session, text));
+    }
+  } catch {
+  }
+  return false;
+}
+function showPicker(opts) {
+  const doc = opts.doc ?? (typeof document !== "undefined" ? document : void 0);
+  if (!doc?.body) return Promise.resolve(null);
+  return new Promise((resolve2) => {
+    const wrap = doc.createElement("div");
+    wrap.setAttribute("role", "dialog");
+    wrap.setAttribute("aria-modal", "true");
+    wrap.dataset.dshVoicePicker = "1";
+    wrap.style.cssText = "position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)";
+    const box = doc.createElement("div");
+    box.style.cssText = "max-width:min(92vw,420px);background:var(--background,#fff);color:var(--foreground,#111);border-radius:12px;padding:16px;box-shadow:0 8px 32px rgba(0,0,0,.3);font:14px system-ui,sans-serif";
+    const h = doc.createElement("div");
+    h.textContent = opts.title;
+    h.style.cssText = "font-weight:600;margin-bottom:8px";
+    box.appendChild(h);
+    if (opts.detail) {
+      const d = doc.createElement("div");
+      d.textContent = opts.detail;
+      d.style.cssText = "opacity:.8;margin-bottom:12px;word-break:break-word";
+      box.appendChild(d);
+    }
+    let done = false;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      doc.removeEventListener("keydown", onKey, true);
+      wrap.remove();
+      resolve2(v);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") finish(null);
+    };
+    const button = (label, v, primary) => {
+      const b = doc.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.style.cssText = `display:block;width:100%;margin:6px 0;padding:12px;border-radius:8px;border:1px solid rgba(127,127,127,.4);font:inherit;cursor:pointer;${primary ? "font-weight:600" : "opacity:.85"}`;
+      b.addEventListener("click", () => finish(v));
+      return b;
+    };
+    for (const o of opts.options) box.appendChild(button(o.label, o.id, true));
+    box.appendChild(button(opts.cancelLabel, null, false));
+    wrap.addEventListener("click", (e) => {
+      if (e.target === wrap) finish(null);
+    });
+    doc.addEventListener("keydown", onKey, true);
+    wrap.appendChild(box);
+    doc.body.appendChild(wrap);
+  });
+}
+async function runSessionAction(ctx, r, currentId, text, picker = showPicker) {
+  try {
+    if (r.action === "new-session") return await startNewSession(ctx) ? "" : text.noApi;
+    if (r.action !== "switch-session" && r.action !== "tell-session") return "";
+    const all = readSessionCandidates(ctx);
+    if (!all.length && !ctx.sessions?.list) return text.noApi;
+    const res = resolveSessionByTitle(r.target ?? "", all, currentId);
+    const titleOf = (id2) => all.find((s) => s.id === id2)?.title ?? id2;
+    if (res.kind === "refused") return text.refused(titleOf(res.id));
+    let id = res.kind === "one" ? res.id : null;
+    const isTell = r.action === "tell-session";
+    if (!id || isTell && r.confirm) {
+      const ids = res.kind === "one" ? [res.id] : res.kind === "ambiguous" ? res.ids : all.filter(usable).filter((s) => s.id !== currentId).slice(0, 8).map((s) => s.id);
+      if (!ids.length) return text.notSent;
+      id = await picker({
+        title: isTell ? res.kind === "one" ? text.confirmSend : text.pickTarget : text.pickTarget,
+        detail: isTell ? `"${r.message ?? ""}"` : r.target,
+        options: ids.map((x) => ({ id: x, label: isTell && res.kind === "one" ? `${text.send}: ${titleOf(x)}` : titleOf(x) })),
+        cancelLabel: text.cancel
+      });
+      if (!id) return text.notSent;
+    }
+    if (!isTell) return openSessionInUi(ctx, id) ? text.opened(titleOf(id)) : text.noApi;
+    const ok = await deliverToSession(ctx, id, r.message ?? "");
+    return ok ? text.sent(titleOf(id)) : text.notSent;
+  } catch {
+    return text.notSent;
   }
 }
 
@@ -8360,6 +8564,8 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
   };
   let ctx = null;
   let duckGain = null;
+  let volGain = null;
+  let volume = 1;
   let analyser = null;
   let levelBuf = null;
   let nextEndAt = 0;
@@ -8376,6 +8582,13 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
       ctx = new AC();
       duckGain = ctx.createGain();
       duckGain.gain.value = 1;
+      try {
+        volGain = ctx.createGain();
+        volGain.gain.value = volume;
+        volGain.connect(duckGain);
+      } catch {
+        volGain = null;
+      }
       try {
         analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
@@ -8500,7 +8713,7 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
           const at = Math.max(t0 + 0.02, nextEndAt);
           const src = ctx.createBufferSource();
           src.buffer = buf;
-          src.connect(duckGain);
+          src.connect(volGain ?? duckGain);
           activeSrcs.add(src);
           src.onended = () => {
             activeSrcs.delete(src);
@@ -8599,6 +8812,15 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
       fallback = false;
       decodeFailStreak = 0;
     },
+    setVolume(v) {
+      volume = Math.min(2, Math.max(0.2, Number.isFinite(v) ? v : 1));
+      if (volGain) volGain.gain.value = volume;
+      try {
+        fallbackAudio.volume = Math.min(1, volume);
+      } catch {
+      }
+      return volume;
+    },
     unduck() {
       if (!ctx || !duckGain) return;
       const now = ctx.currentTime;
@@ -8617,6 +8839,7 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
 }
 function createVoiceBus(basePath = BASE_PATH3, ctx, replayLimits) {
   let activeSessionId = null;
+  let routerVolume = 1;
   let focusedSessionId = null;
   const focusOwners = /* @__PURE__ */ new Map();
   let focusOwnerTab = null;
@@ -9606,6 +9829,30 @@ function createVoiceBus(basePath = BASE_PATH3, ctx, replayLimits) {
         signal: AbortSignal.timeout(1500)
       }).then((r) => r.ok ? r.json() : { handled: false }).then((j) => j?.handled === true).catch(() => false);
     },
+    routeQuery(sessionId, text) {
+      return fetch(`${location.origin}${BASE_PATH3}/route`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionId, text }),
+        signal: AbortSignal.timeout(2500)
+      }).then((r) => r.ok ? r.json() : null).then((j) => j && typeof j.handled === "boolean" ? j : null).catch(() => null);
+    },
+    stepVolume(direction) {
+      routerVolume = engine.setVolume?.(routerVolume * (direction > 0 ? 1.3 : 1 / 1.3)) ?? routerVolume;
+    },
+    sessionAction(reply, currentId) {
+      return runSessionAction(ctx, reply, currentId, {
+        pickTarget: t("routerPickTarget"),
+        confirmSend: t("routerConfirmSend"),
+        send: t("routerSend"),
+        cancel: t("routerCancel"),
+        sent: (title) => t("routerSent").replace("{title}", title),
+        notSent: t("routerNotSent"),
+        refused: (title) => t("routerRefused").replace("{title}", title),
+        noApi: t("routerNoApi"),
+        opened: (title) => t("routerOpened").replace("{title}", title)
+      });
+    },
     stampTelemetry,
     noteTurnText,
     resetTelemetry,
@@ -10068,6 +10315,7 @@ function MicButton({
         bargeInSalvage: c.bargeInSalvage !== false,
         llmCorrect: c.llmCorrect === true,
         ...c.statusSpeech === true ? { statusSpeech: true } : {},
+        ...c.voiceRouter === true ? { voiceRouter: true } : {},
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
         yieldMs: typeof c.yieldMs === "number" && c.yieldMs >= 500 && c.yieldMs <= 3e3 ? c.yieldMs : 1500,
         // 批 B：5 ASR 字段透传（host /config handler 在 c2120d9 已透传 4 字段，本批补 senseVoice + 客户端白名单对齐）。
@@ -10297,6 +10545,36 @@ function MicButton({
       }
       submitViaQueue();
     };
+    const routeSid = sidRef.current;
+    if (bootNow().voiceRouter === true && typeof bus.routeQuery === "function" && routeSid && !draftSnapshot.startsWith("/")) {
+      if (routePassRef.current === draftSnapshot) {
+        routePassRef.current = null;
+        statusPassRef.current = draftSnapshot;
+      } else {
+        void bus.routeQuery(routeSid, draftSnapshot).then((reply) => {
+          if (draftRef.current.trim() !== draftSnapshot) return;
+          if (!reply || !reply.handled) {
+            routePassRef.current = draftSnapshot;
+            submitDraftNow(draftSnapshot);
+            return;
+          }
+          try {
+            actions?.setDraft?.("");
+          } catch {
+          }
+          if (reply.route !== "control") return;
+          if (reply.action === "stop") bus.stopReading(false);
+          else if (reply.action === "louder") bus.stepVolume?.(1);
+          else if (reply.action === "quieter") bus.stepVolume?.(-1);
+          else if (reply.action === "new-session" || reply.action === "switch-session" || reply.action === "tell-session") {
+            void bus.sessionAction?.(reply, routeSid).then((notice) => {
+              if (notice) bus.setNotice(notice);
+            });
+          }
+        });
+        return;
+      }
+    }
     const statusSid = sidRef.current;
     if (bootNow().statusSpeech === true && typeof bus.statusQuery === "function" && statusSid && shouldSteerSubmit(runningRef.current, draftSnapshot)) {
       if (statusPassRef.current === draftSnapshot) {
@@ -11296,6 +11574,7 @@ function MicButton({
   const submitInFlightRef = (0, import_react4.useRef)(false);
   const correctCycleRef = (0, import_react4.useRef)(0);
   const statusPassRef = (0, import_react4.useRef)(null);
+  const routePassRef = (0, import_react4.useRef)(null);
   const livePhase = useInputHook((s) => s?.phase ?? "") ?? "";
   const phaseRef = (0, import_react4.useRef)("");
   phaseRef.current = livePhase;

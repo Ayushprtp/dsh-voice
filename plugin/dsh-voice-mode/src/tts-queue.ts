@@ -89,6 +89,8 @@ export interface TtsEngineStatus {
   error?: string
   /** 最近一次错误的稳定错误码（可选；客户端据此翻译，无码则展示 error 原文）。 */
   errorCode?: string
+  /** Maya patch C1: the engine cannot change speaking speed (Maya). Absent = unknown/supported. */
+  speedUnsupported?: boolean
   /** 云引擎是否需要鉴权 key（宿主按引擎/预设判定；本地/edge 不填）。 */
   keyRequired?: boolean
   /** 云引擎是否解析到非空 key（只回布尔，不含 key 本身；本地/edge 不填）。 */

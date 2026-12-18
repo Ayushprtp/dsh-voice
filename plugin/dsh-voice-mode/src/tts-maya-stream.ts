@@ -410,7 +410,8 @@ export class MayaStreamTtsEngine implements TtsEngine {
   }
 
   status(): TtsEngineStatus {
-    return this.http.status?.() ?? { engine: 'openai', ready: true, loading: false }
+    // Maya patch C1: the Maya stream has no speed control.
+    return { ...(this.http.status?.() ?? { engine: 'openai', ready: true, loading: false }), speedUnsupported: true }
   }
 
   async close(): Promise<void> {
