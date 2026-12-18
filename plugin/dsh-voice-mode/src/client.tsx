@@ -91,6 +91,7 @@ import { createHttpScope } from './settings-http-scope.ts'
 import { takeOnceHint } from './once-hint.ts'
 import { redactSecrets } from './redact.ts'
 import { LatencyWindow, detectLatencyLang, formatLatencyLine, turnFromMarks, type LatencyLang, type LatencySummary } from './latency-stats.ts'
+import { concatPcm16Wavs, pcm16ToWav, rawPcmRate } from './pcm-wav.ts'
 
 /** /presets 缓存（模块级，一次拉取；失败返回 null 且不缓存，下次重试）。 */
 let presetVoiceCache: Record<string, string> | null = null
@@ -192,6 +193,8 @@ interface TtsChunkFrame {
   audio: string
   /** 音频 MIME（audio/mpeg = Edge；audio/wav = 本地 VITS/Kokoro）。 */
   mime?: string
+  /** Maya patch P1-6: streamed sentence — every data chunk is self-contained and plays on arrival. */
+  stream?: boolean
 }
 
 /** Issue #48：已朗读句缓存条目（重播缓存用；字节即解码前原始音频）。 */
@@ -1881,6 +1884,8 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
   let curBytes = 0
   /** 本句已收到的 chunk 数（final 时与帧头校验：SSE 断线丢帧则丢弃坏句）。 */
   let curChunkCount = 0
+  /** Maya patch P1-6: the current sentence is streamed (its chunks were already handed to the engine). */
+  let curStreamed = false
   /**
    * Issue #48「重播上一句」的最近已朗读句缓存。
    *
@@ -1975,6 +1980,39 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
       curChunks = []
       curBytes = 0
       curChunkCount = 0
+      curStreamed = false
+    }
+    if (curStreamed || frame.stream === true) {
+      // Maya patch P1-6: streamed sentence — chunks play as they arrive; the final frame only records it.
+      if (frame.final) {
+        const complete = frame.chunkId === curChunkCount
+        if (!complete) debugLog('tts-drop-sentence', { got: frame.chunkId, have: curChunkCount, sentenceId: frame.sentenceId })
+        const merged = complete ? concatPcm16Wavs(curChunks) : null
+        curSentenceId = null
+        curChunks = []
+        curBytes = 0
+        curChunkCount = 0
+        curStreamed = false
+        if (!complete) return
+        lastFinalSeq.set(frame.sessionId, frame.sentenceId)
+        if (merged) rememberSpokenLine(frame.sessionId, { turn: currentTurn.get(frame.sessionId), bytes: merged, mime: 'audio/wav', text: frame.text ?? '' })
+        return
+      }
+      curStreamed = true
+      const bin = atob(frame.audio)
+      let bytes: Uint8Array<ArrayBuffer> = new Uint8Array(bin.length)
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+      let mime = frame.mime
+      const pcmRate = rawPcmRate(mime)
+      if (pcmRate !== null) {
+        bytes = pcm16ToWav(bytes, pcmRate)
+        mime = 'audio/wav'
+      }
+      curChunks.push(bytes)
+      curBytes += bytes.length
+      curChunkCount += 1
+      if (bytes.length > 0) engine.push({ sessionId: frame.sessionId, seq: frame.sentenceId, text: frame.text ?? '', audio: bytes, mime })
+      return
     }
     if (frame.final) {
       // P1-1/M1：host final 帧的 chunkId = 已发 chunk 总数；少收说明 SSE 丢帧，

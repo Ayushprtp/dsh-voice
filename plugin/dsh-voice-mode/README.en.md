@@ -265,6 +265,40 @@ An empty or whitespace-only result counts as "no speech", not an error. Barge-in
 
 Hinglish cannot be pronounced by a Chinese voice. With `auto`, lines that would be Hinglish are spoken in English when the engine is Edge or Kokoro with a Chinese voice. **Settings → Voice** shows a warning under the voice when spoken lines are active, the language is `hinglish` or `auto`, and the voice is a Chinese Edge/Kokoro voice: pick an English or Hindi voice (e.g. `en-IN-…`, `hi-IN-…`) or set `language: en`.
 
+### Streaming Maya TTS (`mayaTts`)
+
+Maya patch P1-6. With `ttsEngine: openai` pointed at a Maya TTS server, set `mayaTts.stream: true` to stream every spoken sentence over Maya's `WS /v1/tts/stream`. The server sends 80 ms PCM frames while it synthesizes, and the client plays them as they arrive, so a sentence starts after ~50 ms instead of after the whole sentence (~1.85 s on `/audio/speech`, measured over 5 sentences on our server). With `stream: false` (the default) nothing changes: no socket, no new requests.
+
+```yaml
+- id: voice-mode
+  name: dsh-voice-mode
+  config:
+    ttsEngine: openai
+    openaiTts:
+      baseUrl: http://<your-maya-host>:8202/v1
+      model: maya
+      voice: Nivedita
+      responseFormat: wav
+    mayaTts:
+      stream: true
+      wsUrl: ''                  # empty = derived from openaiTts.baseUrl (ws://<host>:8202/v1/tts/stream)
+      language: ''               # optional hint, e.g. hi
+      firstAudioTimeoutMs: 3000
+      idleTimeoutMs: 3000
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `mayaTts.stream` | `false` | Stream sentences over the WebSocket. Only used with `ttsEngine: openai`. |
+| `mayaTts.wsUrl` | `''` | WebSocket URL. Empty = `openaiTts.baseUrl` (or the preset URL) with `http→ws`, `https→wss` and `/tts/stream` appended. |
+| `mayaTts.language` | `''` | Language hint sent with each sentence. Empty = the server guesses from the script. |
+| `mayaTts.firstAudioTimeoutMs` | `3000` | No audio within this time (connection included) = this sentence uses `/audio/speech`. |
+| `mayaTts.idleTimeoutMs` | `3000` | Longest gap between frames once a sentence started. |
+
+**Why this shape:** streaming is an option of the existing OpenAI-compatible engine, not a new engine kind. The URL, voice, key (`openaiTts.apiKey` / `apiKeys`, sent as a handshake header, host-only), presets, settings card and the local `fallback` chain are reused as they are, and the fallback for a failed stream is simply that engine's `/audio/speech` path.
+
+Behaviour: one socket is opened when the engine starts and reused by all sessions (a new connection per sentence costs ~300 ms more). If the socket cannot open, the server sends an error, or no audio arrives in time, the sentence is synthesized through `/audio/speech` and the stream rests for 30 s. If the stream breaks after audio started, that sentence ends early (it is not read twice). Barge-in cancels the server context at once and drops every remaining frame (queue epoch + client reject line). Each segment is sent to the browser as a 24 kHz mono 16-bit WAV and scheduled back to back; the client also accepts raw `audio/pcm` chunks. The settings-card preview still uses `/audio/speech`. Needs Node 22+ (global `WebSocket`); older runtimes use `/audio/speech`.
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:

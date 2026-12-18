@@ -264,6 +264,40 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
 
 中文音色读不准 Hinglish。`auto` 时，若引擎为 Edge 或 Kokoro 且音色为中文，本应为 Hinglish 的播报改用英语。**设置 → 音色** 在播报已启用、语言为 `hinglish` 或 `auto`、且音色为 Edge/Kokoro 中文音色时显示警告：请改选英语或印地语音色（如 `en-IN-…`、`hi-IN-…`），或设 `language: en`。
 
+### 流式 Maya 朗读（`mayaTts`）
+
+Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.stream: true`，每句朗读改走 Maya 的 `WS /v1/tts/stream`：服务端边合成边下发 80 ms PCM 帧，客户端到达即播，句子约 50 ms 后开始发声，而不必等整句合成完（`/audio/speech` 约 1.85 s，在我们的服务上实测 5 句）。`stream: false`（默认）时不变：不建连接、无新增请求。
+
+```yaml
+- id: voice-mode
+  name: dsh-voice-mode
+  config:
+    ttsEngine: openai
+    openaiTts:
+      baseUrl: http://<your-maya-host>:8202/v1
+      model: maya
+      voice: Nivedita
+      responseFormat: wav
+    mayaTts:
+      stream: true
+      wsUrl: ''                  # 为空 = 由 openaiTts.baseUrl 推导（ws://<host>:8202/v1/tts/stream）
+      language: ''               # 可选语言提示，如 hi
+      firstAudioTimeoutMs: 3000
+      idleTimeoutMs: 3000
+```
+
+| 键 | 默认 | 含义 |
+|---|---|---|
+| `mayaTts.stream` | `false` | 经 WebSocket 流式朗读。仅在 `ttsEngine: openai` 时生效。 |
+| `mayaTts.wsUrl` | `''` | WebSocket 地址。为空 = `openaiTts.baseUrl`（或预设地址）把 `http→ws`、`https→wss` 并追加 `/tts/stream`。 |
+| `mayaTts.language` | `''` | 每句附带的语言提示。为空 = 服务端按文字脚本判断。 |
+| `mayaTts.firstAudioTimeoutMs` | `3000` | 超过此时间（含建连）仍无音频 = 本句改走 `/audio/speech`。 |
+| `mayaTts.idleTimeoutMs` | `3000` | 一句开始后两帧之间的最长间隔。 |
+
+**为什么是这个形状：** 流式是现有 OpenAI 兼容引擎的一个选项，而不是新的引擎种类。地址、音色、key（`openaiTts.apiKey` / `apiKeys`，作为握手头发送，仅在宿主侧）、预设、设置卡片与本地 `fallback` 链全部原样复用；流式失败时的回退就是该引擎自己的 `/audio/speech` 路径。
+
+行为：引擎启动时建立一条连接，所有会话共用（每句新建连接首音约慢 300 ms）。连接建不起来、服务端报错或首音超时，本句改走 `/audio/speech`，流式暂停 30 s。已开始出声后断流，该句就此结束（不会重读）。打断立即取消服务端上下文，并丢弃其余所有帧（队列 epoch + 客户端拒绝线）。每段以 24 kHz 单声道 16 位 WAV 下发给浏览器并首尾相接调度；客户端也接受裸 `audio/pcm` 分段。设置卡片「试听」仍走 `/audio/speech`。需要 Node 22+（全局 `WebSocket`），更老的运行时走 `/audio/speech`。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

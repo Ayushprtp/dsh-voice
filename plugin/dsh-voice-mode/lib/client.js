@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "89f570e";
+globalThis.__DSHVM_BUILD_TAG__ = "4ea4cf3";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -7914,6 +7914,70 @@ function formatLatencyLine(summary, stage, label) {
   return `${label} p50 ${f(s.all.p50)} p95 ${f(s.all.p95)}${tgt}`;
 }
 
+// src/pcm-wav.ts
+var MAYA_SAMPLE_RATE = 24e3;
+var HEADER_BYTES = 44;
+function pcm16ToWav(pcm, sampleRate = MAYA_SAMPLE_RATE, channels = 1) {
+  const dataLen = pcm.length - pcm.length % 2;
+  const out = new Uint8Array(HEADER_BYTES + dataLen);
+  const v = new DataView(out.buffer);
+  const ascii = (off, s) => {
+    for (let i = 0; i < s.length; i++) out[off + i] = s.charCodeAt(i);
+  };
+  ascii(0, "RIFF");
+  v.setUint32(4, 36 + dataLen, true);
+  ascii(8, "WAVE");
+  ascii(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, channels, true);
+  v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate * channels * 2, true);
+  v.setUint16(32, channels * 2, true);
+  v.setUint16(34, 16, true);
+  ascii(36, "data");
+  v.setUint32(40, dataLen, true);
+  out.set(pcm.subarray(0, dataLen), HEADER_BYTES);
+  return out;
+}
+function readPcm16Wav(wav) {
+  if (wav.length < HEADER_BYTES) return null;
+  const tag = (off) => String.fromCharCode(wav[off], wav[off + 1], wav[off + 2], wav[off + 3]);
+  if (tag(0) !== "RIFF" || tag(8) !== "WAVE" || tag(12) !== "fmt " || tag(36) !== "data") return null;
+  const v = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  if (v.getUint16(20, true) !== 1 || v.getUint16(34, true) !== 16) return null;
+  const dataLen = Math.min(v.getUint32(40, true), wav.length - HEADER_BYTES);
+  return { sampleRate: v.getUint32(24, true), channels: v.getUint16(22, true), data: wav.subarray(HEADER_BYTES, HEADER_BYTES + dataLen) };
+}
+function concatPcm16Wavs(parts) {
+  if (parts.length === 0) return null;
+  const parsed = parts.map(readPcm16Wav);
+  const first = parsed[0];
+  if (!first) return null;
+  let total = 0;
+  for (const p of parsed) {
+    if (!p || p.sampleRate !== first.sampleRate || p.channels !== first.channels) return null;
+    total += p.data.length;
+  }
+  const pcm = new Uint8Array(total);
+  let off = 0;
+  for (const p of parsed) {
+    pcm.set(p.data, off);
+    off += p.data.length;
+  }
+  return pcm16ToWav(pcm, first.sampleRate, first.channels);
+}
+function rawPcmRate(mime) {
+  if (typeof mime !== "string") return null;
+  const [base, ...params] = mime.toLowerCase().split(";").map((s) => s.trim());
+  if (base !== "audio/pcm") return null;
+  for (const p of params) {
+    const m = /^rate=(\d{4,6})$/.exec(p);
+    if (m) return Number(m[1]);
+  }
+  return MAYA_SAMPLE_RATE;
+}
+
 // src/client.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");
 var isSpeechTrueCount = 0;
@@ -9116,6 +9180,7 @@ function createVoiceBus(basePath = BASE_PATH3, ctx, replayLimits) {
   let curChunks = [];
   let curBytes = 0;
   let curChunkCount = 0;
+  let curStreamed = false;
   const replayHistory = [];
   let replayBytes = 0;
   let replaySeq = 0;
@@ -9182,6 +9247,38 @@ function createVoiceBus(basePath = BASE_PATH3, ctx, replayLimits) {
       curChunks = [];
       curBytes = 0;
       curChunkCount = 0;
+      curStreamed = false;
+    }
+    if (curStreamed || frame.stream === true) {
+      if (frame.final) {
+        const complete = frame.chunkId === curChunkCount;
+        if (!complete) debugLog("tts-drop-sentence", { got: frame.chunkId, have: curChunkCount, sentenceId: frame.sentenceId });
+        const merged = complete ? concatPcm16Wavs(curChunks) : null;
+        curSentenceId = null;
+        curChunks = [];
+        curBytes = 0;
+        curChunkCount = 0;
+        curStreamed = false;
+        if (!complete) return;
+        lastFinalSeq.set(frame.sessionId, frame.sentenceId);
+        if (merged) rememberSpokenLine(frame.sessionId, { turn: currentTurn.get(frame.sessionId), bytes: merged, mime: "audio/wav", text: frame.text ?? "" });
+        return;
+      }
+      curStreamed = true;
+      const bin2 = atob(frame.audio);
+      let bytes2 = new Uint8Array(bin2.length);
+      for (let i = 0; i < bin2.length; i++) bytes2[i] = bin2.charCodeAt(i);
+      let mime = frame.mime;
+      const pcmRate = rawPcmRate(mime);
+      if (pcmRate !== null) {
+        bytes2 = pcm16ToWav(bytes2, pcmRate);
+        mime = "audio/wav";
+      }
+      curChunks.push(bytes2);
+      curBytes += bytes2.length;
+      curChunkCount += 1;
+      if (bytes2.length > 0) engine.push({ sessionId: frame.sessionId, seq: frame.sentenceId, text: frame.text ?? "", audio: bytes2, mime });
+      return;
     }
     if (frame.final) {
       if (frame.chunkId !== curChunkCount) {
