@@ -253,3 +253,16 @@ export interface Config {
   talker: TalkerConfig
   turnSummary: TurnSummaryConfig
 }
+
+/** Maya patch A4: speaker verification (off by default; 'auto' only suggests it when allowLan is on). */
+export interface SpeakerVerifyConfig {
+  enabled: boolean | 'auto'
+  threshold: number
+  minSegmentMs: number
+}
+
+export declare const SpeakerVerifySchema: z<SpeakerVerifyConfig>
+
+export interface Config {
+  speakerVerify: SpeakerVerifyConfig
+}

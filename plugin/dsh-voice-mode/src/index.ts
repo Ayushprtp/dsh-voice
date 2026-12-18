@@ -80,6 +80,9 @@ import { normalizePromptLang, previewSample, spokenPrompt, type PromptLang } fro
 import { pickKnownKeys, readLegacyVoiceSettings, readOverrides, settingsFilePath, unknownKeys, writeOverrides } from './settings-store.ts'
 import { effectiveRemoteAsr, REMOTE_ASR_SETTING_DEFAULTS, REMOTE_ASR_URL_PATTERN, remoteAsrSettingsFromConfig, type RemoteAsrSettings } from './remote-asr-settings.ts'
 import { REMOTE_ASR_TEST_PATH, remoteAsrTestHandler } from './remote-asr-route.ts'
+import { SPEAKER_NOTICE_TEMPLATES, SPEAKER_VERIFY_DEFAULTS, type SpeakerVerifyConfig } from './speaker-verify.ts'
+import { createSpeakerHost } from './speaker-host.ts'
+import { SPEAKER_DELETE_PATH, SPEAKER_ENROLL_PATH, SPEAKER_STATUS_PATH, speakerDeleteHandler, speakerEnrollHandler, speakerStatusHandler } from './speaker-route.ts'
 
 export const name = 'voice-mode'
 
@@ -640,6 +643,8 @@ export interface Config {
   talker: TalkerConfig
   /** Maya patch P2-10: one spoken outcome line before the answer of a long turn. */
   turnSummary: TurnSummaryConfig
+  /** Maya patch A4: speaker verification (off by default; 'auto' only suggests it when allowLan is on). */
+  speakerVerify: SpeakerVerifyConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -765,6 +770,13 @@ export const TurnSummarySchema: z<TurnSummaryConfig> = z.object({
   useTalker: z.boolean().default(false).description('One-sentence talker summary instead of the template (template on timeout).'),
 })
 
+/** Maya patch A4: speaker verification of each final segment (host-only model; embeddings only, never audio). */
+export const SpeakerVerifySchema: z<SpeakerVerifyConfig> = z.object({
+  enabled: z.union([z.boolean(), z.const('auto')]).default(SPEAKER_VERIFY_DEFAULTS.enabled).description("Drop final segments that do not sound like the enrolled owner. 'auto' never enables it: it only suggests it in Settings when allowLan is on."),
+  threshold: z.number().min(0).max(1).default(SPEAKER_VERIFY_DEFAULTS.threshold).description('Cosine similarity needed to accept a segment (higher = stricter).'),
+  minSegmentMs: z.number().min(0).max(10000).default(SPEAKER_VERIFY_DEFAULTS.minSegmentMs).description('Shorter segments are dropped while verification is on (too short to verify).'),
+})
+
 /** Maya patch P2-9/P2-10: optional talker LLM (empty baseUrl = dsh llm service with the default model). */
 export const TalkerSchema: z<TalkerConfig> = z.object({
   baseUrl: z.string().default(TALKER_DEFAULTS.baseUrl).description('OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model).'),
@@ -887,6 +899,7 @@ export const Config: z<Config> = z.object({
   statusSpeech: StatusSpeechSchema,
   talker: TalkerSchema,
   turnSummary: TurnSummarySchema,
+  speakerVerify: SpeakerVerifySchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -1297,6 +1310,22 @@ export function apply(ctx: Context, config: Config): void {
   // modelHost 用 getter：下载期读取最新设置（国内可切 hf-mirror，无需改 YAML）。
   // Maya patch P1-5: rolling latency window (passive; filled by remote ASR timing and opt-in browser reports).
   const latency = new LatencyRecorder()
+  // Maya patch A4: speaker verification (enabled !== true → zero work; drops happen before remote ASR).
+  const speaker = createSpeakerHost({
+    cacheDir: config.cacheDir,
+    modelHost: () => vset.modelHost,
+    allowCustomHost: config.allowCustomModelHost,
+    allowLan: config.allowLan,
+    settingsFile,
+    config: () => config.speakerVerify,
+    broadcast,
+    onReject: (sid, v) => {
+      broadcast('asr-notice', { code: v.reason === 'speaker_unavailable' ? 'speaker_unavailable' : 'speaker_mismatch', sessionId: sid })
+      if (v.streakStart && sid === activeVoiceSession && vset.readAloud !== 'off') queue.enqueue(sid, SPEAKER_NOTICE_TEMPLATES[spokenLang(sid)])
+    },
+  })
+  ctx.effect(() => () => speaker.dispose())
+  speaker.warmup()
   const asr = createAsrRuntime({
     cacheDir: config.cacheDir,
     modelHost: () => vset.modelHost,
@@ -1311,6 +1340,7 @@ export function apply(ctx: Context, config: Config): void {
     },
     // Maya patch P1-5: passive remote ASR timing (only called when remote ASR is configured).
     onRemoteAsrTiming: (sid, ms, status) => latency.noteRemoteAsr(sid, ms, status, Date.now()),
+    speakerCheck: (sid, samples) => speaker.speakerCheck(sid, samples), // Maya patch A4
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
     silenceMs: () => vset.silenceMs,
     // 批 2：SenseVoice ITN 实时读取；变更触发 worker 重建。
@@ -1869,6 +1899,29 @@ export function apply(ctx: Context, config: Config): void {
       }),
     }),
   )
+
+  // Maya patch A4: speaker verification status / enrol / delete (enrol + delete: always loopback, like settings writes).
+  {
+    const deps = {
+      denyNonLoopback,
+      denyNonLoopbackStrict: (req: IncomingMessage, res: ServerResponse): boolean => {
+        if (isLoopbackRequest(req)) return false
+        respondJson(res, 403, { code: 'forbidden', error: 'loopback only' })
+        return true
+      },
+      denyCrossOrigin,
+      allow: (req: IncomingMessage, b: 'status' | 'enroll' | 'delete') =>
+        limiter.hit(`speaker-${b}:${clientKey(req)}`, b === 'status' ? 60 : 10, 60000),
+      respond: respondJson,
+      status: () => speaker.status(),
+      embedder: () => speaker.embedder(),
+      save: (p: { owner: Float32Array; samples: Float32Array[] }) => speaker.save(p),
+      remove: () => speaker.remove(),
+    }
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: `${base}${SPEAKER_STATUS_PATH}`, handler: speakerStatusHandler(deps) }))
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: `${base}${SPEAKER_ENROLL_PATH}`, handler: speakerEnrollHandler(deps) }))
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: `${base}${SPEAKER_DELETE_PATH}`, handler: speakerDeleteHandler(deps) }))
+  }
 
   ctx.effect(() =>
     ctx.webServer.register({

@@ -33,6 +33,7 @@ import { computePendingFields } from './effective-pending.ts'
 import { REPLACEMENTS_MAX_PAYLOAD_BYTES, replacementsPayloadBytes } from './asr-replacements.ts'
 import { formatShortcutForDisplay } from './mic-gesture.ts'
 import { RemoteAsrTestButton, RemoteAsrUrlField } from './remote-asr-settings-form.tsx'
+import { SpeakerSection } from './speaker-settings-form.tsx'
 
 const IS_MAC_UI = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')
 
@@ -3258,6 +3259,8 @@ export function VoiceSettingsCard({
                 <Row name="remoteAsrFailureNotice" desc={tr('descRemoteAsrFailureNotice')}>
                   <TextField score={scope} field="remoteAsrFailureNotice" value={value.remoteAsrFailureNotice ?? ''} />
                 </Row>
+                {/* Maya patch A4: hidden unless speakerVerify is on, suggested ('auto' + allowLan) or a voiceprint exists. */}
+                <SpeakerSection GroupTitle={GroupTitle} />
                 <GroupTitle>{tr('segTuning')}</GroupTitle>
                 <Row name="echoGateDb" desc={tr('descEchoGate')}>
                   <NumberField score={scope} field="echoGateDb" value={value.echoGateDb ?? 6} min={3} max={12} step={1} />
