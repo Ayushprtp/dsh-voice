@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "8ff206d";
+globalThis.__DSHVM_BUILD_TAG__ = "9d18957";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -10749,7 +10749,7 @@ var WsVoiceStream = class {
 // src/mobile-ptt.tsx
 var import_react9 = require("react");
 var import_jsx_runtime9 = require("react/jsx-runtime");
-var SIZE = 88;
+var SIZE = 56;
 function PushToTalkPad({ holding, onBegin, onSend, onCancel }) {
   const stateRef = (0, import_react9.useRef)(pttInitial());
   const keyRef = (0, import_react9.useRef)(false);
@@ -10837,12 +10837,12 @@ function PushToTalkPad({ holding, onBegin, onSend, onCancel }) {
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        gap: 2,
-        fontSize: 12,
+        gap: 0,
+        fontSize: 11,
         fontWeight: 600,
         color: "#fff",
         background: holding ? "var(--dsw-alias-state-error-primary, #d93025)" : "var(--dsw-alias-brand-primary, #1a73e8)",
-        boxShadow: holding ? "0 0 0 8px rgba(217,48,37,0.25)" : "0 4px 14px rgba(0,0,0,0.25)",
+        boxShadow: holding ? "0 0 0 4px rgba(217,48,37,0.22)" : "0 3px 10px rgba(0,0,0,0.22)",
         touchAction: "none",
         userSelect: "none",
         WebkitUserSelect: "none",
@@ -10851,7 +10851,7 @@ function PushToTalkPad({ holding, onBegin, onSend, onCancel }) {
         cursor: "pointer"
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("svg", { viewBox: "0 0 24 24", width: 30, height: 30, "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("svg", { viewBox: "0 0 24 24", width: 22, height: 22, "aria-hidden": "true", children: [
           /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("path", { fill: "currentColor", d: "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" }),
           /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
             "path",
@@ -10861,8 +10861,31 @@ function PushToTalkPad({ holding, onBegin, onSend, onCancel }) {
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { "aria-hidden": "true", children: holding ? t("releaseToSend") : t("holdToTalk") }),
-        holding && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { "aria-hidden": "true", style: { fontSize: 10, fontWeight: 400, opacity: 0.9 }, children: t("pttCancelHint") })
+        holding && // Slim hint above the button, only while holding.
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+          "span",
+          {
+            "aria-hidden": "true",
+            style: {
+              position: "absolute",
+              bottom: "calc(100% + 8px)",
+              right: 0,
+              whiteSpace: "nowrap",
+              padding: "3px 10px",
+              borderRadius: 999,
+              fontSize: 11,
+              fontWeight: 500,
+              color: "#fff",
+              background: "rgba(22, 27, 34, 0.9)",
+              pointerEvents: "none"
+            },
+            children: [
+              t("releaseToSend"),
+              " \xB7 ",
+              t("pttCancelHint")
+            ]
+          }
+        )
       ]
     }
   );
