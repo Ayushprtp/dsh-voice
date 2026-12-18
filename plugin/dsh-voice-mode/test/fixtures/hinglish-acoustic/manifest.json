@@ -1,0 +1,504 @@
+{
+  "schema": "dsh-voice-mode/acoustic-fixtures@1",
+  "description": "Maya patch B2: Hinglish/Hindi/English fixtures for the ADR-0005 acoustic regression harness: endpointing (pause mid-sentence), barge-in and backchannel while the assistant is speaking.",
+  "source": "tts-generated",
+  "note": "User-side audio only, made with Maya 2 TTS (not human speech) and with no TTS reference track, so these clips are NOT valid input for the VAD / echo-gate replay (ADR-0005 section 0.5: VAD-layer fixtures must be real recordings). They label the expected decision and feed the text-level checks (endpoint confirm window, backchannel vs barge-in) and an energy-based pause check. Speech segment spans include up to ~120 ms of trimmed TTS padding on each side.",
+  "audio": {
+    "format": "wav",
+    "sampleRate": 16000,
+    "channels": 1,
+    "bits": 16
+  },
+  "assumptions": {
+    "silenceMs": 1500,
+    "note": "plugin default silenceMs (end-of-speech silence) at the time of writing"
+  },
+  "generator": "node scripts/gen-hinglish-fixtures.mjs --tts-url http://<maya-host>:8202/v1 --manifest test/fixtures/hinglish-acoustic/manifest.json",
+  "clips": [
+    {
+      "id": "ep01",
+      "scenario": "endpoint",
+      "language": "hinglish",
+      "voice": "Nakul",
+      "text": "Matlab... campaign 15 ka payout kitna hai?",
+      "parts": [
+        {
+          "text": "Matlab..."
+        },
+        {
+          "silenceMs": 700
+        },
+        {
+          "text": "campaign 15 ka payout kitna hai?"
+        }
+      ],
+      "expect": {
+        "turns": 1,
+        "firstPart": "Matlab",
+        "why": "pause shorter than silenceMs: the VAD keeps one segment"
+      },
+      "segmentsMs": [
+        {
+          "kind": "speech",
+          "startMs": 0,
+          "endMs": 590,
+          "text": "Matlab..."
+        },
+        {
+          "kind": "silence",
+          "startMs": 590,
+          "endMs": 1290
+        },
+        {
+          "kind": "speech",
+          "startMs": 1290,
+          "endMs": 4010,
+          "text": "campaign 15 ka payout kitna hai?"
+        }
+      ],
+      "file": "ep01.wav",
+      "durationMs": 4010,
+      "sha256": "90cfb3bcbaae0427a6ffa383d1c1af44dcb6a141ee1f6a05608a9a19ce92a9b5",
+      "observed": {
+        "whole": "मतलब campaign 15 का payout कितना है",
+        "firstSegment": "मतलब"
+      }
+    },
+    {
+      "id": "ep02",
+      "scenario": "endpoint",
+      "language": "hinglish",
+      "voice": "Vaidehi",
+      "text": "Matlab... campaign 15 ka payout kitna hai?",
+      "parts": [
+        {
+          "text": "Matlab..."
+        },
+        {
+          "silenceMs": 2000
+        },
+        {
+          "text": "campaign 15 ka payout kitna hai?"
+        }
+      ],
+      "expect": {
+        "turns": 1,
+        "firstPart": "Matlab",
+        "why": "pause longer than silenceMs: only a longer confirm window after a hesitation word keeps one turn"
+      },
+      "segmentsMs": [
+        {
+          "kind": "speech",
+          "startMs": 0,
+          "endMs": 640,
+          "text": "Matlab..."
+        },
+        {
+          "kind": "silence",
+          "startMs": 640,
+          "endMs": 2640
+        },
+        {
+          "kind": "speech",
+          "startMs": 2640,
+          "endMs": 4880,
+          "text": "campaign 15 ka payout kitna hai?"
+        }
+      ],
+      "file": "ep02.wav",
+      "durationMs": 4880,
+      "sha256": "19effe8bc1c004b4552327b4c03584982136ec58a12c41767b79e111ff79ffd4",
+      "observed": {
+        "whole": "मतलब campaign 15 का payout कितना है",
+        "firstSegment": "मतलब"
+      }
+    },
+    {
+      "id": "ep03",
+      "scenario": "endpoint",
+      "language": "hinglish",
+      "voice": "Anirban",
+      "text": "Aur phir... s3 ka data bhejo.",
+      "parts": [
+        {
+          "text": "Aur phir..."
+        },
+        {
+          "silenceMs": 2000
+        },
+        {
+          "text": "s3 ka data bhejo."
+        }
+      ],
+      "expect": {
+        "turns": 1,
+        "firstPart": "Aur phir",
+        "why": "conjunction tail"
+      },
+      "segmentsMs": [
+        {
+          "kind": "speech",
+          "startMs": 0,
+          "endMs": 1040,
+          "text": "Aur phir..."
+        },
+        {
+          "kind": "silence",
+          "startMs": 1040,
+          "endMs": 3040
+        },
+        {
+          "kind": "speech",
+          "startMs": 3040,
+          "endMs": 4720,
+          "text": "s3 ka data bhejo."
+        }
+      ],
+      "file": "ep03.wav",
+      "durationMs": 4720,
+      "sha256": "cd43b7cb6a036abfee8ca825d0204f366e1d61dbb458d1a9418c785e793b8163",
+      "observed": {
+        "whole": "और फिर एस 3 का data भेजो",
+        "firstSegment": "और फिर"
+      }
+    },
+    {
+      "id": "ep04",
+      "scenario": "endpoint",
+      "language": "hi",
+      "voice": "Malini",
+      "text": "तो... EBC campaign pause कर दो।",
+      "parts": [
+        {
+          "text": "तो..."
+        },
+        {
+          "silenceMs": 2000
+        },
+        {
+          "text": "EBC campaign pause कर दो।"
+        }
+      ],
+      "expect": {
+        "turns": 1,
+        "firstPart": "तो",
+        "why": "Devanagari conjunction tail"
+      },
+      "segmentsMs": [
+        {
+          "kind": "speech",
+          "startMs": 0,
+          "endMs": 480,
+          "text": "तो..."
+        },
+        {
+          "kind": "silence",
+          "startMs": 480,
+          "endMs": 2480
+        },
+        {
+          "kind": "speech",
+          "startMs": 2480,
+          "endMs": 4440,
+          "text": "EBC campaign pause कर दो।"
+        }
+      ],
+      "file": "ep04.wav",
+      "durationMs": 4440,
+      "sha256": "5a75b32c06481f8e4474d301968511042516c5a873910b4af1f15dcf9ae29aaf",
+      "observed": {
+        "whole": "तो ईबीसी campaign pause कर दो",
+        "firstSegment": "2"
+      }
+    },
+    {
+      "id": "ep05",
+      "scenario": "endpoint",
+      "language": "en",
+      "voice": "Siddhant",
+      "text": "So... check the postback for campaign 22.",
+      "parts": [
+        {
+          "text": "So..."
+        },
+        {
+          "silenceMs": 2000
+        },
+        {
+          "text": "check the postback for campaign 22."
+        }
+      ],
+      "expect": {
+        "turns": 1,
+        "firstPart": "So",
+        "why": "English hesitation tail"
+      },
+      "segmentsMs": [
+        {
+          "kind": "speech",
+          "startMs": 0,
+          "endMs": 720,
+          "text": "So..."
+        },
+        {
+          "kind": "silence",
+          "startMs": 720,
+          "endMs": 2720
+        },
+        {
+          "kind": "speech",
+          "startMs": 2720,
+          "endMs": 5040,
+          "text": "check the postback for campaign 22."
+        }
+      ],
+      "file": "ep05.wav",
+      "durationMs": 5040,
+      "sha256": "5ee57d7a17f4ff2eb0e5809557ad3976a08498a608e8e356b10dc8da1e877e5b",
+      "observed": {
+        "whole": "so check the post bag for campaign 22",
+        "firstSegment": "सौ"
+      }
+    },
+    {
+      "id": "bi01",
+      "scenario": "barge-in",
+      "language": "hinglish",
+      "voice": "Nakul",
+      "text": "Ruko ruko, campaign 22 pause karo.",
+      "expect": {
+        "duringTts": true,
+        "interrupt": true,
+        "backchannel": false
+      },
+      "file": "bi01.wav",
+      "durationMs": 3680,
+      "sha256": "c3b0bc8f1d0b48abe7573a3d83a8d5b6a7271742559c45e38c385c6e8f263198",
+      "observed": {
+        "whole": "रुको रुको campaign 22 pause करो"
+      }
+    },
+    {
+      "id": "bi02",
+      "scenario": "barge-in",
+      "language": "hinglish",
+      "voice": "Charvi",
+      "text": "Nahi nahi, ye galat hai.",
+      "expect": {
+        "duringTts": true,
+        "interrupt": true,
+        "backchannel": false
+      },
+      "file": "bi02.wav",
+      "durationMs": 1600,
+      "sha256": "ff8873671ef5185fea94182d438e8874ffa90eaa4dec8bd502801e5521329e0d",
+      "observed": {
+        "whole": "नहीं नहीं ये गलत है l"
+      }
+    },
+    {
+      "id": "bi03",
+      "scenario": "barge-in",
+      "language": "hi",
+      "voice": "Vasant",
+      "text": "एक मिनट, पहले payout चेक करो।",
+      "expect": {
+        "duringTts": true,
+        "interrupt": true,
+        "backchannel": false
+      },
+      "file": "bi03.wav",
+      "durationMs": 2350,
+      "sha256": "e3ad24db71693af6e02b109f711c27f8904c7301f421e13651a663917f427f07",
+      "observed": {
+        "whole": "एक minute पहले payout check करो"
+      }
+    },
+    {
+      "id": "bi04",
+      "scenario": "barge-in",
+      "language": "en",
+      "voice": "Siddhant",
+      "text": "Stop, check the PENDING leads first.",
+      "expect": {
+        "duringTts": true,
+        "interrupt": true,
+        "backchannel": false
+      },
+      "file": "bi04.wav",
+      "durationMs": 2320,
+      "sha256": "0c8980ce0b54daa0870162c8cfdbad4701545ec9440638d742879c68b03f7c40",
+      "observed": {
+        "whole": "stop check the pending leads first"
+      }
+    },
+    {
+      "id": "bi05",
+      "scenario": "barge-in",
+      "language": "hinglish",
+      "voice": "Vaidehi",
+      "text": "Haan lekin pehle postback check karo.",
+      "expect": {
+        "duringTts": true,
+        "interrupt": true,
+        "backchannel": false,
+        "why": "starts with a backchannel word but carries an instruction"
+      },
+      "file": "bi05.wav",
+      "durationMs": 2640,
+      "sha256": "e85f76f75ef1265ca924fcd04ba4744d150ae9c6d32a6d4f9a0f2ac7d0ecfe09",
+      "observed": {
+        "whole": "हाँ लेकिन पहले post back check करो"
+      }
+    },
+    {
+      "id": "bc01",
+      "scenario": "backchannel",
+      "language": "hinglish",
+      "voice": "Anirban",
+      "text": "Haan.",
+      "expect": {
+        "duringTts": true,
+        "interrupt": false,
+        "backchannel": true
+      },
+      "file": "bc01.wav",
+      "durationMs": 480,
+      "sha256": "21e6578223e9c1da57bf5112b913d08ff0cf4830bb9d3fa7a8175b290959ea68",
+      "observed": {
+        "whole": "हाँ l"
+      }
+    },
+    {
+      "id": "bc02",
+      "scenario": "backchannel",
+      "language": "hinglish",
+      "voice": "Charvi",
+      "text": "Accha.",
+      "expect": {
+        "duringTts": true,
+        "interrupt": false,
+        "backchannel": true
+      },
+      "file": "bc02.wav",
+      "durationMs": 720,
+      "sha256": "3d651b3583586e175674409b40c577c4fa1155f085d5386092baa07d981dcc79",
+      "observed": {
+        "whole": "अच्छा l"
+      }
+    },
+    {
+      "id": "bc03",
+      "scenario": "backchannel",
+      "language": "hinglish",
+      "voice": "Malini",
+      "text": "Hmm.",
+      "expect": {
+        "duringTts": true,
+        "interrupt": false,
+        "backchannel": true
+      },
+      "file": "bc03.wav",
+      "durationMs": 560,
+      "sha256": "42a33883d6b6271dba11dd4c05872d56bd86d3578fc7e111f0194bcf6a8e5ce9",
+      "observed": {
+        "whole": "हूं l"
+      }
+    },
+    {
+      "id": "bc04",
+      "scenario": "backchannel",
+      "language": "en",
+      "voice": "Nakul",
+      "text": "Ok.",
+      "expect": {
+        "duringTts": true,
+        "interrupt": false,
+        "backchannel": true
+      },
+      "file": "bc04.wav",
+      "durationMs": 560,
+      "sha256": "a383e596263667e8c91496d9788f3312d3554fe9232534f7ec32d512995c1208",
+      "observed": {
+        "whole": "okay"
+      }
+    },
+    {
+      "id": "bc05",
+      "scenario": "backchannel",
+      "language": "hinglish",
+      "voice": "Vaidehi",
+      "text": "Theek hai.",
+      "expect": {
+        "duringTts": true,
+        "interrupt": false,
+        "backchannel": true
+      },
+      "file": "bc05.wav",
+      "durationMs": 560,
+      "sha256": "8a9c76e0c627351b9fe047d3daa9783479770cd76462c905f6e70e38dc9e7125",
+      "observed": {
+        "whole": "ठीक है l"
+      }
+    },
+    {
+      "id": "bc06",
+      "scenario": "backchannel",
+      "language": "hi",
+      "voice": "Vasant",
+      "text": "हाँ जी।",
+      "expect": {
+        "duringTts": true,
+        "interrupt": false,
+        "backchannel": true
+      },
+      "file": "bc06.wav",
+      "durationMs": 500,
+      "sha256": "d4d59636dd7d0799a19fb18eb4b1e3635c66467240fb9bf6537f24bfcdff60ca",
+      "observed": {
+        "whole": "हाँ जी l"
+      }
+    },
+    {
+      "id": "bc07",
+      "scenario": "backchannel",
+      "language": "hi",
+      "voice": "Charvi",
+      "text": "अच्छा अच्छा।",
+      "expect": {
+        "duringTts": true,
+        "interrupt": false,
+        "backchannel": true
+      },
+      "file": "bc07.wav",
+      "durationMs": 1040,
+      "sha256": "b4c8cb4097302a1b256ab22e956a8c9681b893606db7d5ca6cb8c58b6682b447",
+      "observed": {
+        "whole": "अच्छा अच्छा l"
+      }
+    },
+    {
+      "id": "bc08",
+      "scenario": "backchannel",
+      "language": "hinglish",
+      "voice": "Siddhant",
+      "text": "Haan haan.",
+      "expect": {
+        "duringTts": true,
+        "interrupt": false,
+        "backchannel": true
+      },
+      "file": "bc08.wav",
+      "durationMs": 640,
+      "sha256": "1db09269b0d05041502759b6acc15cc33361e2d39413b009cda05e3bca4e7e3a",
+      "observed": {
+        "whole": "हाँ हाँ l"
+      }
+    }
+  ],
+  "observedWith": {
+    "model": "maya-transcribe",
+    "endpoint": "http://<maya-host>:8201/v1",
+    "date": "2026-12-18"
+  }
+}

@@ -134,3 +134,4 @@ test/status-speech.test.mjs
 test/turn-summary.test.mjs
 test/maya-tts-speed.test.mjs
 test/eval-asr.test.mjs
+test/hinglish-acoustic.test.mjs

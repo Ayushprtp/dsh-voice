@@ -180,3 +180,40 @@ Re-scored on the same Maya output (66 TTS clips, "replaced" variant, before → 
 Vocabulary heard correctly after replacement: ClickGo 2/5 → 4/5, postback 2/5 → 5/5, sub IDs 0/11 → 8/11,
 zp2trk 0/3 → 1/3. **Caveat:** the rules come from the same clips they are scored on, so this is an upper bound;
 the real-voice set must confirm it. `baseline.json` now stores the after-numbers, so the gate locks them in.
+
+## 9. Hinglish acoustic fixtures (B2)
+
+ADR-0005 asks for fixed audio, expected labels and a deterministic replay. What exists today: the echo-gate bench
+(synthetic, `scripts/bench-echo-gate.mjs`), the endpoint text corpus (`test/endpoint-hesitation.test.mjs`,
+Chinese) and the backchannel matcher tests. B2 adds the Hinglish side:
+
+| Part | Content |
+|---|---|
+| `test/fixtures/hinglish-acoustic/` | 18 Maya-TTS clips (1.3 MB): 5 endpoint clips ("Matlab…", "Aur phir…", "तो…", "So…" + 0.7 s or 2 s pause + the rest), 5 barge-in clips ("Ruko ruko…", "Nahi nahi…", "Haan lekin pehle postback check karo"), 8 backchannels ("Haan", "Accha", "Hmm", "Ok", "Theek hai", "हाँ जी", "अच्छा अच्छा", "Haan haan"). Each clip has expected labels, speech/silence spans, and what Maya Transcribe returned (recorded once with `scripts/observe-acoustic-fixtures.mjs`). |
+| endpoint text corpus | 20 incomplete Hinglish/Hindi/English samples (end on matlab, aur, toh, ka, par, so, um …) and 16 complete ones, 4 of them tricky ("Check karo phir", "Theek hai to"). |
+| `src/hinglish-turn-cues.ts` | Candidate rules, **not wired in**: whole-utterance Hinglish backchannel match (tolerates Maya's stray trailing " l"), and a continuation-tail check. |
+| `test/hinglish-acoustic.test.mjs` | Locks today's results and evaluates the candidates (no network, no models). |
+
+**Findings (locked in the test):**
+
+- Endpointing: with the default `silenceMs` 1500, a 0.7 s pause is safe; a 2 s pause after "matlab" / "aur phir" /
+  "तो" / "so" splits the request into two turns, because the confirm window after the VAD is 200 ms and the
+  continuation list (`CONJUNCTION_TAIL`) is Chinese only. The candidate tail rule (800 ms after a tail word) keeps all
+  five as one turn on the reference text and causes 0 early cuts on the 20 incomplete text samples, at the cost of
+  waiting on the 4 tricky complete ones.
+- On Maya's own text for the first part, the candidate still fails twice: Maya heard the isolated "तो" as "2" and
+  "So" as "सौ".
+- Backchannel: upstream `matchBackchannel` knows only "ok"/"yeah"/"um" and Chinese words, so "haan", "accha", "hmm",
+  "theek hai" — and even Maya's "okay" — would count as barge-in. The candidate matcher hits 8/8 backchannels
+  (reference and Maya text) and 0/5 barge-in clips.
+- Maya appends a stray Latin " l" to short Hindi answers ("हाँ l", "ठीक है l"); it looks like a mis-rendered danda.
+
+**Gaps (need a decision, not done here):**
+
+1. The upstream decisions see the built-in zipformer text (Chinese/English only). For Hindi speech that text is
+   noise, so wiring the candidate rules into `endpointConfirmMs` / `matchBackchannel` alone would not help. Options:
+   feed the P1-7 preview text into the endpoint and barge-in decisions, or add a Hindi-capable streaming recognizer.
+2. No VAD / echo-gate replay for these clips: they are TTS audio without a TTS reference track, and ADR-0005 §0.5
+   says VAD-layer fixtures must be real recordings. Real office recordings (with consent, `record: full`) are needed.
+3. The stray " l" could be stripped in `remote-asr.ts` after Devanagari text; not done (runtime change).
+

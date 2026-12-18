@@ -37,3 +37,25 @@ identity/corrupt = 5/13, gate exit codes, re-score). Full suite Node 22: 136/136
 every new spelling also matches its joined form (checked: `sone`, `zp tour`, `its 2 s` untouched).
 
 **Needs a human**: approve the preset spellings (vocabulary is a team decision); re-check on real voices.
+
+## B2 — Hinglish fixtures for the ADR-0005 acoustic harness
+
+**Changed**: `test/fixtures/hinglish-acoustic/` (18 Maya-TTS clips, 1.3 MB: 5 endpoint pauses, 5 barge-in, 8
+backchannels, each with labels, speech/silence spans and Maya's transcript), the Hinglish endpoint text corpus
+(36 samples), `scripts/observe-acoustic-fixtures.mjs`, candidate rules in `src/hinglish-turn-cues.ts` (not
+imported by the runtime; lib/ unchanged apart from the build tag), `test/hinglish-acoustic.test.mjs`.
+
+**Harness gap found**: the harness has a backchannel concept (`matchBackchannel`) and an endpoint confirm window
+(`endpointConfirmMs`), but both only know Chinese/English, and they run on zipformer text, which is noise for
+Hindi. The test locks today's behaviour: a 2 s "matlab…" pause splits the turn; "haan/accha/hmm/theek hai" (and
+Maya's "okay") during speech count as barge-in. Candidates: 0 early cuts, 8/8 backchannels, 0/5 false backchannels,
+4 tricky complete sentences delayed; on Maya's text for the isolated first word, 2/5 still fail ("तो" → "2",
+"So" → "सौ").
+
+**Tests**: hinglish-acoustic 12/12.
+
+**Open risks**: TTS clips are not valid VAD/echo fixtures (no reference track; ADR-0005 §0.5); the energy pause check
+is a proxy. The candidate tail list will delay some complete sentences ending in "phir"/"to"/"so".
+
+**Needs a human**: decide how to wire Hindi-aware endpoint/backchannel decisions (preview text vs a Hindi streaming
+recognizer); record real office clips (`record: full`, consent) for the VAD/echo-gate replay.

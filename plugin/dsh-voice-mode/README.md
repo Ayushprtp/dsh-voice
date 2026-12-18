@@ -341,7 +341,7 @@ Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.
 
 ### Hinglish 识别评测（Maya B1/B2）
 
-仅为开发工具，插件运行时行为不变。`test/fixtures/hinglish/` 收录 66 条 Maya TTS 生成的短句（印地语、Hinglish、英语各 22 条），含 Zappian 业务词与参考文本。`node scripts/eval-asr.mjs --base-url http://<maya-host>:8201/v1 --model maya-transcribe --presets team-zappian` 以插件同款请求逐条识别，按语言输出严格 WER、转写无关 WER、CER 与团队词命中情况。`--baseline test/fixtures/hinglish/baseline.json` 在 WER 变差超过 2 个百分点时失败（退出码 1）；`--stub identity|corrupt` 离线运行（CI 用）；`--rescore result.json` 改词表后不联网重算。音频为 TTS 生成，真人录音集仍待采集（格式见 `test/fixtures/hinglish/real/README.md`）。基线与归一化规则见仓库内 `docs/maya-asr-baseline.md`、`docs/maya-integration.md`。
+仅为开发工具，插件运行时行为不变。`test/fixtures/hinglish/` 收录 66 条 Maya TTS 生成的短句（印地语、Hinglish、英语各 22 条），含 Zappian 业务词与参考文本。`node scripts/eval-asr.mjs --base-url http://<maya-host>:8201/v1 --model maya-transcribe --presets team-zappian` 以插件同款请求逐条识别，按语言输出严格 WER、转写无关 WER、CER 与团队词命中情况。`--baseline test/fixtures/hinglish/baseline.json` 在 WER 变差超过 2 个百分点时失败（退出码 1）；`--stub identity|corrupt` 离线运行（CI 用）；`--rescore result.json` 改词表后不联网重算。音频为 TTS 生成，真人录音集仍待采集（格式见 `test/fixtures/hinglish/real/README.md`）。基线与归一化规则见仓库内 `docs/maya-asr-baseline.md`、`docs/maya-integration.md`。B2 新增 `test/fixtures/hinglish-acoustic/`（18 条小片段：「matlab… campaign 15 ka payout」句中停顿、打断、以及「haan」「accha」「hmm」「ok」「theek hai」等附和语）与 `test/hinglish-acoustic.test.mjs`，锁定现状缺口：Hinglish 犹豫词后停顿 2 秒会被提前切成两轮；朗读期间的印地语/Hinglish 附和语会被当作打断。候选规则（`src/hinglish-turn-cues.ts`）已有测试，但尚未接入运行时。
 
 ### 识别纠错词表（`asrReplacements`）
 
