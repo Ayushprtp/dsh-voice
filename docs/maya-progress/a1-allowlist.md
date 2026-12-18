@@ -27,8 +27,8 @@
   follow the new wiring) and the esbuild `external` lists of `host-security-behavior`, `settings-load`,
   `preview-error`, `barge-in-detect` (add `node:net`, `node:dns/promises`).
 
-**Test results**: host + client typecheck OK; full suite 136/136 files on Node 22.23.2 and on Node 24.24.0;
-lib-drift OK; doc anchors exact (DRIFT 0/0, undecidable 110/110); typecheck-dual see final report.
+**Test results**: host + client typecheck OK; full suite all files pass on Node 22.23.2 (136/136) and Node 24.24.0 (137/137, the runner lists one more file on 24);
+lib-drift OK; doc anchors exact (DRIFT 0/0, undecidable 110/110); typecheck-dual 12/12 dsh versions (host + client), no package.json/lockfile change.
 Real services (sequential, 1 request each): Maya STT probe via 127.0.0.1 and via a pinned fake hostname OK
 (~220 ms); unlisted host refused with no request; Maya TTS WebSocket via a pinned fake hostname streamed
 (first audio ~75 ms), Node 22 and 24.
