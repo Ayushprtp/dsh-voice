@@ -150,3 +150,18 @@ phone CA install and troubleshooting are in `maya-https-phones.md`.
 
 Human check (not done by the agent): Android Chrome over Tailscale HTTPS, 10 push-to-talk turns, screen stays on
 for 5 minutes in voice mode, lock + unlock resumes after returning to the tab.
+
+### 8.3 One-click presets (E5)
+
+Settings → Voice Mode → Advanced → Presets (Maya). Flow: enter `<maya-host>` once → pick a preset → preview (diff
+of panel settings, host checklist with YAML, warnings) → Apply → optional single Undo.
+
+| Rule | How |
+|---|---|
+| Only panel-owned keys are written | fixed key list in the preset module; everything else is a YAML checklist |
+| Secrets never overwritten | key fields are excluded from every patch and from the write loop |
+| `default` = upstream | the written values equal the host's built-in defaults (checked by a test against the host source) |
+| Engine rebuilt once | engine URL / model / voice are written before `ttsEngine` |
+| Writes from phones | refused by the host (settings writes are loopback-only); apply presets on the host |
+| Session-log check (`offline`) | `ctx.get('sessionLogDeepSeek')`: loaded → warning (its `enabled` switch is private to that plugin); not available → "unknown" warning |
+| Network | `GET /voice-mode/presets/env` on the own host only; no outbound call |

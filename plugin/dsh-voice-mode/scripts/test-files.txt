@@ -136,3 +136,4 @@ test/maya-tts-speed.test.mjs
 test/make-local-cert.test.mjs
 test/maya-https.test.mjs
 test/maya-mobile.test.mjs
+test/maya-presets.test.mjs

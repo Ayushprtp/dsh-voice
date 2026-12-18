@@ -59,6 +59,7 @@ import { TurnTracker, type StreamObserver } from './turn-tracker.ts'
 import { TurnSummarizer, TURN_SUMMARY_DEFAULTS, type TurnSummaryConfig } from './turn-summary.ts'
 import { createTalker, TALKER_DEFAULTS, type TalkerConfig } from './talker.ts'
 import { MOBILE_DEFAULTS, mobileBootPayload, type MobileConfig } from './mobile.ts'
+import { createPresetEnvRoute, readPresetEnv, type PresetEnvSource } from './presets-host.ts'
 import { AsrReplacementSchema, createAsrReplacer, type AsrReplacement } from './asr-replacements.ts'
 import { SentenceSegmenter } from './segmenter.ts'
 import { EdgeTtsEngine, TtsQueue, listEdgeVoices, type TtsEngine } from './tts-queue.ts'
@@ -2462,6 +2463,20 @@ export function apply(ctx: Context, config: Config): void {
 
   // Maya patch P1-5: GET = latency JSON (p50/p95 per stage and language); POST = one turn from the browser
   // (only sent when the telemetry flag is on). Same guards as the other routes: loopback, origin, rate limit.
+  // Maya patch E5: host facts for the Settings presets (read-only; protocol, session-log plugin, allowLan).
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: `${base}/presets/env`,
+      handler: createPresetEnvRoute({
+        env: () => readPresetEnv(ctx as unknown as PresetEnvSource, config.allowLan === true),
+        denyNonLoopback,
+        denyCrossOrigin,
+        respondJson,
+      }),
+    }),
+  )
+
   ctx.effect(() =>
     ctx.webServer.register({
       kind: 'exact',

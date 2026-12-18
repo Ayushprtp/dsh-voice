@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "64c599b";
+globalThis.__DSHVM_BUILD_TAG__ = "4fa197d";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -4191,6 +4191,38 @@ function mobileBootPayload(cfg, mayaActive) {
   return out.pushToTalk === false && out.wakeLock === false ? null : out;
 }
 
+// src/presets-host.ts
+function readPresetEnv(ctx, allowLan) {
+  let protocol = "unknown";
+  try {
+    const p2 = ctx.webServer?.protocol;
+    if (p2 === "http:" || p2 === "https:") protocol = p2;
+  } catch {
+    protocol = "unknown";
+  }
+  let sessionLog = "unknown";
+  if (typeof ctx.get === "function") {
+    try {
+      sessionLog = ctx.get("sessionLogDeepSeek") ? "mounted" : "absent";
+    } catch {
+      sessionLog = "unknown";
+    }
+  }
+  return { protocol, sessionLog, allowLan };
+}
+function createPresetEnvRoute(d) {
+  return (req, res) => {
+    if (d.denyNonLoopback(req, res)) return;
+    if (d.denyCrossOrigin(req, res)) return;
+    if (req.method !== "GET") {
+      res.setHeader("allow", "GET");
+      d.respondJson(res, 405, { code: "method_not_allowed", error: "GET required" });
+      return;
+    }
+    d.respondJson(res, 200, d.env());
+  };
+}
+
 // src/asr-replacements.ts
 import z from "@deepseek-ai/schemastery";
 var AsrReplacementSchema = z.object({
@@ -5803,7 +5835,52 @@ var en = {
   httpsWarnBody: "Browsers allow the microphone only on HTTPS or localhost. For phones over Tailscale or the LAN, set up HTTPS for dsh as described in docs/maya-https-phones.md.",
   // Maya patch E2: large push-to-talk pad on phones.
   pttAria: "Push to talk: hold to speak, release to send, slide up to cancel",
-  pttCancelHint: "Slide up to cancel"
+  pttCancelHint: "Slide up to cancel",
+  // Maya patch E5: one-click presets.
+  secPresets: "Presets (Maya)",
+  presetsIntro: "Enter the Maya server once, then pick a preset. The preview lists the settings that will change; nothing is written until you apply, and you can undo once. Host-only keys are shown as a checklist with YAML; the browser never writes them. Keys and secrets are never changed.",
+  presetHostLabel: "Maya server (host name or IP, no port)",
+  presetHostInvalid: "Enter a host name or IP (for example maya.lan), without port, path or user:password",
+  presetDefault: "Default (upstream)",
+  presetOffice: "Office",
+  presetOffline: "Offline",
+  presetRemotePhone: "Remote phone",
+  presetDefaultDesc: "Restore upstream behaviour: clear every Maya field in this panel, Edge TTS, SenseVoice back on.",
+  presetOfficeDesc: "Maya recognition + Maya TTS. Checklist: Qwen talker, strict voice policy, streaming TTS, team vocabulary, outbound allowlist.",
+  presetOfflineDesc: "Office + nothing leaves the LAN: no Edge or cloud TTS, LLM correction off; checks session-log upload and model downloads.",
+  presetRemotePhoneDesc: "Office + phone checklist: HTTPS, push-to-talk, allowLan, speaker verification suggested.",
+  presetColSetting: "Setting",
+  presetColNow: "Now",
+  presetColAfter: "After",
+  presetNoChanges: "The panel already matches this preset; nothing to write.",
+  presetChecklistTitle: "Host config checklist (edit the profile on the host, then restart dsh)",
+  presetCopy: "Copy YAML",
+  presetCopied: "Copied",
+  presetApply: "Apply",
+  presetCancel: "Cancel",
+  presetUndo: "Undo last preset",
+  presetApplied: "{n} settings written",
+  presetUndone: "Undone",
+  presetFailed: "A setting was refused; writing stopped (settings can only be written on the host machine)",
+  presetCheckRemoveMayaYaml: "Remove or empty the Maya keys in the profile",
+  presetCheckTalker: "Qwen talker",
+  presetCheckStreaming: "Maya streaming TTS",
+  presetCheckVocabulary: "Team vocabulary team-zappian",
+  presetCheckPolicy: "Strict voice policy (once that feature is merged)",
+  presetCheckAllowedHosts: "Outbound allowlist (once that feature is merged)",
+  presetCheckOfflineFallback: "Local fallback TTS, never cloud",
+  presetCheckAgentModel: "Point the dsh agent model at Qwen on the LAN",
+  presetCheckSessionLog: 'Turn off Settings \u2192 General \u2192 Data management \u2192 "Upload session log when using the official model API"',
+  presetCheckHttps: "HTTPS for dsh (scripts/make-local-cert.sh)",
+  presetCheckLan: "Allow LAN access + phone push-to-talk and wake lock",
+  presetCheckSpeaker: "Speaker verification suggested (once merged)",
+  presetWarnSessionLogMounted: "The dsh session-log upload plugin (session-log-deepseek) is loaded. Plugins cannot see its switch: make sure upload is off in Settings \u2192 General \u2192 Data management.",
+  presetWarnSessionLogUnknown: "Cannot tell whether the dsh session-log upload plugin is loaded: make sure upload is off in Settings \u2192 General \u2192 Data management.",
+  presetWarnModelDownloads: "Local models (VAD, recognition) download from Hugging Face on first use: download them while online.",
+  presetWarnAgentModel: "The agent model itself is set in dsh: if it still points at a cloud API, conversation text still leaves the machine.",
+  presetWarnNotHttps: "dsh is on plain HTTP: phones will block the microphone. Set up HTTPS first.",
+  presetWarnProtocolUnknown: "Cannot tell whether dsh uses HTTPS (older dsh): phones need HTTPS for the microphone.",
+  presetWarnAllowLanOff: "allowLan is off: phones cannot reach the voice routes (turn it on in the profile)."
 };
 
 // src/llm-correct.ts
@@ -8689,6 +8766,18 @@ function apply(ctx, config) {
           });
         });
       }
+    })
+  );
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: "exact",
+      path: `${base}/presets/env`,
+      handler: createPresetEnvRoute({
+        env: () => readPresetEnv(ctx, config.allowLan === true),
+        denyNonLoopback,
+        denyCrossOrigin,
+        respondJson: respondJson2
+      })
     })
   );
   ctx.effect(

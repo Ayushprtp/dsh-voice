@@ -33,7 +33,7 @@ import { computePendingFields } from './effective-pending.ts'
 import { REPLACEMENTS_MAX_PAYLOAD_BYTES, replacementsPayloadBytes } from './asr-replacements.ts'
 import { formatShortcutForDisplay } from './mic-gesture.ts'
 import { RemoteAsrTestButton, RemoteAsrUrlField } from './remote-asr-settings-form.tsx'
-import { SecureContextBanner } from './maya-access-form.tsx'
+import { SecureContextBanner, VoicePresetsSection } from './maya-access-form.tsx'
 
 const IS_MAC_UI = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')
 
@@ -3260,6 +3260,9 @@ export function VoiceSettingsCard({
                 <Row name="remoteAsrFailureNotice" desc={tr('descRemoteAsrFailureNotice')}>
                   <TextField score={scope} field="remoteAsrFailureNotice" value={value.remoteAsrFailureNotice ?? ''} />
                 </Row>
+                {/* Maya patch E5: one-click presets (writes only panel fields; host-only keys as a YAML checklist). */}
+                <GroupTitle>{tr('secPresets')}</GroupTitle>
+                <VoicePresetsSection score={scope} value={value} inputStyle={inputStyle} />
                 <GroupTitle>{tr('segTuning')}</GroupTitle>
                 <Row name="echoGateDb" desc={tr('descEchoGate')}>
                   <NumberField score={scope} field="echoGateDb" value={value.echoGateDb ?? 6} min={3} max={12} step={1} />

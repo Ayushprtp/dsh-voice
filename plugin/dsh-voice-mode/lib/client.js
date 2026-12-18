@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "64c599b";
+globalThis.__DSHVM_BUILD_TAG__ = "4fa197d";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -41,7 +41,7 @@ __export(client_exports, {
 });
 module.exports = __toCommonJS(client_exports);
 var React2 = __toESM(require("react"), 1);
-var import_react5 = require("react");
+var import_react6 = require("react");
 
 // src/resample.ts
 function resampleLinear(src, srcRate, dstRate) {
@@ -2873,7 +2873,52 @@ var zh = {
   httpsWarnBody: "\u6D4F\u89C8\u5668\u53EA\u5728 HTTPS \u6216 localhost \u4E0A\u5141\u8BB8\u4F7F\u7528\u9EA6\u514B\u98CE\u3002\u624B\u673A\u7ECF Tailscale / \u5C40\u57DF\u7F51\u8BBF\u95EE\u65F6\uFF0C\u8BF7\u6309 docs/maya-https-phones.md \u4E3A dsh \u914D\u7F6E HTTPS\u3002",
   // Maya patch E2: large push-to-talk pad on phones.
   pttAria: "\u6309\u4F4F\u8BF4\u8BDD\uFF1A\u6309\u4F4F\u8BF4\u8BDD\uFF0C\u677E\u5F00\u53D1\u9001\uFF0C\u4E0A\u6ED1\u53D6\u6D88",
-  pttCancelHint: "\u4E0A\u6ED1\u53D6\u6D88"
+  pttCancelHint: "\u4E0A\u6ED1\u53D6\u6D88",
+  // Maya patch E5: one-click presets.
+  secPresets: "\u4E00\u952E\u9884\u8BBE\uFF08Maya\uFF09",
+  presetsIntro: "\u5148\u586B\u4E00\u6B21 Maya \u670D\u52A1\u5668\u5730\u5740\uFF0C\u518D\u9009\u9884\u8BBE\uFF1A\u9884\u89C8\u4F1A\u5217\u51FA\u5C06\u8981\u4FEE\u6539\u7684\u8BBE\u7F6E\uFF0C\u786E\u8BA4\u540E\u624D\u5199\u5165\uFF1B\u5199\u5165\u540E\u53EF\u64A4\u9500\u4E00\u6B21\u3002\u53EA\u80FD\u5728\u5BBF\u4E3B\u914D\u7F6E\u6587\u4EF6\u91CC\u6539\u7684\u9879\u4EE5\u6E05\u5355 + YAML \u7ED9\u51FA\uFF0C\u6D4F\u89C8\u5668\u4E0D\u4F1A\u5199\u5165\u3002\u5BC6\u94A5\u4ECE\u4E0D\u6539\u52A8\u3002",
+  presetHostLabel: "Maya \u670D\u52A1\u5668\uFF08\u4E3B\u673A\u540D\u6216 IP\uFF0C\u4E0D\u5E26\u7AEF\u53E3\uFF09",
+  presetHostInvalid: "\u8BF7\u586B\u5199\u4E3B\u673A\u540D\u6216 IP\uFF08\u4F8B\u5982 maya.lan\uFF09\uFF0C\u4E0D\u8981\u5E26\u7AEF\u53E3\u3001\u8DEF\u5F84\u6216\u7528\u6237\u540D\u5BC6\u7801",
+  presetDefault: "\u9ED8\u8BA4\uFF08\u4E0A\u6E38\uFF09",
+  presetOffice: "\u529E\u516C\u5BA4",
+  presetOffline: "\u79BB\u7EBF",
+  presetRemotePhone: "\u624B\u673A\u8FDC\u7A0B",
+  presetDefaultDesc: "\u6062\u590D\u4E0A\u6E38\u884C\u4E3A\uFF1A\u6E05\u7A7A\u672C\u9762\u677F\u91CC\u6240\u6709 Maya \u5B57\u6BB5\uFF0C\u6717\u8BFB\u5F15\u64CE\u56DE\u5230 Edge\uFF0C\u6062\u590D SenseVoice\u3002",
+  presetOfficeDesc: "Maya \u8BC6\u522B + Maya \u6717\u8BFB\uFF1B\u6E05\u5355\uFF1AQwen \u5BF9\u8BDD\u5C42\u3001\u4E25\u683C\u8BED\u97F3\u7B56\u7565\u3001\u6D41\u5F0F\u6717\u8BFB\u3001\u56E2\u961F\u8BCD\u8868\u3001\u51FA\u7AD9\u767D\u540D\u5355\u3002",
+  presetOfflineDesc: "\u529E\u516C\u5BA4\u9884\u8BBE + \u4E0D\u51FA\u5C40\u57DF\u7F51\uFF1A\u4E0D\u7528 Edge / \u4E91\u7AEF\u6717\u8BFB\uFF0C\u5173\u95ED LLM \u7EA0\u9519\uFF1B\u68C0\u67E5\u4F1A\u8BDD\u65E5\u5FD7\u4E0A\u4F20\u4E0E\u6A21\u578B\u4E0B\u8F7D\u3002",
+  presetRemotePhoneDesc: "\u529E\u516C\u5BA4\u9884\u8BBE + \u624B\u673A\u6E05\u5355\uFF1AHTTPS\u3001\u6309\u4F4F\u8BF4\u8BDD\u3001allowLan\u3001\u5EFA\u8BAE\u5F00\u542F\u58F0\u7EB9\u9A8C\u8BC1\u3002",
+  presetColSetting: "\u8BBE\u7F6E",
+  presetColNow: "\u5F53\u524D",
+  presetColAfter: "\u5E94\u7528\u540E",
+  presetNoChanges: "\u9762\u677F\u8BBE\u7F6E\u5DF2\u4E0E\u8BE5\u9884\u8BBE\u4E00\u81F4\uFF0C\u65E0\u9700\u5199\u5165\u3002",
+  presetChecklistTitle: "\u5BBF\u4E3B\u914D\u7F6E\u6E05\u5355\uFF08\u5728\u5BBF\u4E3B\u4E0A\u7F16\u8F91 profile \u540E\u91CD\u542F dsh\uFF09",
+  presetCopy: "\u590D\u5236 YAML",
+  presetCopied: "\u5DF2\u590D\u5236",
+  presetApply: "\u5E94\u7528",
+  presetCancel: "\u53D6\u6D88",
+  presetUndo: "\u64A4\u9500\u4E0A\u6B21\u9884\u8BBE",
+  presetApplied: "\u5DF2\u5199\u5165 {n} \u9879\u8BBE\u7F6E",
+  presetUndone: "\u5DF2\u64A4\u9500",
+  presetFailed: "\u6709\u4E00\u9879\u8BBE\u7F6E\u88AB\u62D2\u7EDD\uFF0C\u5DF2\u505C\u6B62\u5199\u5165\uFF08\u8BBE\u7F6E\u5199\u5165\u53EA\u5141\u8BB8\u5728\u5BBF\u4E3B\u672C\u673A\u8FDB\u884C\uFF09",
+  presetCheckRemoveMayaYaml: "\u5220\u9664\u6216\u6E05\u7A7A profile \u4E2D\u7684 Maya \u914D\u7F6E",
+  presetCheckTalker: "Qwen \u5BF9\u8BDD\u5C42\uFF08talker\uFF09",
+  presetCheckStreaming: "Maya \u6D41\u5F0F\u6717\u8BFB",
+  presetCheckVocabulary: "\u56E2\u961F\u8BCD\u8868 team-zappian",
+  presetCheckPolicy: "\u4E25\u683C\u8BED\u97F3\u7B56\u7565\uFF08\u8BE5\u529F\u80FD\u5408\u5165\u540E\u751F\u6548\uFF09",
+  presetCheckAllowedHosts: "\u51FA\u7AD9\u767D\u540D\u5355\uFF08\u8BE5\u529F\u80FD\u5408\u5165\u540E\u751F\u6548\uFF09",
+  presetCheckOfflineFallback: "\u6717\u8BFB\u5931\u8D25\u65F6\u56DE\u9000\u672C\u5730\u5F15\u64CE\uFF0C\u4E0D\u7528\u4E91\u7AEF",
+  presetCheckAgentModel: "\u628A dsh \u667A\u80FD\u4F53\u6A21\u578B\u6307\u5411\u5C40\u57DF\u7F51 Qwen",
+  presetCheckSessionLog: "\u5173\u95ED \u8BBE\u7F6E \u2192 \u901A\u7528 \u2192 \u6570\u636E\u7BA1\u7406 \u2192\u300C\u4F7F\u7528\u5B98\u65B9\u6A21\u578B API \u65F6\u4E0A\u4F20\u4F1A\u8BDD\u65E5\u5FD7\u300D",
+  presetCheckHttps: "\u4E3A dsh \u914D\u7F6E HTTPS\uFF08scripts/make-local-cert.sh\uFF09",
+  presetCheckLan: "\u5141\u8BB8\u5C40\u57DF\u7F51\u8BBF\u95EE + \u624B\u673A\u6309\u4F4F\u8BF4\u8BDD\u4E0E\u5C4F\u5E55\u5E38\u4EAE",
+  presetCheckSpeaker: "\u5EFA\u8BAE\u5F00\u542F\u58F0\u7EB9\u9A8C\u8BC1\uFF08\u8BE5\u529F\u80FD\u5408\u5165\u540E\uFF09",
+  presetWarnSessionLogMounted: "\u5DF2\u52A0\u8F7D dsh \u4F1A\u8BDD\u65E5\u5FD7\u4E0A\u4F20\u63D2\u4EF6\uFF08session-log-deepseek\uFF09\uFF1A\u63D2\u4EF6\u770B\u4E0D\u5230\u5B83\u7684\u5F00\u5173\uFF0C\u8BF7\u786E\u8BA4 \u8BBE\u7F6E \u2192 \u901A\u7528 \u2192 \u6570\u636E\u7BA1\u7406 \u4E2D\u5DF2\u5173\u95ED\u4E0A\u4F20\u3002",
+  presetWarnSessionLogUnknown: "\u65E0\u6CD5\u5224\u65AD dsh \u4F1A\u8BDD\u65E5\u5FD7\u4E0A\u4F20\u63D2\u4EF6\u662F\u5426\u52A0\u8F7D\uFF1A\u8BF7\u5728 \u8BBE\u7F6E \u2192 \u901A\u7528 \u2192 \u6570\u636E\u7BA1\u7406 \u4E2D\u786E\u8BA4\u5DF2\u5173\u95ED\u4E0A\u4F20\u3002",
+  presetWarnModelDownloads: "\u672C\u5730\u6A21\u578B\uFF08VAD\u3001\u8BC6\u522B\uFF09\u9996\u6B21\u4F7F\u7528\u65F6\u4ECE Hugging Face \u4E0B\u8F7D\uFF1A\u8BF7\u5728\u8054\u7F51\u65F6\u5148\u4E0B\u8F7D\u597D\u3002",
+  presetWarnAgentModel: "\u667A\u80FD\u4F53\u672C\u8EAB\u7684\u6A21\u578B\u5728 dsh \u4E2D\u914D\u7F6E\uFF1A\u82E5\u4ECD\u6307\u5411\u4E91\u7AEF API\uFF0C\u5BF9\u8BDD\u6587\u672C\u4ECD\u4F1A\u51FA\u672C\u673A\u3002",
+  presetWarnNotHttps: "dsh \u5F53\u524D\u662F HTTP\uFF1A\u624B\u673A\u4E0A\u9EA6\u514B\u98CE\u4F1A\u88AB\u6D4F\u89C8\u5668\u62E6\u622A\uFF0C\u8BF7\u5148\u914D\u7F6E HTTPS\u3002",
+  presetWarnProtocolUnknown: "\u65E0\u6CD5\u5224\u65AD dsh \u662F\u5426\u4E3A HTTPS\uFF08\u65E7\u7248 dsh\uFF09\uFF1A\u624B\u673A\u4E0A\u9700\u8981 HTTPS \u624D\u80FD\u7528\u9EA6\u514B\u98CE\u3002",
+  presetWarnAllowLanOff: "allowLan \u4E3A\u5173\uFF1A\u624B\u673A\u65E0\u6CD5\u8BBF\u95EE\u8BED\u97F3\u63A5\u53E3\uFF08\u9700\u5728 profile \u4E2D\u5F00\u542F\uFF09\u3002"
 };
 var en = {
   stateVoiceMode: "Voice Mode",
@@ -3350,7 +3395,52 @@ var en = {
   httpsWarnBody: "Browsers allow the microphone only on HTTPS or localhost. For phones over Tailscale or the LAN, set up HTTPS for dsh as described in docs/maya-https-phones.md.",
   // Maya patch E2: large push-to-talk pad on phones.
   pttAria: "Push to talk: hold to speak, release to send, slide up to cancel",
-  pttCancelHint: "Slide up to cancel"
+  pttCancelHint: "Slide up to cancel",
+  // Maya patch E5: one-click presets.
+  secPresets: "Presets (Maya)",
+  presetsIntro: "Enter the Maya server once, then pick a preset. The preview lists the settings that will change; nothing is written until you apply, and you can undo once. Host-only keys are shown as a checklist with YAML; the browser never writes them. Keys and secrets are never changed.",
+  presetHostLabel: "Maya server (host name or IP, no port)",
+  presetHostInvalid: "Enter a host name or IP (for example maya.lan), without port, path or user:password",
+  presetDefault: "Default (upstream)",
+  presetOffice: "Office",
+  presetOffline: "Offline",
+  presetRemotePhone: "Remote phone",
+  presetDefaultDesc: "Restore upstream behaviour: clear every Maya field in this panel, Edge TTS, SenseVoice back on.",
+  presetOfficeDesc: "Maya recognition + Maya TTS. Checklist: Qwen talker, strict voice policy, streaming TTS, team vocabulary, outbound allowlist.",
+  presetOfflineDesc: "Office + nothing leaves the LAN: no Edge or cloud TTS, LLM correction off; checks session-log upload and model downloads.",
+  presetRemotePhoneDesc: "Office + phone checklist: HTTPS, push-to-talk, allowLan, speaker verification suggested.",
+  presetColSetting: "Setting",
+  presetColNow: "Now",
+  presetColAfter: "After",
+  presetNoChanges: "The panel already matches this preset; nothing to write.",
+  presetChecklistTitle: "Host config checklist (edit the profile on the host, then restart dsh)",
+  presetCopy: "Copy YAML",
+  presetCopied: "Copied",
+  presetApply: "Apply",
+  presetCancel: "Cancel",
+  presetUndo: "Undo last preset",
+  presetApplied: "{n} settings written",
+  presetUndone: "Undone",
+  presetFailed: "A setting was refused; writing stopped (settings can only be written on the host machine)",
+  presetCheckRemoveMayaYaml: "Remove or empty the Maya keys in the profile",
+  presetCheckTalker: "Qwen talker",
+  presetCheckStreaming: "Maya streaming TTS",
+  presetCheckVocabulary: "Team vocabulary team-zappian",
+  presetCheckPolicy: "Strict voice policy (once that feature is merged)",
+  presetCheckAllowedHosts: "Outbound allowlist (once that feature is merged)",
+  presetCheckOfflineFallback: "Local fallback TTS, never cloud",
+  presetCheckAgentModel: "Point the dsh agent model at Qwen on the LAN",
+  presetCheckSessionLog: 'Turn off Settings \u2192 General \u2192 Data management \u2192 "Upload session log when using the official model API"',
+  presetCheckHttps: "HTTPS for dsh (scripts/make-local-cert.sh)",
+  presetCheckLan: "Allow LAN access + phone push-to-talk and wake lock",
+  presetCheckSpeaker: "Speaker verification suggested (once merged)",
+  presetWarnSessionLogMounted: "The dsh session-log upload plugin (session-log-deepseek) is loaded. Plugins cannot see its switch: make sure upload is off in Settings \u2192 General \u2192 Data management.",
+  presetWarnSessionLogUnknown: "Cannot tell whether the dsh session-log upload plugin is loaded: make sure upload is off in Settings \u2192 General \u2192 Data management.",
+  presetWarnModelDownloads: "Local models (VAD, recognition) download from Hugging Face on first use: download them while online.",
+  presetWarnAgentModel: "The agent model itself is set in dsh: if it still points at a cloud API, conversation text still leaves the machine.",
+  presetWarnNotHttps: "dsh is on plain HTTP: phones will block the microphone. Set up HTTPS first.",
+  presetWarnProtocolUnknown: "Cannot tell whether dsh uses HTTPS (older dsh): phones need HTTPS for the microphone.",
+  presetWarnAllowLanOff: "allowLan is off: phones cannot reach the voice routes (turn it on in the profile)."
 };
 var htmlLangIsZh = () => /^zh\b/i.test(
   typeof document !== "undefined" && document.documentElement.lang || (typeof navigator !== "undefined" ? navigator.language : "") || ""
@@ -3769,7 +3859,7 @@ function subscribeRuntimeBoot(fn) {
 
 // src/settings-form.tsx
 var React = __toESM(require("react"), 1);
-var import_react3 = require("react");
+var import_react4 = require("react");
 
 // src/spoken-language.ts
 function isChineseEdgeOrKokoroVoice(engine, voice) {
@@ -4905,6 +4995,9 @@ function RemoteAsrTestButton({ disabled = false }) {
   ] });
 }
 
+// src/maya-access-form.tsx
+var import_react3 = require("react");
+
 // src/mobile.ts
 function parseMobileBoot(raw) {
   if (!raw || typeof raw !== "object") return void 0;
@@ -5038,6 +5131,194 @@ function pttCancel(s) {
   return "cancel";
 }
 
+// src/voice-presets.ts
+var PRESET_IDS = ["default", "office", "offline", "remote-phone"];
+var PANEL_PRESET_KEYS = [
+  "remoteAsrBaseUrl",
+  "remoteAsrModel",
+  "remoteAsrLanguage",
+  "remoteAsrTimeoutMs",
+  "remoteAsrOnFailure",
+  "remoteAsrHidePartials",
+  "remoteAsrFailureNotice",
+  // engine fields before the engine switch, so the engine is rebuilt once with the final URL
+  "openaiPreset",
+  "openaiBaseUrl",
+  "openaiModel",
+  "voice",
+  "ttsEngine",
+  "senseVoice",
+  "llmCorrect"
+];
+var SECRET_KEYS = ["remoteAsrApiKey", "openaiApiKey", "openaiApiKeys", "mimoApiKey"];
+var UPSTREAM_VALUES = {
+  remoteAsrBaseUrl: "",
+  remoteAsrModel: "maya-transcribe",
+  remoteAsrLanguage: "",
+  remoteAsrTimeoutMs: 15e3,
+  remoteAsrOnFailure: "drop",
+  remoteAsrHidePartials: true,
+  remoteAsrFailureNotice: "Speech recognition is unavailable right now.",
+  ttsEngine: "edge",
+  openaiPreset: "",
+  openaiBaseUrl: "",
+  openaiModel: "",
+  voice: "zh-CN-XiaoxiaoNeural",
+  senseVoice: true,
+  llmCorrect: false
+};
+var MAYA_PORTS = { stt: 8201, tts: 8202, llm: 8091 };
+var MAYA_DEFAULT_VOICE = "Nivedita";
+var QWEN_MODEL = "qwen4-35b-a3b";
+function normalizeMayaHost(raw) {
+  if (typeof raw !== "string") return null;
+  let s = raw.trim();
+  if (!s) return null;
+  if (/^[a-z]+:\/\//i.test(s)) {
+    try {
+      const u = new URL(s);
+      if (u.username || u.password) return null;
+      s = u.hostname;
+    } catch {
+      return null;
+    }
+  }
+  s = s.replace(/^\[|\]$/g, "");
+  if (/^[0-9a-f:]+$/i.test(s) && s.includes(":")) return `[${s.toLowerCase()}]`;
+  if (!/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i.test(s)) return null;
+  return s.toLowerCase();
+}
+function hostFromUrl(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return "";
+  try {
+    const h = new URL(raw.trim()).hostname;
+    return h;
+  } catch {
+    return "";
+  }
+}
+function mayaUrls(host) {
+  return {
+    stt: `http://${host}:${MAYA_PORTS.stt}/v1`,
+    tts: `http://${host}:${MAYA_PORTS.tts}/v1`,
+    llm: `http://${host}:${MAYA_PORTS.llm}/v1`
+  };
+}
+function mayaPatch(host, current) {
+  const u = mayaUrls(host);
+  const voice = typeof current.voice === "string" && current.ttsEngine === "openai" && current.voice.trim() ? current.voice : MAYA_DEFAULT_VOICE;
+  return {
+    remoteAsrBaseUrl: u.stt,
+    remoteAsrModel: "maya-transcribe",
+    remoteAsrLanguage: "",
+    remoteAsrOnFailure: "drop",
+    remoteAsrHidePartials: true,
+    ttsEngine: "openai",
+    openaiPreset: "",
+    openaiBaseUrl: u.tts,
+    openaiModel: "maya",
+    voice,
+    senseVoice: false
+    // Maya does the final transcript; skips the 228 MB SenseVoice download
+  };
+}
+function yamlBlock(lines) {
+  return lines.join("\n");
+}
+function planPreset(id, rawHost, current, env = {}) {
+  if (id === "default") {
+    const patch2 = {};
+    for (const k of PANEL_PRESET_KEYS) patch2[k] = UPSTREAM_VALUES[k];
+    return {
+      id,
+      patch: patch2,
+      checklist: [
+        {
+          label: "presetCheckRemoveMayaYaml",
+          yaml: yamlBlock([
+            "# remove (or empty) these keys in the voice-mode entry, then restart dsh:",
+            "remoteAsr: { baseUrl: '' }",
+            "mayaTts: { stream: false }",
+            "talker: { baseUrl: '', model: '' }",
+            "mobile: { pushToTalk: auto, wakeLock: auto }"
+          ])
+        }
+      ],
+      warnings: []
+    };
+  }
+  const host = normalizeMayaHost(rawHost);
+  if (host === null) return null;
+  const u = mayaUrls(host);
+  const patch = mayaPatch(host, current);
+  const checklist = [
+    {
+      label: "presetCheckTalker",
+      yaml: yamlBlock(["talker:", `  baseUrl: ${u.llm}`, `  model: ${QWEN_MODEL}`, "  reasoningOff: true"])
+    },
+    { label: "presetCheckStreaming", yaml: yamlBlock(["mayaTts:", "  stream: true", "openaiTts:", "  responseFormat: wav"]) },
+    { label: "presetCheckVocabulary", yaml: yamlBlock(["asrReplacementPresets: [team-zappian]"]) },
+    { label: "presetCheckPolicy", yaml: yamlBlock(["voicePolicy:", "  mode: strict"]) },
+    { label: "presetCheckAllowedHosts", yaml: yamlBlock(["allowedHosts:", `  - ${host.replace(/^\[|\]$/g, "")}`]) }
+  ];
+  const warnings = [];
+  if (id === "offline") {
+    patch.llmCorrect = false;
+    checklist.push({
+      label: "presetCheckOfflineFallback",
+      yaml: yamlBlock(["openaiTts:", "  fallback: kokoro      # local fallback, never Edge", "progressSpeech: { useTalker: false }"])
+    });
+    checklist.push({
+      label: "presetCheckAgentModel",
+      yaml: yamlBlock([`# point the dsh agent model at Qwen on the LAN (OpenAI-compatible): ${u.llm}`, `# model: ${QWEN_MODEL}`])
+    });
+    checklist.push({ label: "presetCheckSessionLog", yaml: "" });
+    warnings.push("agentModel", "modelDownloads");
+    if (env.sessionLog === "mounted") warnings.push("sessionLogMounted");
+    else if (env.sessionLog !== "absent") warnings.push("sessionLogUnknown");
+  }
+  if (id === "remote-phone") {
+    checklist.push({ label: "presetCheckHttps", yaml: yamlBlock(["# webserver entry, see docs/maya-https-phones.md", "tls:", "  certFile: <dir>/server.crt", "  keyFile: <dir>/server.key"]) });
+    checklist.push({ label: "presetCheckLan", yaml: yamlBlock(["allowLan: true", "mobile:", "  pushToTalk: true", "  wakeLock: true"]) });
+    checklist.push({ label: "presetCheckSpeaker", yaml: "" });
+    if (env.protocol === "http:") warnings.push("notHttps");
+    else if (env.protocol !== "https:") warnings.push("protocolUnknown");
+    if (env.allowLan === false) warnings.push("allowLanOff");
+  }
+  return { id, patch, checklist, warnings };
+}
+function diffPlan(plan, current) {
+  const rows = [];
+  for (const k of PANEL_PRESET_KEYS) {
+    if (!Object.hasOwn(plan.patch, k)) continue;
+    const to = plan.patch[k];
+    const from2 = current[k];
+    if (JSON.stringify(from2) !== JSON.stringify(to)) rows.push({ key: k, from: from2, to });
+  }
+  return rows;
+}
+function undoPatch(rows) {
+  const out = {};
+  for (const r of rows) out[r.key] = r.from === void 0 ? UPSTREAM_VALUES[r.key] : r.from;
+  return out;
+}
+async function applyRows(set2, values) {
+  const written = [];
+  for (const k of PANEL_PRESET_KEYS) {
+    if (!Object.hasOwn(values, k)) continue;
+    if (SECRET_KEYS.includes(k)) continue;
+    const r = await Promise.resolve(set2(k, values[k]));
+    if (r === false) return { ok: false, written };
+    written.push(k);
+  }
+  return { ok: true, written };
+}
+function showValue(v) {
+  if (v === void 0) return "\u2014";
+  if (typeof v === "string") return v === "" ? '""' : v;
+  return JSON.stringify(v);
+}
+
 // src/maya-access-form.tsx
 var import_jsx_runtime2 = require("react/jsx-runtime");
 var warnColor = "var(--dsw-alias-state-warning-primary, #b26a00)";
@@ -5066,6 +5347,232 @@ function SecureContextBanner({ env } = {}) {
       ]
     }
   );
+}
+var HOST_STORAGE_KEY = "dsh-voice-mode.mayaHost";
+var termColor2 = "var(--dsw-alias-label-tertiary)";
+var errorColor2 = "var(--dsw-alias-state-error-primary)";
+var okColor2 = "var(--dsw-alias-state-success-primary)";
+function presetName(id) {
+  switch (id) {
+    case "default":
+      return t("presetDefault");
+    case "office":
+      return t("presetOffice");
+    case "offline":
+      return t("presetOffline");
+    default:
+      return t("presetRemotePhone");
+  }
+}
+function presetDesc(id) {
+  switch (id) {
+    case "default":
+      return t("presetDefaultDesc");
+    case "office":
+      return t("presetOfficeDesc");
+    case "offline":
+      return t("presetOfflineDesc");
+    default:
+      return t("presetRemotePhoneDesc");
+  }
+}
+function checkLabel(key) {
+  switch (key) {
+    case "presetCheckRemoveMayaYaml":
+      return t("presetCheckRemoveMayaYaml");
+    case "presetCheckTalker":
+      return t("presetCheckTalker");
+    case "presetCheckStreaming":
+      return t("presetCheckStreaming");
+    case "presetCheckVocabulary":
+      return t("presetCheckVocabulary");
+    case "presetCheckPolicy":
+      return t("presetCheckPolicy");
+    case "presetCheckAllowedHosts":
+      return t("presetCheckAllowedHosts");
+    case "presetCheckOfflineFallback":
+      return t("presetCheckOfflineFallback");
+    case "presetCheckAgentModel":
+      return t("presetCheckAgentModel");
+    case "presetCheckSessionLog":
+      return t("presetCheckSessionLog");
+    case "presetCheckHttps":
+      return t("presetCheckHttps");
+    case "presetCheckLan":
+      return t("presetCheckLan");
+    default:
+      return t("presetCheckSpeaker");
+  }
+}
+function warningText(w) {
+  switch (w) {
+    case "sessionLogMounted":
+      return t("presetWarnSessionLogMounted");
+    case "sessionLogUnknown":
+      return t("presetWarnSessionLogUnknown");
+    case "modelDownloads":
+      return t("presetWarnModelDownloads");
+    case "agentModel":
+      return t("presetWarnAgentModel");
+    case "notHttps":
+      return t("presetWarnNotHttps");
+    case "protocolUnknown":
+      return t("presetWarnProtocolUnknown");
+    default:
+      return t("presetWarnAllowLanOff");
+  }
+}
+function readStoredHost() {
+  try {
+    return globalThis.localStorage?.getItem(HOST_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+function storeHost(host) {
+  try {
+    globalThis.localStorage?.setItem(HOST_STORAGE_KEY, host);
+  } catch {
+  }
+}
+async function fetchPresetEnv() {
+  try {
+    const res = await fetch(`${location.origin}/voice-mode/presets/env`, { signal: AbortSignal.timeout(5e3) });
+    if (!res.ok) return {};
+    const j = await res.json();
+    return j && typeof j === "object" ? j : {};
+  } catch {
+    return {};
+  }
+}
+function VoicePresetsSection({
+  score,
+  value,
+  inputStyle: inputStyle2
+}) {
+  const [host, setHost] = (0, import_react3.useState)(() => readStoredHost() || hostFromUrl(value.remoteAsrBaseUrl));
+  const [plan, setPlan] = (0, import_react3.useState)(null);
+  const [rows, setRows] = (0, import_react3.useState)([]);
+  const [hostInvalid, setHostInvalid] = (0, import_react3.useState)(false);
+  const [busy, setBusy] = (0, import_react3.useState)(false);
+  const [msg, setMsg] = (0, import_react3.useState)(null);
+  const [undo, setUndo] = (0, import_react3.useState)(null);
+  const [copied, setCopied] = (0, import_react3.useState)(null);
+  const preview = async (id) => {
+    setMsg(null);
+    const env = await fetchPresetEnv();
+    const p = planPreset(id, host, value, env);
+    if (!p) {
+      setHostInvalid(true);
+      setPlan(null);
+      return;
+    }
+    setHostInvalid(false);
+    if (id !== "default") {
+      const h = normalizeMayaHost(host);
+      if (h) storeHost(h);
+    }
+    setPlan(p);
+    setRows(diffPlan(p, value));
+  };
+  const apply2 = async () => {
+    if (!plan || busy) return;
+    setBusy(true);
+    const applied = rows;
+    const r = await applyRows((f, v) => score.set(f, v), Object.fromEntries(applied.map((x) => [x.key, x.to])));
+    setBusy(false);
+    const done = applied.filter((x) => r.written.includes(x.key));
+    setUndo(done.length > 0 ? done : null);
+    setMsg(r.ok ? { ok: true, text: t("presetApplied").replace("{n}", String(done.length)) } : { ok: false, text: t("presetFailed") });
+    setPlan(null);
+    notifyChanged();
+  };
+  const revert = async () => {
+    if (!undo || busy) return;
+    setBusy(true);
+    const r = await applyRows((f, v) => score.set(f, v), undoPatch(undo));
+    setBusy(false);
+    setUndo(null);
+    setMsg(r.ok ? { ok: true, text: t("presetUndone") } : { ok: false, text: t("presetFailed") });
+    notifyChanged();
+  };
+  const copy = (i, text) => {
+    void globalThis.navigator?.clipboard?.writeText(text).then(
+      () => setCopied(i),
+      () => setCopied(null)
+    );
+  };
+  const btn = {
+    height: 26,
+    padding: "0 10px",
+    borderRadius: 6,
+    border: "1px solid var(--dsw-alias-border-l3)",
+    background: "transparent",
+    color: "var(--dsw-alias-label-secondary)",
+    fontSize: 12,
+    cursor: "pointer"
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { "data-dshvm": "presets", style: { display: "flex", flexDirection: "column", gap: 8, padding: "4px 0 8px", fontSize: 12, lineHeight: "18px" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { color: termColor2 }, children: t("presetsIntro") }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: t("presetHostLabel") }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "input",
+        {
+          style: hostInvalid ? { ...inputStyle2, border: `1px solid ${errorColor2}` } : inputStyle2,
+          "aria-label": t("presetHostLabel"),
+          "aria-invalid": hostInvalid,
+          value: host,
+          placeholder: "<maya-host>",
+          onChange: (e) => setHost(e.target.value)
+        }
+      ),
+      hostInvalid && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { color: errorColor2 }, children: t("presetHostInvalid") })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 }, children: [
+      PRESET_IDS.map((id) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", style: btn, title: presetDesc(id), "aria-pressed": plan?.id === id, onClick: () => void preview(id), "data-preset": id, children: presetName(id) }, id)),
+      undo && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", style: btn, onClick: () => void revert(), "data-dshvm": "preset-undo", disabled: busy, children: t("presetUndo") })
+    ] }),
+    msg && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { role: "status", style: { color: msg.ok ? okColor2 : errorColor2 }, children: msg.text }),
+    plan && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { "data-dshvm": "preset-preview", style: { border: "1px solid var(--dsw-alias-border-l3)", borderRadius: 8, padding: 8, display: "flex", flexDirection: "column", gap: 6 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: presetName(plan.id) }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { color: termColor2 }, children: presetDesc(plan.id) }),
+      plan.warnings.map((w) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { role: "alert", style: { color: errorColor2 }, "data-warning": w, children: warningText(w) }, w)),
+      rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: t("presetNoChanges") }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("table", { style: { borderCollapse: "collapse", fontSize: 11.5 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("tr", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("th", { style: { textAlign: "left", paddingRight: 8 }, children: t("presetColSetting") }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("th", { style: { textAlign: "left", paddingRight: 8 }, children: t("presetColNow") }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("th", { style: { textAlign: "left" }, children: t("presetColAfter") })
+        ] }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("tbody", { children: rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("tr", { "data-key": r.key, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("td", { style: { paddingRight: 8 }, children: r.key }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("td", { style: { paddingRight: 8, color: termColor2 }, children: showValue(r.from) }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("td", { children: showValue(r.to) })
+        ] }, r.key)) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: t("presetChecklistTitle") }),
+      plan.checklist.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 2 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { children: [
+          "\u2610 ",
+          checkLabel(c.label)
+        ] }),
+        c.yaml && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { style: { display: "flex", gap: 6, alignItems: "flex-start" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("pre", { style: { margin: 0, padding: 6, borderRadius: 6, background: "var(--dsw-alias-bg-l2, rgba(0,0,0,0.05))", fontSize: 11, flex: 1, whiteSpace: "pre-wrap" }, children: c.yaml }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", style: btn, onClick: () => copy(i, c.yaml), children: copied === i ? t("presetCopied") : t("presetCopy") })
+        ] })
+      ] }, c.label)),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", style: btn, onClick: () => void apply2(), disabled: busy || rows.length === 0, "data-dshvm": "preset-apply", children: t("presetApply") }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", style: btn, onClick: () => setPlan(null), children: t("presetCancel") })
+      ] })
+    ] })
+  ] });
+}
+function notifyChanged() {
+  try {
+    window.dispatchEvent(new Event("dshvm-settings-changed"));
+  } catch {
+  }
 }
 
 // src/settings-form.tsx
@@ -5342,11 +5849,11 @@ function NumberField({
   max,
   step
 }) {
-  const [draft, setDraft] = (0, import_react3.useState)(String(value ?? ""));
-  const [hint, setHint2] = (0, import_react3.useState)(null);
-  const [invalid, setInvalid] = (0, import_react3.useState)(false);
-  const selfClampedRef = (0, import_react3.useRef)(null);
-  (0, import_react3.useEffect)(() => {
+  const [draft, setDraft] = (0, import_react4.useState)(String(value ?? ""));
+  const [hint, setHint2] = (0, import_react4.useState)(null);
+  const [invalid, setInvalid] = (0, import_react4.useState)(false);
+  const selfClampedRef = (0, import_react4.useRef)(null);
+  (0, import_react4.useEffect)(() => {
     const nextStr = String(value ?? "");
     setDraft((d) => d === nextStr ? d : nextStr);
     if (selfClampedRef.current !== null && selfClampedRef.current === nextStr) {
@@ -5441,8 +5948,8 @@ function TextField({
   placeholder,
   type = "text"
 }) {
-  const [draft, setDraft] = (0, import_react3.useState)(String(value ?? ""));
-  (0, import_react3.useEffect)(() => {
+  const [draft, setDraft] = (0, import_react4.useState)(String(value ?? ""));
+  (0, import_react4.useEffect)(() => {
     setDraft((d) => d === String(value ?? "") ? d : String(value ?? ""));
   }, [value]);
   const commit = () => {
@@ -5472,10 +5979,10 @@ function SecretField({
   configOnly = false,
   onChanged
 }) {
-  const [draft, setDraft] = (0, import_react3.useState)("");
-  const [busy, setBusy] = (0, import_react3.useState)(false);
-  const [note, setNote] = (0, import_react3.useState)(null);
-  const [failed, setFailed] = (0, import_react3.useState)(false);
+  const [draft, setDraft] = (0, import_react4.useState)("");
+  const [busy, setBusy] = (0, import_react4.useState)(false);
+  const [note, setNote] = (0, import_react4.useState)(null);
+  const [failed, setFailed] = (0, import_react4.useState)(false);
   const commit = () => {
     const value = draft.trim();
     if (!value || busy) return;
@@ -5585,11 +6092,11 @@ function PresetKeyField({
   requiresKey,
   onChanged
 }) {
-  const [draft, setDraft] = (0, import_react3.useState)("");
-  const [busy, setBusy] = (0, import_react3.useState)(false);
-  const [note, setNote] = (0, import_react3.useState)(null);
-  const [failed, setFailed] = (0, import_react3.useState)(false);
-  (0, import_react3.useEffect)(() => {
+  const [draft, setDraft] = (0, import_react4.useState)("");
+  const [busy, setBusy] = (0, import_react4.useState)(false);
+  const [note, setNote] = (0, import_react4.useState)(null);
+  const [failed, setFailed] = (0, import_react4.useState)(false);
+  (0, import_react4.useEffect)(() => {
     setDraft("");
     setNote(null);
     setFailed(false);
@@ -5712,10 +6219,10 @@ function ShortcutField({
   field,
   value
 }) {
-  const [draft, setDraft] = (0, import_react3.useState)(String(value ?? ""));
-  const [recording, setRecording] = (0, import_react3.useState)(false);
-  const [err, setErr] = (0, import_react3.useState)("");
-  (0, import_react3.useEffect)(() => {
+  const [draft, setDraft] = (0, import_react4.useState)(String(value ?? ""));
+  const [recording, setRecording] = (0, import_react4.useState)(false);
+  const [err, setErr] = (0, import_react4.useState)("");
+  (0, import_react4.useEffect)(() => {
     setDraft((d) => d === String(value ?? "") ? d : String(value ?? ""));
   }, [value]);
   const notify = () => {
@@ -5730,7 +6237,7 @@ function ShortcutField({
   const commit = () => {
     saveAndNotify(draft.trim());
   };
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (!recording) return;
     const onBlur = () => {
       setRecording(false);
@@ -5871,9 +6378,9 @@ function SelectField({
 }) {
   const cur = String(value ?? "");
   const inOptions = options.some((o) => o.v === cur);
-  const [forceCustom, setForceCustom] = (0, import_react3.useState)(false);
-  const [custom, setCustom] = (0, import_react3.useState)(inOptions ? "" : cur);
-  (0, import_react3.useEffect)(() => {
+  const [forceCustom, setForceCustom] = (0, import_react4.useState)(false);
+  const [custom, setCustom] = (0, import_react4.useState)(inOptions ? "" : cur);
+  (0, import_react4.useEffect)(() => {
     if (inOptions) setForceCustom(false);
     else setCustom(cur);
   }, [cur]);
@@ -5967,9 +6474,9 @@ function VoiceSelect({
   const withDefault = showCustom && cur.trim() !== "" && !baseOpts.some((o) => o.v === cur) ? [{ v: cur, label: t("voiceCurrentOption").replace("{name}", cur) }, ...baseOpts] : baseOpts;
   const inOptions = withDefault.some((o) => o.v === cur);
   const idx = withDefault.findIndex((o) => o.v === cur);
-  const [forceCustom, setForceCustom] = (0, import_react3.useState)(false);
-  const [custom, setCustom] = (0, import_react3.useState)(inOptions ? "" : cur);
-  (0, import_react3.useEffect)(() => {
+  const [forceCustom, setForceCustom] = (0, import_react4.useState)(false);
+  const [custom, setCustom] = (0, import_react4.useState)(inOptions ? "" : cur);
+  (0, import_react4.useEffect)(() => {
     if (inOptions) setForceCustom(false);
     else setCustom(cur);
   }, [cur]);
@@ -6054,11 +6561,11 @@ function VoiceSelect({
   ] });
 }
 function VoicePreviewButton({ voice, rate, allowEmptyVoice = false }) {
-  const [busy, setBusy] = (0, import_react3.useState)(false);
-  const [note, setNote] = (0, import_react3.useState)(null);
-  const audioRef = (0, import_react3.useRef)(null);
-  const abortRef = (0, import_react3.useRef)(null);
-  const mountedRef = (0, import_react3.useRef)(true);
+  const [busy, setBusy] = (0, import_react4.useState)(false);
+  const [note, setNote] = (0, import_react4.useState)(null);
+  const audioRef = (0, import_react4.useRef)(null);
+  const abortRef = (0, import_react4.useRef)(null);
+  const mountedRef = (0, import_react4.useRef)(true);
   const status = useModelsStatus();
   const stTts = status?.tts;
   const localReady = stTts ? isCloudEngine(stTts.engine) ? true : !!stTts.local?.ready : null;
@@ -6144,7 +6651,7 @@ function VoicePreviewButton({ voice, rate, allowEmptyVoice = false }) {
       }
     })();
   };
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -6200,14 +6707,14 @@ function SelfTestSection({
   engine,
   onSwitchLocal
 }) {
-  const [busy, setBusy] = (0, import_react3.useState)(false);
-  const [synth, setSynth] = (0, import_react3.useState)(null);
-  const [synthMs, setSynthMs] = (0, import_react3.useState)(0);
-  const [play, setPlay] = (0, import_react3.useState)(null);
-  const [note, setNote] = (0, import_react3.useState)(null);
-  const audioRef = (0, import_react3.useRef)(null);
-  const abortRef = (0, import_react3.useRef)(null);
-  const mountedRef = (0, import_react3.useRef)(true);
+  const [busy, setBusy] = (0, import_react4.useState)(false);
+  const [synth, setSynth] = (0, import_react4.useState)(null);
+  const [synthMs, setSynthMs] = (0, import_react4.useState)(0);
+  const [play, setPlay] = (0, import_react4.useState)(null);
+  const [note, setNote] = (0, import_react4.useState)(null);
+  const audioRef = (0, import_react4.useRef)(null);
+  const abortRef = (0, import_react4.useRef)(null);
+  const mountedRef = (0, import_react4.useRef)(true);
   const run = () => {
     if (busy) return;
     const v = voice.trim();
@@ -6309,7 +6816,7 @@ function SelfTestSection({
       }
     })();
   };
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -6433,14 +6940,14 @@ function ReplacementsSection({
   const parsed = rules === void 0 ? [] : normalizeRules(rules);
   const unreadable = parsed === null;
   const list = parsed ?? [];
-  const [fromText, setFromText] = (0, import_react3.useState)("");
-  const [toText, setToText] = (0, import_react3.useState)("");
-  const [note, setNote] = (0, import_react3.useState)(null);
-  const fileRef = (0, import_react3.useRef)(null);
+  const [fromText, setFromText] = (0, import_react4.useState)("");
+  const [toText, setToText] = (0, import_react4.useState)("");
+  const [note, setNote] = (0, import_react4.useState)(null);
+  const fileRef = (0, import_react4.useRef)(null);
   const status = useModelsStatus();
   const rawHits = status?.replacements?.hits?.filter((n) => typeof n === "number") ?? [];
   const hits = rawHits.length === list.length ? rawHits : [];
-  const [busy, setBusy] = (0, import_react3.useState)(false);
+  const [busy, setBusy] = (0, import_react4.useState)(false);
   const commit = async (next) => {
     if (busy) return false;
     setBusy(true);
@@ -6669,8 +7176,8 @@ function subscribeModelsStatus(fn) {
   };
 }
 function useModelsStatus() {
-  const [st, setSt] = (0, import_react3.useState)(modelsStatusLast);
-  (0, import_react3.useEffect)(() => subscribeModelsStatus(setSt), []);
+  const [st, setSt] = (0, import_react4.useState)(modelsStatusLast);
+  (0, import_react4.useEffect)(() => subscribeModelsStatus(setSt), []);
   return st;
 }
 var PRESET_LABEL = {
@@ -6765,9 +7272,9 @@ function OpenAiPresetSection({
   ] });
 }
 function useHostPresets() {
-  const [presets, setPresets] = (0, import_react3.useState)(null);
-  const [nonce, setNonce] = (0, import_react3.useState)(0);
-  (0, import_react3.useEffect)(() => {
+  const [presets, setPresets] = (0, import_react4.useState)(null);
+  const [nonce, setNonce] = (0, import_react4.useState)(0);
+  (0, import_react4.useEffect)(() => {
     let alive = true;
     void fetch(location.origin + BASE_PATH2 + "/presets").then((res) => res.ok ? res.json() : null).then((data) => {
       if (alive && data?.presets) setPresets(data.presets);
@@ -6780,7 +7287,7 @@ function useHostPresets() {
 }
 function Row({ name: name2, desc, children }) {
   const label = t(`${name2}Label`);
-  const [showDesc, setShowDesc] = (0, import_react3.useState)(false);
+  const [showDesc, setShowDesc] = (0, import_react4.useState)(false);
   const descId = `dshvm-desc-${name2}`;
   const hasDesc = desc.length > 0;
   return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { style: setRow, "data-dshvm-row": name2, children: [
@@ -6990,8 +7497,8 @@ function engineDownText(errorCode, engine) {
 var fmtMB = (b) => b >= 1048576 ? `${(b / 1048576).toFixed(0)}MB` : b > 0 ? `${Math.round(b / 1024)}KB` : "\u2013";
 function EngineStatusInline({ onSwitchLocal }) {
   const st = useModelsStatus();
-  const [acting, setActing] = (0, import_react3.useState)(null);
-  const [actError, setActError] = (0, import_react3.useState)(null);
+  const [acting, setActing] = (0, import_react4.useState)(null);
+  const [actError, setActError] = (0, import_react4.useState)(null);
   const tts = st?.tts;
   if (!tts) return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_jsx_runtime3.Fragment, {});
   const engineName = ENGINE_NAME[tts.engine]();
@@ -7098,8 +7605,8 @@ function EngineStatusInline({ onSwitchLocal }) {
 }
 function ModelStatusView() {
   const st = useModelsStatus();
-  const [retrying, setRetrying] = (0, import_react3.useState)(null);
-  const [actionError, setActionError] = (0, import_react3.useState)(null);
+  const [retrying, setRetrying] = (0, import_react4.useState)(null);
+  const [actionError, setActionError] = (0, import_react4.useState)(null);
   const postModelAction = (path, body) => {
     void fetch(`${location.origin}${BASE_PATH2}${path}`, {
       method: "POST",
@@ -7200,9 +7707,9 @@ function VoiceSettingsCard({
   const cardBodyId = React.useId();
   useLang();
   const runtimeBoot2 = React.useSyncExternalStore(subscribeRuntimeBoot, getRuntimeBoot, getRuntimeBoot);
-  const [snap, setSnap] = (0, import_react3.useState)(() => scope.getSnapshot());
-  const [collapsed, setCollapsed] = (0, import_react3.useState)(!defaultOpen);
-  (0, import_react3.useEffect)(
+  const [snap, setSnap] = (0, import_react4.useState)(() => scope.getSnapshot());
+  const [collapsed, setCollapsed] = (0, import_react4.useState)(!defaultOpen);
+  (0, import_react4.useEffect)(
     () => scope.subscribe(() => {
       setSnap({ ...scope.getSnapshot() });
     }),
@@ -7210,14 +7717,14 @@ function VoiceSettingsCard({
   );
   const value = snap?.value ?? {};
   const unavailable = snap?.status === "unavailable" || snap?.status === "error";
-  const [secretKeys, setSecretKeys] = (0, import_react3.useState)({ openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {}, fromConfig: { openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {} } });
+  const [secretKeys, setSecretKeys] = (0, import_react4.useState)({ openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {}, fromConfig: { openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {} } });
   const boolMap = (v) => {
     if (v === null || typeof v !== "object" || Array.isArray(v)) return {};
     const out = {};
     for (const k of Object.keys(v)) out[k] = Boolean(v[k]);
     return out;
   };
-  const [mayaView, setMayaView] = (0, import_react3.useState)(null);
+  const [mayaView, setMayaView] = (0, import_react4.useState)(null);
   const refreshSecretKeys = () => {
     void fetch(location.origin + BASE_PATH2 + "/settings", { signal: AbortSignal.timeout(8e3) }).then(
       (res) => res.ok ? res.json() : null
@@ -7241,19 +7748,19 @@ function VoiceSettingsCard({
   };
   const hostPresetState = useHostPresets();
   const hostPresets = hostPresetState.presets;
-  const [tab, setTab] = (0, import_react3.useState)("read");
-  const [openaiAdvOpen, setOpenaiAdvOpen] = (0, import_react3.useState)(false);
+  const [tab, setTab] = (0, import_react4.useState)("read");
+  const [openaiAdvOpen, setOpenaiAdvOpen] = (0, import_react4.useState)(false);
   const headStatus = useModelsStatus();
   const effectiveVoice = () => {
     const pid = typeof value.openaiPreset === "string" ? value.openaiPreset : "";
     return resolvePresetVoice(value.voice, pid ? hostPresets?.[pid]?.voice : "");
   };
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     refreshSecretKeys();
   }, [value.ttsEngine]);
   const engine = asTtsEngineKind2(value.ttsEngine);
-  const [edgeRaw, setEdgeRaw] = (0, import_react3.useState)(null);
-  (0, import_react3.useEffect)(() => {
+  const [edgeRaw, setEdgeRaw] = (0, import_react4.useState)(null);
+  (0, import_react4.useEffect)(() => {
     if (engine !== "edge") return;
     let alive = true;
     void fetch(location.origin + BASE_PATH2 + "/voices").then((res) => res.ok ? res.json() : null).then((data) => {
@@ -7679,6 +8186,8 @@ function VoiceSettingsCard({
           ) }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Row, { name: "remoteAsrHidePartials", desc: t("descRemoteAsrHidePartials"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(CheckRow, { field: "remoteAsrHidePartials", checked: value.remoteAsrHidePartials !== false, score: scope }) }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Row, { name: "remoteAsrFailureNotice", desc: t("descRemoteAsrFailureNotice"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(TextField, { score: scope, field: "remoteAsrFailureNotice", value: value.remoteAsrFailureNotice ?? "" }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(GroupTitle, { children: t("secPresets") }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(VoicePresetsSection, { score: scope, value, inputStyle }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(GroupTitle, { children: t("segTuning") }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Row, { name: "echoGateDb", desc: t("descEchoGate"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(NumberField, { score: scope, field: "echoGateDb", value: value.echoGateDb ?? 6, min: 3, max: 12, step: 1 }) }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Row, { name: "backchannelYield", desc: t("descBackchannelYield"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(CheckRow, { field: "backchannelYield", checked: value.backchannelYield !== false, score: scope }) }),
@@ -8157,21 +8666,21 @@ function rawPcmRate(mime) {
 }
 
 // src/mobile-ptt.tsx
-var import_react4 = require("react");
+var import_react5 = require("react");
 var import_jsx_runtime4 = require("react/jsx-runtime");
 var SIZE = 88;
 function PushToTalkPad({ holding, onBegin, onSend, onCancel }) {
-  const stateRef = (0, import_react4.useRef)(pttInitial());
-  const keyRef = (0, import_react4.useRef)(false);
-  const elRef = (0, import_react4.useRef)(null);
-  const cbRef = (0, import_react4.useRef)({ onBegin, onSend, onCancel });
+  const stateRef = (0, import_react5.useRef)(pttInitial());
+  const keyRef = (0, import_react5.useRef)(false);
+  const elRef = (0, import_react5.useRef)(null);
+  const cbRef = (0, import_react5.useRef)({ onBegin, onSend, onCancel });
   cbRef.current = { onBegin, onSend, onCancel };
   const act = (a) => {
     if (a === "begin") cbRef.current.onBegin();
     else if (a === "send") cbRef.current.onSend();
     else if (a === "cancel") cbRef.current.onCancel();
   };
-  (0, import_react4.useEffect)(
+  (0, import_react5.useEffect)(
     () => () => {
       if (stateRef.current.pointerId !== null || keyRef.current) {
         stateRef.current.pointerId = null;
@@ -8181,7 +8690,7 @@ function PushToTalkPad({ holding, onBegin, onSend, onCancel }) {
     },
     []
   );
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     const el = elRef.current;
     if (!el) return;
     const onTouchStart = (ev) => {
@@ -8512,7 +9021,7 @@ function apply(ctx) {
   const activity = { declared: false, mounted: 0, listeners: /* @__PURE__ */ new Set() };
   const activityChanged = () => activity.listeners.forEach((fn) => fn());
   const ActivityMic = (props) => {
-    (0, import_react5.useEffect)(() => {
+    (0, import_react6.useEffect)(() => {
       activity.mounted++;
       activityChanged();
       return () => {
@@ -8523,8 +9032,8 @@ function apply(ctx) {
     return React2.createElement(MicButton, props);
   };
   const RightMic = (props) => {
-    const [show, setShow] = (0, import_react5.useState)(() => !activity.declared);
-    (0, import_react5.useEffect)(() => {
+    const [show, setShow] = (0, import_react6.useState)(() => !activity.declared);
+    (0, import_react6.useEffect)(() => {
       let timer;
       const evaluate = () => {
         clearTimeout(timer);
@@ -9986,7 +10495,7 @@ var styleRefCount = 0;
 var styleEl = null;
 var VOICE_CSS_ATTR = "data-dshvm-css";
 function useVoiceCss() {
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     styleRefCount++;
     if (!styleEl) {
       document.head.querySelectorAll?.(`style[${VOICE_CSS_ATTR}]`).forEach?.((n) => n.remove());
@@ -10120,11 +10629,11 @@ function MicMenu({
 }) {
   const modeGroupId = React2.useId();
   const readGroupId = React2.useId();
-  const [snap, setSnap] = (0, import_react5.useState)(() => scope.getSnapshot());
-  (0, import_react5.useEffect)(() => scope.subscribe(() => setSnap({ ...scope.getSnapshot() })), [scope]);
-  const menuRef = (0, import_react5.useRef)(null);
-  const [adj, setAdj] = (0, import_react5.useState)(null);
-  (0, import_react5.useEffect)(() => {
+  const [snap, setSnap] = (0, import_react6.useState)(() => scope.getSnapshot());
+  (0, import_react6.useEffect)(() => scope.subscribe(() => setSnap({ ...scope.getSnapshot() })), [scope]);
+  const menuRef = (0, import_react6.useRef)(null);
+  const [adj, setAdj] = (0, import_react6.useState)(null);
+  (0, import_react6.useEffect)(() => {
     const id = requestAnimationFrame(() => {
       const el = menuRef.current;
       if (!el) return;
@@ -10145,7 +10654,7 @@ function MicMenu({
     });
     return () => cancelAnimationFrame(id);
   }, []);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     menuRef.current?.querySelector("button")?.focus();
     const onDown = (e) => {
       if (e.target instanceof Node) {
@@ -10250,36 +10759,36 @@ function MicButton({
   inputActions
 }) {
   useLang();
-  const [local, setLocal] = (0, import_react5.useState)("off");
-  const localRef = (0, import_react5.useRef)("off");
-  const sidRef = (0, import_react5.useRef)(sessionId);
-  const prevSidRef = (0, import_react5.useRef)(sessionId);
-  const engineRef = (0, import_react5.useRef)(null);
-  const micReadyRef = (0, import_react5.useRef)(false);
-  const hostEnteredRef = (0, import_react5.useRef)(false);
-  const enterEpochRef = (0, import_react5.useRef)(0);
-  const actionsRef = (0, import_react5.useRef)(inputActions);
-  const submitTimerRef = (0, import_react5.useRef)(null);
-  const autoSendTimerRef = (0, import_react5.useRef)(null);
-  const idleTimerRef = (0, import_react5.useRef)(null);
-  const idleWarnTimerRef = (0, import_react5.useRef)(null);
-  const idleWarnActiveRef = (0, import_react5.useRef)(false);
-  const idleClearErrorRef = (0, import_react5.useRef)(null);
-  const idleUserActivityAtRef = (0, import_react5.useRef)(Date.now());
-  const runningRef = (0, import_react5.useRef)(false);
-  const mountedRef = (0, import_react5.useRef)(true);
-  const holdCtrlRef = (0, import_react5.useRef)(false);
-  const manualHoldRef = (0, import_react5.useRef)(false);
-  const breakRef = (0, import_react5.useRef)(null);
-  const pausedForHiddenRef = (0, import_react5.useRef)(false);
-  const hiddenFlushRef = (0, import_react5.useRef)(null);
-  const focusOwnerRef = (0, import_react5.useRef)(null);
+  const [local, setLocal] = (0, import_react6.useState)("off");
+  const localRef = (0, import_react6.useRef)("off");
+  const sidRef = (0, import_react6.useRef)(sessionId);
+  const prevSidRef = (0, import_react6.useRef)(sessionId);
+  const engineRef = (0, import_react6.useRef)(null);
+  const micReadyRef = (0, import_react6.useRef)(false);
+  const hostEnteredRef = (0, import_react6.useRef)(false);
+  const enterEpochRef = (0, import_react6.useRef)(0);
+  const actionsRef = (0, import_react6.useRef)(inputActions);
+  const submitTimerRef = (0, import_react6.useRef)(null);
+  const autoSendTimerRef = (0, import_react6.useRef)(null);
+  const idleTimerRef = (0, import_react6.useRef)(null);
+  const idleWarnTimerRef = (0, import_react6.useRef)(null);
+  const idleWarnActiveRef = (0, import_react6.useRef)(false);
+  const idleClearErrorRef = (0, import_react6.useRef)(null);
+  const idleUserActivityAtRef = (0, import_react6.useRef)(Date.now());
+  const runningRef = (0, import_react6.useRef)(false);
+  const mountedRef = (0, import_react6.useRef)(true);
+  const holdCtrlRef = (0, import_react6.useRef)(false);
+  const manualHoldRef = (0, import_react6.useRef)(false);
+  const breakRef = (0, import_react6.useRef)(null);
+  const pausedForHiddenRef = (0, import_react6.useRef)(false);
+  const hiddenFlushRef = (0, import_react6.useRef)(null);
+  const focusOwnerRef = (0, import_react6.useRef)(null);
   if (focusOwnerRef.current === null) focusOwnerRef.current = `mic-${++focusOwnerSeq}`;
   const focusOwner = focusOwnerRef.current;
-  const onceRef = (0, import_react5.useRef)(null);
-  const [onceWaiting, setOnceWaiting] = (0, import_react5.useState)(false);
-  const [onceEnding, setOnceEnding] = (0, import_react5.useState)(false);
-  const toggleHistRef = (0, import_react5.useRef)([]);
+  const onceRef = (0, import_react6.useRef)(null);
+  const [onceWaiting, setOnceWaiting] = (0, import_react6.useState)(false);
+  const [onceEnding, setOnceEnding] = (0, import_react6.useState)(false);
+  const toggleHistRef = (0, import_react6.useRef)([]);
   const bootNow = () => bus.ui.boot ?? {
     basePath: "/voice-mode",
     silenceMs: 1500,
@@ -10310,9 +10819,9 @@ function MicButton({
     senseVoice: true
   };
   useVoiceCss();
-  const [, bumpUi] = (0, import_react5.useState)(0);
-  const uiKeyRef = (0, import_react5.useRef)("");
-  (0, import_react5.useEffect)(
+  const [, bumpUi] = (0, import_react6.useState)(0);
+  const uiKeyRef = (0, import_react6.useRef)("");
+  (0, import_react6.useEffect)(
     () => bus.subscribe(({ active, ui: u }) => {
       const key = `${active}|${u.state}|${u.error ?? ""}|${u.notice ?? ""}|${u.mode}|${u.wakeWord}|${u.ttsNotice ?? ""}|${u.playing}|${u.turn}|${u.sseDown}|${u.idleWarn}|${u.isSpeech}|${u.boot?.showStatusBar}`;
       if (key === uiKeyRef.current) return;
@@ -10463,7 +10972,7 @@ function MicButton({
       }
     }, idleMs);
   };
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     return bus.subscribe(() => {
       const sid = sidRef.current;
       if (localRef.current !== "on") return;
@@ -11239,11 +11748,11 @@ function MicButton({
     else if (localRef.current === "off") void enterMode();
     else if (localRef.current === "pending") cancelPending();
   };
-  const toggleRef = (0, import_react5.useRef)(toggle);
+  const toggleRef = (0, import_react6.useRef)(toggle);
   toggleRef.current = toggle;
-  const exitModeRef = (0, import_react5.useRef)(exitMode);
+  const exitModeRef = (0, import_react6.useRef)(exitMode);
   exitModeRef.current = exitMode;
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     const fn = () => {
       void exitModeRef.current("manual");
     };
@@ -11252,10 +11761,10 @@ function MicButton({
       if (exitModeExternal === fn) exitModeExternal = null;
     };
   }, []);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     actionsRef.current = inputActions;
   }, [inputActions]);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     const prevSid = prevSidRef.current;
     prevSidRef.current = sessionId;
     sidRef.current = sessionId;
@@ -11273,14 +11782,14 @@ function MicButton({
       }
     }
   }, [sessionId]);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     const onChanged = () => {
       void fetchConfig();
     };
     window.addEventListener("dshvm-settings-changed", onChanged);
     return () => window.removeEventListener("dshvm-settings-changed", onChanged);
   }, []);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     const onComposerKey = (e) => {
       const el = e.target;
       const editable = el instanceof HTMLElement && (el.tagName === "TEXTAREA" || el.tagName === "INPUT" || el.isContentEditable);
@@ -11299,9 +11808,9 @@ function MicButton({
     window.addEventListener("keydown", onComposerKey, true);
     return () => window.removeEventListener("keydown", onComposerKey, true);
   }, []);
-  const autoResumeTriedForRef = (0, import_react5.useRef)(null);
-  const autoResumeHintTimerRef = (0, import_react5.useRef)(null);
-  (0, import_react5.useEffect)(() => {
+  const autoResumeTriedForRef = (0, import_react6.useRef)(null);
+  const autoResumeHintTimerRef = (0, import_react6.useRef)(null);
+  (0, import_react6.useEffect)(() => {
     const sid = sessionId;
     if (!sid || sid === autoResumeTriedForRef.current) return;
     autoResumeTriedForRef.current = sid;
@@ -11330,15 +11839,15 @@ function MicButton({
   const useSessionHook = useSession ?? noopSelectorHook;
   const useInputHook = useInput ?? noopSelectorHook;
   const runningSel = useSessionHook((s) => s === void 0 ? void 0 : s.running);
-  const prevRunningRef = (0, import_react5.useRef)(false);
-  (0, import_react5.useEffect)(() => {
+  const prevRunningRef = (0, import_react6.useRef)(false);
+  (0, import_react6.useEffect)(() => {
     runningRef.current = runningSel === true;
     if (runningSel === true && !prevRunningRef.current && sessionId) bus.runStarted(sessionId);
     prevRunningRef.current = runningSel === true;
     checkOnce();
   }, [runningSel]);
-  (0, import_react5.useEffect)(() => bus.subscribe(() => checkOnce()), [bus]);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => bus.subscribe(() => checkOnce()), [bus]);
+  (0, import_react6.useEffect)(() => {
     if (!sessionId) return;
     bus.setFocusedSession(sessionId, focusOwner);
     const onVis = () => {
@@ -11350,7 +11859,7 @@ function MicButton({
       bus.setFocusedSession(null, focusOwner);
     };
   }, [bus, sessionId]);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -11396,7 +11905,7 @@ function MicButton({
       }
     };
   }, []);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     let ctrlTimer = null;
     let ctrlHoldStart = 0;
     let otherKeyDuringCtrl = false;
@@ -11487,7 +11996,7 @@ function MicButton({
       cancelCtrl();
     };
   }, []);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     const onInput = (e) => {
       const target = e.target;
       if (!target) return;
@@ -11499,8 +12008,8 @@ function MicButton({
     window.addEventListener("input", onInput, true);
     return () => window.removeEventListener("input", onInput, true);
   }, []);
-  const escAtRef = (0, import_react5.useRef)(0);
-  (0, import_react5.useEffect)(() => {
+  const escAtRef = (0, import_react6.useRef)(0);
+  (0, import_react6.useEffect)(() => {
     const onKeyDown = (e) => {
       if (e.key !== "Escape") return;
       if (localRef.current !== "on") return;
@@ -11569,7 +12078,7 @@ function MicButton({
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [bus]);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     return bus.subscribe(() => {
       const sid = sidRef.current;
       if (localRef.current === "pending" || localRef.current === "on") {
@@ -11586,23 +12095,23 @@ function MicButton({
   const busy = bus.ui.state === "transcribing" || bus.ui.state === "loading-model";
   const holdMode = bootNow().mode === "hold";
   const liveDraft = useInputHook((s) => s?.draft ?? "") ?? "";
-  const draftRef = (0, import_react5.useRef)("");
+  const draftRef = (0, import_react6.useRef)("");
   draftRef.current = liveDraft;
   const liveQuoteCount = useInputHook((s) => s?.quotes?.length ?? 0) ?? 0;
   const liveAttachCount = useInputHook((s) => s?.attachmentIds?.length ?? 0) ?? 0;
-  const quoteRef = (0, import_react5.useRef)(0);
+  const quoteRef = (0, import_react6.useRef)(0);
   quoteRef.current = liveQuoteCount;
-  const attachRef = (0, import_react5.useRef)(0);
+  const attachRef = (0, import_react6.useRef)(0);
   attachRef.current = liveAttachCount;
-  const lastPartialRef = (0, import_react5.useRef)("");
-  const submitInFlightRef = (0, import_react5.useRef)(false);
-  const correctCycleRef = (0, import_react5.useRef)(0);
-  const statusPassRef = (0, import_react5.useRef)(null);
+  const lastPartialRef = (0, import_react6.useRef)("");
+  const submitInFlightRef = (0, import_react6.useRef)(false);
+  const correctCycleRef = (0, import_react6.useRef)(0);
+  const statusPassRef = (0, import_react6.useRef)(null);
   const livePhase = useInputHook((s) => s?.phase ?? "") ?? "";
-  const phaseRef = (0, import_react5.useRef)("");
+  const phaseRef = (0, import_react6.useRef)("");
   phaseRef.current = livePhase;
-  const [holding, setHolding] = (0, import_react5.useState)(false);
-  (0, import_react5.useEffect)(() => {
+  const [holding, setHolding] = (0, import_react6.useState)(false);
+  (0, import_react6.useEffect)(() => {
     bus.setUi({ holding });
     return () => {
       bus.setUi({ holding: false });
@@ -11617,15 +12126,15 @@ function MicButton({
     // UX：纯聆听态「语音中」与状态不符（并未在说话）→「聆听中」。
     t("buttonListening")
   ) : local === "pending" ? t("entering") : t("voiceBtn");
-  const holdPtrRef = (0, import_react5.useRef)(null);
-  const auxClickRef = (0, import_react5.useRef)(false);
-  const toggleHoldRef = (0, import_react5.useRef)(false);
-  const suppressClickUntilRef = (0, import_react5.useRef)(0);
-  const pendingHoldRef = (0, import_react5.useRef)(false);
-  const pendingHoldReleaseRef = (0, import_react5.useRef)(false);
-  const holdReleaseExitRef = (0, import_react5.useRef)(false);
-  const pressFromOffRef = (0, import_react5.useRef)(false);
-  const holdExitFallbackRef = (0, import_react5.useRef)(null);
+  const holdPtrRef = (0, import_react6.useRef)(null);
+  const auxClickRef = (0, import_react6.useRef)(false);
+  const toggleHoldRef = (0, import_react6.useRef)(false);
+  const suppressClickUntilRef = (0, import_react6.useRef)(0);
+  const pendingHoldRef = (0, import_react6.useRef)(false);
+  const pendingHoldReleaseRef = (0, import_react6.useRef)(false);
+  const holdReleaseExitRef = (0, import_react6.useRef)(false);
+  const pressFromOffRef = (0, import_react6.useRef)(false);
+  const holdExitFallbackRef = (0, import_react6.useRef)(null);
   function clearHoldExit() {
     holdReleaseExitRef.current = false;
     if (holdExitFallbackRef.current) clearTimeout(holdExitFallbackRef.current);
@@ -11642,15 +12151,15 @@ function MicButton({
       }
     }, 25e3);
   }
-  const breakTimerRef = (0, import_react5.useRef)(null);
-  const breakDotsTimerRef = (0, import_react5.useRef)(null);
+  const breakTimerRef = (0, import_react6.useRef)(null);
+  const breakDotsTimerRef = (0, import_react6.useRef)(null);
   const clearBreakTimer = () => {
     if (breakTimerRef.current !== null) {
       clearTimeout(breakTimerRef.current);
       breakTimerRef.current = null;
     }
   };
-  const selectGuardRef = (0, import_react5.useRef)(null);
+  const selectGuardRef = (0, import_react6.useRef)(null);
   const unlockSelection = () => {
     const off = selectGuardRef.current;
     if (!off) return;
@@ -11683,20 +12192,20 @@ function MicButton({
       window.removeEventListener("pointercancel", release, true);
     };
   };
-  (0, import_react5.useEffect)(() => unlockSelection, []);
-  const btnRef = (0, import_react5.useRef)(null);
-  const moreBtnRef = (0, import_react5.useRef)(null);
-  const menuTriggerRef = (0, import_react5.useRef)(null);
-  const touchMenuTimerRef = (0, import_react5.useRef)(null);
-  const touchMenuOpenedRef = (0, import_react5.useRef)(false);
+  (0, import_react6.useEffect)(() => unlockSelection, []);
+  const btnRef = (0, import_react6.useRef)(null);
+  const moreBtnRef = (0, import_react6.useRef)(null);
+  const menuTriggerRef = (0, import_react6.useRef)(null);
+  const touchMenuTimerRef = (0, import_react6.useRef)(null);
+  const touchMenuOpenedRef = (0, import_react6.useRef)(false);
   const clearTouchMenuTimer = () => {
     if (touchMenuTimerRef.current !== null) {
       clearTimeout(touchMenuTimerRef.current);
       touchMenuTimerRef.current = null;
     }
   };
-  (0, import_react5.useEffect)(() => clearTouchMenuTimer, []);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => clearTouchMenuTimer, []);
+  (0, import_react6.useEffect)(() => {
     const el = btnRef.current;
     if (!el) return;
     const onTouchStart = (ev) => {
@@ -11854,13 +12363,13 @@ function MicButton({
   };
   const mobileNow = resolveMobile(bootNow().mobile, touchDeviceOnce());
   const wakeLockOn = on && mobileNow.wakeLock;
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     if (!wakeLockOn) return;
     const keeper = createWakeLockKeeper(readWakeLockEnv(), (e) => debugLog("wake-lock", { error: String(e) }));
     keeper.start();
     return () => keeper.stop();
   }, [wakeLockOn]);
-  const pttBreakRef = (0, import_react5.useRef)(null);
+  const pttBreakRef = (0, import_react6.useRef)(null);
   const pttBegin = () => {
     if (localRef.current !== "on") return;
     setHolding(true);
@@ -11885,7 +12394,7 @@ function MicButton({
   const micHintInfo = !bus.ui.error && micHint !== "";
   const visual = holding ? "holding" : bus.ui.playing ? "reading" : on && onceEnding ? "ending" : on && onceWaiting ? "waiting" : on ? holdMode ? "hold" : "on" : local === "pending" ? "pending" : "off";
   const eqKind = visual === "reading" ? "out" : visual === "on" || visual === "holding" ? "in" : null;
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     const el = btnRef.current;
     if (!el || !eqKind) return;
     const bars = Array.from(el.querySelectorAll(".dshvm-eq i"));
@@ -11929,14 +12438,14 @@ function MicButton({
     };
   }, [eqKind, bus]);
   const showTimer = on && !statusBarShown && !onceWaiting;
-  const [elapsed, setElapsed] = (0, import_react5.useState)(0);
-  (0, import_react5.useEffect)(() => {
+  const [elapsed, setElapsed] = (0, import_react6.useState)(0);
+  (0, import_react6.useEffect)(() => {
     setElapsed(0);
     if (!showTimer) return;
     const id = setInterval(() => setElapsed((n) => n + 1), 1e3);
     return () => clearInterval(id);
   }, [showTimer]);
-  const [menuOpen, setMenuOpen] = (0, import_react5.useState)(false);
+  const [menuOpen, setMenuOpen] = (0, import_react6.useState)(false);
   const closeMenu = React2.useCallback((refocus) => {
     setMenuOpen(false);
     if (refocus) (menuTriggerRef.current ?? btnRef.current)?.focus();
@@ -12089,12 +12598,12 @@ function MicButton({
 }
 function VoiceStatusBar({ bus, sessionId }) {
   useLang();
-  const [b, setB] = (0, import_react5.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
-  const [elapsedSec, setElapsedSec] = (0, import_react5.useState)(0);
-  (0, import_react5.useEffect)(() => {
+  const [b, setB] = (0, import_react6.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
+  const [elapsedSec, setElapsedSec] = (0, import_react6.useState)(0);
+  (0, import_react6.useEffect)(() => {
     return bus.subscribe(setB);
   }, [bus]);
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     if (b.active !== sessionId) {
       setElapsedSec(0);
       return;
@@ -12122,8 +12631,8 @@ function VoiceStatusBar({ bus, sessionId }) {
       bus.setNotice(t("diagCopyFailed"));
     }
   };
-  const [transcribingSec, setTranscribingSec] = (0, import_react5.useState)(0);
-  (0, import_react5.useEffect)(() => {
+  const [transcribingSec, setTranscribingSec] = (0, import_react6.useState)(0);
+  (0, import_react6.useEffect)(() => {
     if (b.ui.state !== "transcribing") {
       setTranscribingSec(0);
       return;
@@ -12406,13 +12915,13 @@ function VoiceStatusBar({ bus, sessionId }) {
 }
 function VoiceOverlay({ bus }) {
   useLang();
-  const [b, setB] = (0, import_react5.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
-  const [expanded, setExpanded] = (0, import_react5.useState)(false);
-  (0, import_react5.useEffect)(() => {
+  const [b, setB] = (0, import_react6.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
+  const [expanded, setExpanded] = (0, import_react6.useState)(false);
+  (0, import_react6.useEffect)(() => {
     return bus.subscribe(setB);
   }, [bus]);
   const visible = (b.ui.playing || b.ui.captionLinger === true) && b.ui.boot?.showCaptions !== false;
-  (0, import_react5.useEffect)(() => {
+  (0, import_react6.useEffect)(() => {
     if (!visible && expanded) {
       setExpanded(false);
       bus.holdCaptionLinger(false);

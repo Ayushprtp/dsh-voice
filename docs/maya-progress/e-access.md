@@ -34,3 +34,21 @@
 - **Open risks:** the pad position (bottom right, above the composer) is a guess without a real phone; it can cover
   page content. Barge-in by pad press while a reply plays is wired but not covered by a test.
 - **Needs a human:** Android Chrome over Tailscale HTTPS: 10 push-to-talk turns, screen stays on, lock/unlock.
+
+## E5 — One-click presets
+
+- **Changed:**
+  - `src/voice-presets.ts` (new): preset plans, diff, apply, undo
+  - `src/presets-host.ts` (new): read-only host facts and the route
+  - the presets widget appended to `src/maya-access-form.tsx`; one group in the Advanced tab of the settings form;
+    one route registration in the host; strings zh/en
+- **Tests:** `test/maya-presets.test.mjs`, 12 cases: each preset's patch, `default` equal to the host's real defaults,
+  checklist YAML, warnings, host input validation, no secret ever written, apply/undo round trip, refused write stops,
+  env reading and route guards, and the real widget through the hook harness (preview, apply, undo, invalid host).
+- **Host-API gap:** the `session-log-deepseek` upload switch (`enabled`) is private to that plugin; the voice plugin
+  can only see whether its service is loaded. So `offline` warns "loaded: check the switch" rather than "on".
+- **Open risks:** `voicePolicy` and `allowedHosts` YAML in the checklist refer to A1/A2 keys from other branches
+  (labelled "once merged"). The presets group is new UI in the Advanced tab even with Maya off (it is the way to
+  turn Maya on); it writes nothing until the user applies.
+- **Needs a human:** approve the preset contents (voice Nivedita, SenseVoice off for Maya presets), try each preset
+  on the host once.
