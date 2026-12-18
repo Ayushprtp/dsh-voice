@@ -94,6 +94,8 @@ export interface Config {
   remoteAsr: RemoteAsrConfig
   progressSpeech: ProgressSpeechConfig
   attentionSpeech: AttentionSpeechConfig
+  spokenStyle: SpokenStyleConfig
+  asrReplacementPresets: string[]
   allowLan: boolean
   asrReplacements: AsrReplacement[]
   allowCustomModelHost: boolean
@@ -148,6 +150,8 @@ export declare const RemoteAsrConfig: z<RemoteAsrConfig>
 /** Maya patch: spoken progress while tools run. */
 export interface ProgressSpeechConfig {
   enabled: boolean | 'auto'
+  /** P0-4: language of progress + attention lines; 'auto' = the user's last final transcript. */
+  language: 'auto' | 'hinglish' | 'en'
   startTemplate: string
   stillTemplate: string
   stillAfterMs: number
@@ -168,3 +172,11 @@ export interface AttentionSpeechConfig {
 }
 
 export declare const AttentionSpeechSchema: z<AttentionSpeechConfig>
+
+/** Maya patch P1-8: Hinglish spoken style added to the spokenFormat prompt ('auto' = only with remoteAsr). */
+export interface SpokenStyleConfig {
+  enabled: boolean | 'auto'
+  hindiScript: 'roman' | 'devanagari'
+}
+
+export declare const SpokenStyleSchema: z<SpokenStyleConfig>

@@ -11,6 +11,7 @@
  * When an announcement is made, the progress narrator's "still working" timer is paused for that session.
  */
 import { spokenToolLabel, type ToolNarrator } from './progress-speech.ts'
+import { ATTENTION_TEMPLATES, pickTemplate, type SpokenLang } from './spoken-language.ts'
 
 export interface AttentionSpeechConfig {
   /** true / false, or 'auto' = on only when remote ASR is configured (keeps upstream behaviour unchanged). */
@@ -24,8 +25,8 @@ export interface AttentionSpeechConfig {
 
 export const ATTENTION_DEFAULTS: AttentionSpeechConfig = {
   enabled: 'auto',
-  approvalTemplate: 'Screen pe approval chahiye: {tool}.',
-  questionTemplate: 'Screen pe ek sawaal hai, jawab wahin dijiye.',
+  approvalTemplate: ATTENTION_TEMPLATES.hinglish.approval,
+  questionTemplate: ATTENTION_TEMPLATES.hinglish.question,
   questionTools: ['ask_user_question', 'ask_user'],
 }
 
@@ -44,6 +45,8 @@ export class AttentionAnnouncer {
   private readonly progress: { pauseStill(sessionId: string): void }
   private readonly config: () => Partial<AttentionSpeechConfig> | undefined
   private readonly active: () => boolean
+  /** P0-4: template language for a session (progressSpeech.language, resolved by the host). */
+  private readonly language: (sessionId: string) => SpokenLang
   /** approval ids already announced, per session (an `approval/asked` is announced exactly once). */
   private readonly announced = new Map<string, Set<string>>()
   /** question tool already announced in the current step, per session (tool-call deltas repeat). */
@@ -55,7 +58,9 @@ export class AttentionAnnouncer {
     config: () => Partial<AttentionSpeechConfig> | undefined,
     /** Resolves `enabled: 'auto'` (true when remote ASR is configured). */
     autoOn: () => boolean,
+    language: (sessionId: string) => SpokenLang = () => 'hinglish',
   ) {
+    this.language = language
     this.sink = sink
     this.progress = progress
     this.config = config
@@ -67,6 +72,18 @@ export class AttentionAnnouncer {
 
   private cfg(): AttentionSpeechConfig {
     return { ...ATTENTION_DEFAULTS, ...(this.config() ?? {}) }
+  }
+
+  /** P0-4: lines in the session's language; explicit user templates win over the shipped ones. */
+  private lines(sessionId: string): { approval: string; question: string; anyTool: string } {
+    const c = this.cfg()
+    const set = ATTENTION_TEMPLATES[this.language(sessionId)]
+    const all = Object.values(ATTENTION_TEMPLATES)
+    return {
+      approval: pickTemplate(c.approvalTemplate, all.map((x) => x.approval), set.approval),
+      question: pickTemplate(c.questionTemplate, all.map((x) => x.question), set.question),
+      anyTool: set.anyTool,
+    }
   }
 
   /** Durable session event of the active voice session. Announces `approval/asked`; never decides. */
@@ -83,8 +100,9 @@ export class AttentionAnnouncer {
     if (id) seen.add(id)
     this.progress.pauseStill(sessionId)
     if (!canSpeak()) return
-    const tool = typeof d.toolName === 'string' && d.toolName ? spokenToolLabel(d.toolName) : 'ek kaam'
-    this.sink.enqueue(sessionId, this.cfg().approvalTemplate.replaceAll('{tool}', tool))
+    const l = this.lines(sessionId)
+    const tool = typeof d.toolName === 'string' && d.toolName ? spokenToolLabel(d.toolName) : l.anyTool
+    this.sink.enqueue(sessionId, l.approval.replaceAll('{tool}', tool))
   }
 
   /** Tool call seen on the tapped stream. Returns true when it was a question tool (caller skips progress). */
@@ -95,7 +113,7 @@ export class AttentionAnnouncer {
     if (this.askedThisStep.has(sessionId)) return true
     this.askedThisStep.add(sessionId)
     this.progress.pauseStill(sessionId)
-    if (canSpeak()) this.sink.enqueue(sessionId, this.cfg().questionTemplate)
+    if (canSpeak()) this.sink.enqueue(sessionId, this.lines(sessionId).question)
     return true
   }
 

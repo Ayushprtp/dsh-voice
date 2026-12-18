@@ -13,12 +13,16 @@
  *     at most maxPerTurn lines per turn;
  *   - "still working" timers are cancelled as soon as the next model step starts
  *     (= the tool returned) or the turn ends, so they never speak over the answer.
+ * P0-4: `language` picks the English or Hinglish template set (see spoken-language.ts).
  */
+import { PROGRESS_TEMPLATES, pickTemplate, type SpeechLanguageSetting, type SpokenLang } from './spoken-language.ts'
 
 export interface ProgressSpeechConfig {
   /** true / false, or 'auto' = on only when remote ASR is configured (keeps upstream behaviour unchanged, rule 1). */
   enabled: boolean | 'auto'
-  /** `{tool}` is replaced by the spoken tool label. */
+  /** P0-4: template language; 'auto' = language of the user's last final transcript. Also used by attentionSpeech. */
+  language: SpeechLanguageSetting
+  /** `{tool}` is replaced by the spoken tool label. A shipped default is replaced by the chosen language's line. */
   startTemplate: string
   stillTemplate: string
   /** Speak the "still working" line once if the next step has not started after this long (0 = off). */
@@ -33,8 +37,9 @@ export interface ProgressSpeechConfig {
 
 export const PROGRESS_DEFAULTS: ProgressSpeechConfig = {
   enabled: 'auto',
-  startTemplate: 'Ek second, {tool} kar raha hoon.',
-  stillTemplate: 'Abhi bhi {tool} chal raha hai, thoda ruko.',
+  language: 'auto',
+  startTemplate: PROGRESS_TEMPLATES.hinglish.start,
+  stillTemplate: PROGRESS_TEMPLATES.hinglish.still,
   stillAfterMs: 20000,
   minGapMs: 6000,
   maxPerTurn: 6,
@@ -81,6 +86,7 @@ export class ProgressSpeaker implements ToolNarrator {
 
   // Plain fields (no TS parameter properties): some tests load src/ through Node's strip-only TypeScript mode.
   private readonly autoOn: () => boolean
+  private readonly language: ((sessionId: string) => SpokenLang) | undefined
 
   constructor(
     sink: ProgressSink,
@@ -88,11 +94,24 @@ export class ProgressSpeaker implements ToolNarrator {
     now: () => number = Date.now,
     /** Resolves `enabled: 'auto'` (true when remote ASR is configured). Default: off. */
     autoOn: () => boolean = () => false,
+    /** P0-4: template language for a session (host wiring resolves 'auto'). Default: from config.language. */
+    language?: (sessionId: string) => SpokenLang,
   ) {
     this.sink = sink
     this.config = config
     this.now = now
     this.autoOn = autoOn
+    this.language = language
+  }
+
+  /** P0-4: start/still lines in the session's language; explicit user templates win. */
+  private templates(sessionId: string, c: ProgressSpeechConfig): { start: string; still: string } {
+    const lang: SpokenLang = this.language ? this.language(sessionId) : c.language === 'en' ? 'en' : 'hinglish'
+    const set = PROGRESS_TEMPLATES[lang]
+    return {
+      start: pickTemplate(c.startTemplate, Object.values(PROGRESS_TEMPLATES).map((x) => x.start), set.start),
+      still: pickTemplate(c.stillTemplate, Object.values(PROGRESS_TEMPLATES).map((x) => x.still), set.still),
+    }
   }
 
   private cfg(): ProgressSpeechConfig {
@@ -134,11 +153,12 @@ export class ProgressSpeaker implements ToolNarrator {
     const lower = toolName.toLowerCase()
     if (c.silentTools.some((t) => t && lower.includes(t.toLowerCase()))) return
     const label = spokenToolLabel(toolName, c.labels)
+    const tpl = this.templates(sessionId, c)
     const t = this.now()
     if (s.count < c.maxPerTurn && t - s.lastAt >= c.minGapMs && canSpeak()) {
       s.lastAt = t
       s.count += 1
-      this.sink.enqueue(sessionId, c.startTemplate.replaceAll('{tool}', label))
+      this.sink.enqueue(sessionId, tpl.start.replaceAll('{tool}', label))
     }
     this.clearStill(s)
     if (c.stillAfterMs > 0) {
@@ -147,7 +167,7 @@ export class ProgressSpeaker implements ToolNarrator {
         if (s.count < c.maxPerTurn && canSpeak()) {
           s.lastAt = this.now()
           s.count += 1
-          this.sink.enqueue(sessionId, c.stillTemplate.replaceAll('{tool}', label))
+          this.sink.enqueue(sessionId, tpl.still.replaceAll('{tool}', label))
         }
       }, c.stillAfterMs)
       ;(s.still as { unref?: () => void }).unref?.()
