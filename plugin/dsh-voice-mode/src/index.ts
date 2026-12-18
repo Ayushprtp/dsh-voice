@@ -61,6 +61,11 @@ import { createTalker, TALKER_DEFAULTS, type TalkerConfig } from './talker.ts'
 import { VoiceRouter, VOICE_ROUTER_DEFAULTS, type VoiceRouterConfig, type RateResult } from './voice-router.ts'
 import { ProgressTalker } from './progress-talker.ts'
 import { WsVoiceTransportHost, hostSupportsUpgrade, wsTransportOn, type RouteHandler, type VoiceTransport } from './ws-transport-host.ts'
+import { MOBILE_DEFAULTS, mobileBootPayload, type MobileConfig } from './mobile.ts'
+import { createPresetEnvRoute, readPresetEnv, type PresetEnvSource } from './presets-host.ts'
+import { MAYA_WAKE_DEFAULTS, WakeAsrGate, mayaWakeBootPayload, resolveMayaWake, type MayaWakeConfig } from './wake-asr.ts'
+import { WAKE_CHECK_PATH, createWakeCheckRoute } from './wake-asr-route.ts'
+import { remoteTranscribe } from './remote-asr.ts'
 import { AsrReplacementSchema, createAsrReplacer, type AsrReplacement } from './asr-replacements.ts'
 import { SentenceSegmenter } from './segmenter.ts'
 import { SpeechNormalizer, SPEECH_NORMALIZE_DEFAULTS, type SpeechNormalizeConfig } from './speech-normalize.ts'
@@ -680,6 +685,10 @@ export interface Config {
   serviceHealth: ServiceHealthConfig
   /** Maya patch D1: realtime transport ('auto' = WebSocket only with the Maya patch active; 'http' = upstream). */
   transport: VoiceTransport
+  /** Maya patch E2: phone push-to-talk pad + screen wake lock ('auto' = touch devices with remote ASR on). */
+  mobile: MobileConfig
+  /** Maya patch E3: "Hey Maya" / "Maya suno" wake phrases via remote ASR windows (opt-in, off by default). */
+  mayaWake: MayaWakeConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -877,6 +886,22 @@ export const DeviceTuningSchema: z<DeviceTuningConfig> = z.object({
   enabled: z.union([z.boolean(), z.const('auto')]).default(DEVICE_TUNING_DEFAULTS.enabled).description("Speakers: echo gate ≥ 8 dB and ≥ 0.3 s of speech before barge-in; phones: ≥ 9 dB and ≥ 0.4 s; headsets unchanged. 'auto' = only when remoteAsr is configured."),
 })
 
+/** Maya patch E2: phone push-to-talk pad + screen wake lock. 'auto' = touch devices, only when remoteAsr is configured. */
+const mobileFlag = z.union([z.boolean(), z.const('auto')])
+export const MobileSchema: z<MobileConfig> = z.object({
+  pushToTalk: mobileFlag.default(MOBILE_DEFAULTS.pushToTalk).description("Large hold-to-talk pad while voice mode is on. 'auto' = phones/touch devices when remoteAsr is configured."),
+  wakeLock: mobileFlag.default(MOBILE_DEFAULTS.wakeLock).description("Keep the screen on while voice mode is on (Screen Wake Lock). 'auto' = phones/touch devices when remoteAsr is configured."),
+})
+
+/** Maya patch E3: wake phrases for Hindi/English through remote ASR (opt-in; only in wake standby). */
+export const MayaWakeSchema: z<MayaWakeConfig> = z.object({
+  enabled: z.boolean().default(MAYA_WAKE_DEFAULTS.enabled).description('Wake standby listens for the phrases below through remote ASR (short windows, rate-limited). Needs remoteAsr.'),
+  engine: z.union([z.const('asr-prefix'), z.const('kws')]).default(MAYA_WAKE_DEFAULTS.engine).description("asr-prefix = short windows to remote ASR + phrase prefix match. 'kws' has no Hindi model yet and uses asr-prefix."),
+  phrases: z.array(z.string()).default(MAYA_WAKE_DEFAULTS.phrases).description('Wake phrases (at least 6 letters each, any script); the transcript must start with one of them.'),
+  windowMs: z.number().min(500).max(2000).default(MAYA_WAKE_DEFAULTS.windowMs).description('Longest audio window sent per check (ms).'),
+  maxPerMinute: z.number().min(1).max(60).default(MAYA_WAKE_DEFAULTS.maxPerMinute).description('Most checks per voice session per minute.'),
+})
+
 /** Maya patch P2-9/P2-10: optional talker LLM (empty baseUrl = dsh llm service with the default model). */
 export const TalkerSchema: z<TalkerConfig> = z.object({
   baseUrl: z.string().default(TALKER_DEFAULTS.baseUrl).description('OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model).'),
@@ -1010,6 +1035,8 @@ export const Config: z<Config> = z.object({
   deviceTuning: DeviceTuningSchema,
   serviceHealth: ServiceHealthSchema,
   transport: z.union([z.const('auto'), z.const('http'), z.const('ws')]).default('auto').description('Realtime transport: auto = one WebSocket per voice session when the Maya patch is active (remote ASR set) and dsh supports upgrade, else HTTP+SSE; http = always HTTP+SSE (upstream); ws = WebSocket whenever dsh supports it. HTTP+SSE stays the automatic fallback.'),
+  mobile: MobileSchema,
+  mayaWake: MayaWakeSchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -2326,6 +2353,10 @@ export function apply(ctx: Context, config: Config): void {
             ...(deviceTuningActive(config.deviceTuning, remoteAsrOn()) ? { deviceTuning: true } : {}),
             // Maya patch D1: present only when the WebSocket transport is on (payload unchanged when off).
             ...(wsOn() ? { transport: 'ws' } : {}),
+            // Maya patch E2: present only when a flag can be on (payload unchanged with Maya off + defaults).
+            ...((m) => (m ? { mobile: m } : {}))(mobileBootPayload(config.mobile, remoteAsrOn())),
+            // Maya patch E3: present only when opted in and remote ASR is configured.
+            ...((w) => (w ? { mayaWake: w } : {}))(mayaWakeBootPayload(resolveMayaWake(config.mayaWake, remoteAsrOn()))),
           })
       },
     }),
@@ -2902,6 +2933,38 @@ export function apply(ctx: Context, config: Config): void {
 
   // Maya patch P1-5: GET = latency JSON (p50/p95 per stage and language); POST = one turn from the browser
   // (only sent when the telemetry flag is on). Same guards as the other routes: loopback, origin, rate limit.
+  // Maya patch E3: wake-standby window → remote ASR → phrase match (opt-in; 404 when off).
+  const wakeGate = new WakeAsrGate()
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: `${base}${WAKE_CHECK_PATH}`,
+      handler: createWakeCheckRoute({
+        config: () => resolveMayaWake(config.mayaWake, remoteAsrOn()),
+        remote: () => remoteAsrWithAllowlist(), // integration: A1 allowedHosts applies to wake checks too
+        gate: wakeGate,
+        transcribe: remoteTranscribe,
+        denyNonLoopback,
+        denyCrossOrigin,
+        respondJson,
+      }),
+    }),
+  )
+
+  // Maya patch E5: host facts for the Settings presets (read-only; protocol, session-log plugin, allowLan).
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: `${base}/presets/env`,
+      handler: createPresetEnvRoute({
+        env: () => readPresetEnv(ctx as unknown as PresetEnvSource, config.allowLan === true),
+        denyNonLoopback,
+        denyCrossOrigin,
+        respondJson,
+      }),
+    }),
+  )
+
   ctx.effect(() =>
     ctx.webServer.register({
       kind: 'exact',

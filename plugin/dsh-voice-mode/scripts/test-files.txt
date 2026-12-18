@@ -166,3 +166,8 @@ test/ws-race-silence-playing-guard.test.mjs
 test/ws-race-tab-switch-finalize.test.mjs
 test/ws-race-telemetry-final-ready.test.mjs
 test/ws-race-wake-flow.test.mjs
+test/make-local-cert.test.mjs
+test/maya-https.test.mjs
+test/maya-mobile.test.mjs
+test/maya-presets.test.mjs
+test/maya-wake.test.mjs

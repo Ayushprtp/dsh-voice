@@ -96,6 +96,9 @@ import { LatencyWindow, detectLatencyLang, formatLatencyLine, turnFromMarks, typ
 import { concatPcm16Wavs, pcm16ToWav, rawPcmRate } from './pcm-wav.ts'
 import { VoiceConfirmCard, type VoiceHold, type VoiceHoldDecision } from './voice-confirm-card.tsx'
 import { WsVoiceStream, newWsTransportState } from './ws-transport-client.ts'
+import { createWakeLockKeeper, micContextProblem, parseMobileBoot, readPageEnv, readWakeLockEnv, resolveMobile, touchDeviceOnce, type MobileBoot } from './mobile.ts'
+import { PushToTalkPad } from './mobile-ptt.tsx'
+import { parseMayaWakeBoot, wakeCheckClient, type MayaWakeBoot } from './wake-asr.ts'
 
 /** /presets 缓存（模块级，一次拉取；失败返回 null 且不缓存，下次重试）。 */
 let presetVoiceCache: Record<string, string> | null = null
@@ -2710,6 +2713,10 @@ interface VoiceBootConfig {
   deviceTuning?: boolean
   /** Maya patch D1: host offers the voice WebSocket (present only when on). */
   transport?: 'ws'
+  /** Maya patch E2: phone push-to-talk / wake lock (present only when a flag can be on). */
+  mobile?: MobileBoot
+  /** Maya patch E3: remote wake phrases (present only when opted in and remote ASR is on). */
+  mayaWake?: MayaWakeBoot
   /** 批 G 任务 3：让位窗口时长（ms，500-3000，默认 1500）。onBackchannel 命中后 TTS 丢帧持续时间。 */
   yieldMs: number
   /** 批 B：ITN（逆文本规范化：口语数字 → 书面数字；默认 true）。 */
@@ -3194,6 +3201,8 @@ export function MicButton({
         ...(c.voiceRouter === true ? { voiceRouter: true } : {}),
         ...(c.deviceTuning === true ? { deviceTuning: true } : {}),
         ...(c.transport === 'ws' ? { transport: 'ws' as const } : {}),
+        ...((m) => (m ? { mobile: m } : {}))(parseMobileBoot(c.mobile)),
+        ...((w) => (w ? { mayaWake: w } : {}))(parseMayaWakeBoot(c.mayaWake)),
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
         yieldMs: typeof c.yieldMs === 'number' && c.yieldMs >= 500 && c.yieldMs <= 3000 ? c.yieldMs : 1500,
         // 批 B：5 ASR 字段透传（host /config handler 在 c2120d9 已透传 4 字段，本批补 senseVoice + 客户端白名单对齐）。
@@ -3213,7 +3222,7 @@ export function MicButton({
       // 运行态兜底）——parseShortcut 对非法值返回 null（快捷键静默禁用），用户以为
       // 生效却无反应；空串 = 主动关闭不提示。设置修正后下次进入即恢复。
       if (next.shortcut && !parseShortcut(next.shortcut)) bus.setNotice(tk('shortcutInvalid'))
-      bus.setUi({ boot: next, mode: next.mode, wakeWord: next.wakeWord })
+      bus.setUi({ boot: next, mode: next.mode, wakeWord: next.wakeWord || next.mayaWake?.label || '' })
       // Issue #15 批 6：刷新运行态 boot 镜像（设置卡片「当前生效值」的数据源——真语义是
       // 运行中会话在用的配置，不是 host vset 自比）。
       setRuntimeBoot(next as unknown as Record<string, unknown>)
@@ -3964,7 +3973,8 @@ export function MicButton({
           silenceMs,
           basePath,
           // once 的采音/断句/唤醒词与 toggle 完全一致，区别只在定稿后的收尾（见 onSegment）
-          mode: cfg.mode === 'hold' ? 'hold' : 'toggle',
+          // Maya patch E2: with the phone push-to-talk pad the mic records only while the pad is held.
+          mode: cfg.mode === 'hold' || resolveMobile(cfg.mobile, touchDeviceOnce()).pushToTalk ? 'hold' : 'toggle',
           wakeWord: cfg.wakeWord,
           echoGateDb: tuned.echoGateDb,
           // 批 7N（ADR-0006）：打断方式透传——manual 时 handleAudio 仅在 holdActive 期间入流。
@@ -4120,6 +4130,8 @@ export function MicButton({
           backchannelYield: cfg.backchannelYield,
           // Issue #15 批 1 / ADR-0012：打断语音抢救透传给 ASR 引擎（预录环+hardBreak 并入）。
           bargeInSalvage: cfg.bargeInSalvage,
+          // Maya patch E3: Hindi/English wake phrases through remote ASR (only when /config carries mayaWake).
+          ...(cfg.mayaWake ? { wakeCheck: wakeCheckClient(basePath, sid), wakeWindowMs: cfg.mayaWake.windowMs } : {}),
         },
         sid,
       )
@@ -4382,8 +4394,10 @@ export function MicButton({
       pendingHoldReleaseRef.current = false
       clearHoldExit()
       setLocalMode('off')
-      const msg =
-        e instanceof DOMException
+      // Maya patch E1: plain HTTP on a LAN / Tailscale address hides getUserMedia → say why (HTTPS needed).
+      const msg = micContextProblem(readPageEnv()) !== null
+        ? t('micNeedsHttps')
+        : e instanceof DOMException
           ? e.name === 'NotAllowedError'
             ? t('micDenied')
             : // UX：NotReadableError = 麦克风被占用（其他程序/标签页）——与「不可用」
@@ -5248,6 +5262,37 @@ export function MicButton({
     engineRef.current?.endHeld(true)
   }
 
+  // Maya patch E2: phone push-to-talk pad + screen wake lock (only when /config carries the `mobile` key).
+  const mobileNow = resolveMobile(bootNow().mobile, touchDeviceOnce())
+  const wakeLockOn = on && mobileNow.wakeLock
+  useEffect(() => {
+    if (!wakeLockOn) return
+    const keeper = createWakeLockKeeper(readWakeLockEnv(), (e) => debugLog('wake-lock', { error: String(e) }))
+    keeper.start()
+    return () => keeper.stop()
+  }, [wakeLockOn])
+  const pttBreakRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pttBegin = (): void => {
+    if (localRef.current !== 'on') return
+    setHolding(true)
+    engineRef.current?.beginHeld()
+    if (bus.ui.playing) {
+      // Same 250 ms rule as the mic button: a tap never stops the answer, a real press does.
+      if (pttBreakRef.current) clearTimeout(pttBreakRef.current)
+      pttBreakRef.current = setTimeout(() => {
+        pttBreakRef.current = null
+        if (bus.ui.playing) void breakRef.current?.()
+      }, 250)
+    }
+  }
+  const pttEnd = (cancel: boolean): void => {
+    if (pttBreakRef.current) clearTimeout(pttBreakRef.current)
+    pttBreakRef.current = null
+    setHolding(false)
+    engineRef.current?.endHeld(cancel)
+    if (cancel) bus.setUi({ partial: '' })
+  }
+
   // Issue #15 UX Blocker：常驻提示面。bus.ui.error/notice 的唯一渲染处原是状态条，
   // 而状态条仅 activeSessionId===sessionId 时渲染（VoiceStatusBar 早退）——
   // micDenied、enabled=false（voice_disabled）、/toggle 429（rate_limited）、
@@ -5500,6 +5545,9 @@ export function MicButton({
           </button>
         )}
       </span>
+      {on && mobileNow.pushToTalk && (
+        <PushToTalkPad holding={holding} onBegin={pttBegin} onSend={() => pttEnd(false)} onCancel={() => pttEnd(true)} />
+      )}
       {menuOpen && scope && (
         <MicMenu
           scope={scope}

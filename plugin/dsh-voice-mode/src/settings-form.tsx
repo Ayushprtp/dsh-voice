@@ -37,6 +37,7 @@ import { RemoteAsrHostNotice, RemoteAsrTestButton, RemoteAsrUrlField } from './r
 import { VoiceAuditView } from './voice-audit-view.tsx'
 import { SpeakerSection } from './speaker-settings-form.tsx'
 import { DiagnosticsSection } from './diagnostics-view.tsx'
+import { SecureContextBanner, VoicePresetsSection } from './maya-access-form.tsx'
 
 const IS_MAC_UI = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')
 
@@ -2861,6 +2862,7 @@ export function VoiceSettingsCard({
       {!collapsed && (
         <div id={cardBodyId} style={setBody}>
           <EffectivePending effective={runtimeBoot} value={value} ready={snap?.status === 'ready'} />
+          <SecureContextBanner />
           <div style={{ marginTop: 4 }}>
             <SegmentTabs active={tab} onChange={setTab} />
             {tab === 'input' ? (
@@ -3277,6 +3279,9 @@ export function VoiceSettingsCard({
                 {voiceAuditOn && <VoiceAuditView />}
                 {/* Maya patch A4: hidden unless speakerVerify is on, suggested ('auto' + allowLan) or a voiceprint exists. */}
                 <SpeakerSection GroupTitle={GroupTitle} />
+                {/* Maya patch E5: one-click presets (writes only panel fields; host-only keys as a YAML checklist). */}
+                <GroupTitle>{tr('secPresets')}</GroupTitle>
+                <VoicePresetsSection score={scope} value={value} inputStyle={inputStyle} />
                 <GroupTitle>{tr('segTuning')}</GroupTitle>
                 <Row name="echoGateDb" desc={tr('descEchoGate')}>
                   <NumberField score={scope} field="echoGateDb" value={value.echoGateDb ?? 6} min={3} max={12} step={1} />

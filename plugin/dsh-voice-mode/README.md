@@ -544,6 +544,23 @@ Maya 补丁 B4。远程语音服务连续失败 `failuresToTrip` 次（默认 3�
 
 进程内实测（回环，dsh-host-webserver 0.1.5-rc.3 上的真实路由，Node 22，200 轮）：`/asr` partial 往返 p50 3.1 → 1.4 ms（p95 3.7 → 1.9 ms），TTS 帧下发 p50 0.32 → 0.24 ms。相对「说完 → 首音 1.5 s」目标这点收益很小；页面仍每 100 ms 上传一次音频。主要收益是上行字节减半、一条连接代替每块一次请求（手机经 Tailscale），以及短暂断网不丢 TTS 帧。复测：`node scripts/bench-ws-transport.mjs [轮数] [--real-dsh]`。
 
+### 手机经 Tailscale 使用（Maya E1–E5）
+
+**HTTPS（E1）。** 浏览器只在 HTTPS 或 localhost 上开放麦克风。dsh-host-webserver 0.2.1 及以后可用 `tls: { certFile, keyFile }` 提供 HTTPS。`scripts/make-local-cert.sh <tailscale-ip> <magicdns-name>`（只需 openssl）生成带名称约束的本地 CA（私钥 `0600` 留在宿主）和服务器证书，并打印 dsh 配置片段与需要装到手机上的 `ca.crt`。Android / iOS 安装步骤、Tailscale 用法与排错见 `docs/maya-https-phones.md`。页面为非本机地址的纯 HTTP 时，设置 → 语音模式顶部显示警告，麦克风启动失败时提示「麦克风需要 HTTPS」；localhost 或 HTTPS 下界面不变。
+
+**按住说话大按钮与屏幕常亮（E2）。** 配置 `mobile: { pushToTalk: 'auto' | true | false, wakeLock: 'auto' | true | false }`（两项默认 `auto`）。`auto` = 仅在手机/平板（粗指针且支持触摸）上开启，**且**仅在配置了远程识别时生效；远程识别关闭且保持默认时，`/config` 不含 `mobile` 字段，行为不变。开启按住说话后，语音模式显示一个大圆形按钮（右下角）：按住说话、松开发送，上滑或短按取消；朗读回复时按住超过 250 ms 会停止朗读。麦克风只在按住期间收音（嘈杂办公室里不做持续聆听断句）。触摸处理：Pointer Events、`touch-action: none`（无点击延迟、按住时页面不滚动），屏蔽长按文字菜单；按钮获得焦点时按住空格/回车同样可用。屏幕常亮在语音模式期间保持屏幕点亮（Screen Wake Lock API），回到标签页时重新申请，退出时释放；浏览器不支持或处于省电模式时直接跳过。**锁屏与后台：** Android Chrome 在锁屏或切到后台时会停止麦克风，朗读也会停；回到标签页后才继续。这是浏览器规则而非插件设置：请保持屏幕点亮（常亮功能即为此）并让 dsh 保持在前台。iOS Safari 同理。
+
+**一键预设（E5）。** 设置 → 语音模式 → 高级 →「一键预设（Maya）」。先填一次 Maya 服务器（主机名或 IP，浏览器会记住），选预设，看预览后点「应用」；「撤销上次预设」可把原值写回一次。预设只写面板本来就有的设置（远程识别字段、`ttsEngine`、`openaiPreset`/`openaiBaseUrl`/`openaiModel`、`voice`、`senseVoice`、`llmCorrect`），从不改动密钥。只能在宿主配置里改的项（`talker`、`mayaTts`、`mobile`、`allowLan`、`allowedHosts`、`voicePolicy`、webserver `tls`）以清单 + 可复制 YAML 给出：在宿主上改 profile 后重启 dsh。设置写入只允许在宿主本机，所以请在宿主上应用预设。`GET /voice-mode/presets/env`（只读，与其它路由同一守卫）告诉面板 Web 服务协议、dsh 的 `session-log-deepseek` 插件是否加载以及 `allowLan`。
+
+| 预设 | 写入 | 清单 / 警告 |
+|---|---|---|
+| 默认（default） | 上游值：关闭远程识别、Edge 朗读、上游音色、开启 SenseVoice | 从 profile 删除 Maya 配置 |
+| 办公室（office） | Maya 识别 `http://<maya-host>:8201/v1`、Maya 朗读 `:8202/v1`（`openai` 引擎、模型 `maya`、音色 Nivedita，已选 Maya 音色则保留）、关闭 SenseVoice | Qwen 对话层 `:8091/v1`、`mayaTts.stream`、`team-zappian`、`voicePolicy: strict`、`allowedHosts` |
+| 离线（offline） | 办公室预设 + 关闭 LLM 纠错 | 本地朗读回退；把智能体模型指向 Qwen；`session-log-deepseek` 已加载（插件看不到其上传开关）或无法判断时警告，并提示 Hugging Face 模型下载 |
+| 手机远程（remote-phone） | 同办公室预设 | HTTPS（`make-local-cert.sh`）、`allowLan: true`、`mobile.pushToTalk/wakeLock: true`、声纹验证；dsh 为 HTTP 或 `allowLan` 关闭时警告 |
+
+**唤醒短语「Hey Maya」/「Maya suno」（E3，需手动开启）。** 内置 `wakeWord` 匹配的是本地识别结果，只懂中文和英文。设置 `mayaWake: { enabled: true }`（默认 `false`）且配置了远程识别后，语音模式先进入唤醒待机，每段待机语音的前 ≤ `windowMs`（默认 2000）毫秒发给远程识别；文本以 `phrases` 中某个短语开头（默认 `hey maya`、`hi maya`、`hello maya`、`ok maya`、`maya suno`、`हे माया`、`माया सुनो`；不限文字、容许小的拼写偏差、每个至少 6 个字母）即唤醒，并从消息中去掉该短语。限制：每个会话同时只有一个请求、每分钟最多 `maxPerMinute`（默认 12）次，朗读期间不发送，不保存音频，接口只返回命中的短语。`engine: 'kws'` 可以填写，但走同一路径：目前没有能听懂印地语的 sherpa-onnx 关键词模型（评估见 `docs/maya-integration.md` §16.4）。每段待机语音会产生一次短的 Maya 识别请求。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

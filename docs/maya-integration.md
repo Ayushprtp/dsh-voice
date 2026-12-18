@@ -559,7 +559,100 @@ will use.
 
 | Fill in the AEC device checklist (`docs/maya-aec-checklist.md`) | human |
 
-## 16. Human checkpoints
+## 16. Phones (Stage E)
+
+### 16.1 HTTPS for phones (E1)
+
+Browsers block the microphone on plain HTTP except on localhost. dsh-host-webserver serves HTTPS from the
+0.2.1 line on (`tls: { certFile, keyFile }`; not in 0.1.x / 0.2.0). `scripts/make-local-cert.sh
+<tailscale-ip> <magicdns-name>` makes a local, name-constrained CA and a server certificate; full steps,
+phone CA install and troubleshooting are in `maya-https-phones.md`.
+
+| Item | Behaviour |
+|---|---|
+| Warning in Settings → Voice Mode | only when `isSecureContext` is false and the host is not localhost |
+| Error after a failed mic start | "Microphone needs HTTPS on phones" instead of the generic text, same condition |
+| Network | none (the check is local to the browser) |
+| Secrets | `ca.key` and `server.key` are `0600` on the host; only `ca.crt` goes to phones |
+
+### 16.2 Mobile UX: push-to-talk pad and wake lock (E2)
+
+```yaml
+    mobile:
+      pushToTalk: auto    # auto | true | false — auto = touch devices, only with remote ASR on
+      wakeLock: auto      # auto | true | false
+```
+
+| Item | Behaviour |
+|---|---|
+| `/config` | carries `mobile` only when a flag can be on (`auto` + remote ASR on, or `true`); otherwise unchanged |
+| Pad | large button while voice mode is on; hold = record, release = send, slide up / short tap = cancel; 250 ms press stops a reply being read |
+| Microphone | engine runs in hold mode on that device: no open-mic endpointing, so office noise is not transcribed |
+| Wake lock | `navigator.wakeLock.request('screen')` while on; re-acquired on `visibilitychange`; released on exit; silent if unsupported or refused |
+| Lock screen / background | Android Chrome (and iOS Safari) stop the microphone and audio when the screen locks or the tab is in the background. Keep the screen on and dsh in front. |
+| Network | none new |
+
+Human check (not done by the agent): Android Chrome over Tailscale HTTPS, 10 push-to-talk turns, screen stays on
+for 5 minutes in voice mode, lock + unlock resumes after returning to the tab.
+
+### 16.3 One-click presets (E5)
+
+Settings → Voice Mode → Advanced → Presets (Maya). Flow: enter `<maya-host>` once → pick a preset → preview (diff
+of panel settings, host checklist with YAML, warnings) → Apply → optional single Undo.
+
+| Rule | How |
+|---|---|
+| Only panel-owned keys are written | fixed key list in the preset module; everything else is a YAML checklist |
+| Secrets never overwritten | key fields are excluded from every patch and from the write loop |
+| `default` = upstream | the written values equal the host's built-in defaults (checked by a test against the host source) |
+| Engine rebuilt once | engine URL / model / voice are written before `ttsEngine` |
+| Writes from phones | refused by the host (settings writes are loopback-only); apply presets on the host |
+| Session-log check (`offline`) | `ctx.get('sessionLogDeepSeek')`: loaded → warning (its `enabled` switch is private to that plugin); not available → "unknown" warning |
+| Network | `GET /voice-mode/presets/env` on the own host only; no outbound call |
+
+### 16.4 Wake phrase "Hey Maya" / "Maya suno" (E3)
+
+```yaml
+    mayaWake:
+      enabled: false        # opt-in; needs remoteAsr
+      engine: asr-prefix    # 'kws' is accepted and uses asr-prefix (no Hindi KWS model)
+      phrases: [hey maya, hi maya, hello maya, ok maya, maya suno, हे माया, माया सुनो]
+      windowMs: 2000        # 500..2000
+      maxPerMinute: 12
+```
+
+**Evaluation (2026-12-19, synthetic).** Samples: Maya TTS, 6 voices (Nivedita, Ahana, Malini, Nakul, Vasant, Siddhant),
+36 positives (Hey Maya / Maya suno, alone and with a command, Latin and Devanagari) and 72 office-like negatives
+(193 s: Hinglish and Hindi sentences, near misses "Mayank", "Maaya ji", "Hey man", "Suno …"). Script:
+`node scripts/eval-wake.mjs --gen <dir>` then `--dir <dir> --kws <model-dir>` or `--asr`.
+
+| Engine | Hit rate (all) | "Hey Maya" | "Maya suno" | False wakes in 193 s |
+|---|---|---|---|---|
+| sherpa-onnx KWS `kws-zipformer-gigaspeech-3.3M-2024-01-01` (English BPE), boost 2, threshold 0.10 | 21/36 (58%) | 16/18 (89%) | 5/18 (28%) | 0 |
+| asr-prefix (Maya STT, first ≤ 2 s, any-script prefix match) | 36/36 (100%) | 18/18 | 18/18 | 0 |
+
+Honest reading:
+
+- No sherpa-onnx KWS model covers Hindi (the published ones are English gigaspeech, Chinese wenetspeech and
+  zh-en); "Maya suno" fails with the English model, so `asr-prefix` is the implemented engine.
+- The asr-prefix phrase list and the any-script matching were adjusted after looking at the first run's
+  transcripts (the first run scored 19/36: Maya STT writes "maaya सुनो", "hey माया", "hello maya"). The 36/36 is
+  therefore measured on the tuning set, not on unseen data.
+- 0 false wakes in 193 s of synthetic negatives does **not** show the target (< 1 false wake per hour): with
+  0 events in 0.054 h the 95 % upper bound is about 56 per hour. Only the real office test can show it.
+- Cost: one Maya STT request (≤ 2 s audio) per standby utterance, capped at 12 per minute per session.
+
+**1-hour office test (human).**
+
+1. Host: `mayaWake.enabled: true`, remote ASR on, telemetry flag on; a laptop with dsh Web in an open office,
+   normal work noise, voice mode on and left in wake standby. Nobody says the phrases for 60 minutes.
+2. Count every unwanted wake: the status bar leaves "say hey maya" and the mic button turns to listening (the
+   plugin does not log wake results or text). Target: < 1 per hour.
+3. Then 20 intended wakes per person (Hindi, Hinglish, English speakers, normal distance): target ≥ 18/20.
+4. Record results in the progress log. If false wakes ≥ 1/hour: remove the short phrases (`hi maya`, `ok maya`),
+   keep `maya suno` / `hey maya`, and repeat.
+
+## 17. Human checkpoints
 
 | Step | Owner |
 |---|---|

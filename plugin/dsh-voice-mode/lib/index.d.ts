@@ -390,3 +390,30 @@ export type VoiceTransport = 'auto' | 'http' | 'ws'
 export interface Config {
   transport: VoiceTransport
 }
+
+/** Maya patch E2: phone push-to-talk pad and screen wake lock ('auto' = touch devices, only with remote ASR on). */
+export interface MobileConfig {
+  pushToTalk: boolean | 'auto'
+  wakeLock: boolean | 'auto'
+}
+
+export declare const MobileSchema: z<MobileConfig>
+
+export interface Config {
+  mobile: MobileConfig
+}
+
+/** Maya patch E3: wake phrases through remote ASR windows (opt-in). */
+export interface MayaWakeConfig {
+  enabled: boolean
+  engine: 'asr-prefix' | 'kws'
+  phrases: string[]
+  windowMs: number
+  maxPerMinute: number
+}
+
+export declare const MayaWakeSchema: z<MayaWakeConfig>
+
+export interface Config {
+  mayaWake: MayaWakeConfig
+}
