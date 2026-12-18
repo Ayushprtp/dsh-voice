@@ -339,6 +339,32 @@ Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.
 
 行为：引擎启动时建立一条连接，所有会话共用（每句新建连接首音约慢 300 ms）。连接建不起来、服务端报错或首音超时，本句改走 `/audio/speech`，流式暂停 30 s。已开始出声后断流，该句就此结束（不会重读）。打断立即取消服务端上下文，并丢弃其余所有帧（队列 epoch + 客户端拒绝线）。每段以 24 kHz 单声道 16 位 WAV 下发给浏览器并首尾相接调度；客户端也接受裸 `audio/pcm` 分段。设置卡片「试听」仍走 `/audio/speech`。需要 Node 22+（全局 `WebSocket`），更老的运行时走 `/audio/speech`。
 
+### 语音 WebSocket 传输（`transport`）
+
+Maya 补丁 D1（[ADR-0004](../../docs/adr/0004-realtime-transport-deferred.md)）。页面可以不再每 100 ms 发一次 HTTP `POST /voice-mode/asr` 并另开 SSE，而是**每个语音会话一条 WebSocket**（`/voice-mode/ws`）。套接字只是现有路由的载体：上行每条消息就是一次 `/asr` 请求（同一查询串，PCM 改为 16 位整数，字节数减半），下行每帧就是 `/stream` SSE 路由的一个事件（带序号）。限流、会话校验、owner 标签页、焦点、打断与全部竞态守卫与 HTTP 路径是同一份代码。控制类请求（`/toggle`、`/cancel`、`/config`、设置）仍走 HTTP。
+
+```yaml
+- id: voice-mode
+  name: dsh-voice-mode
+  config:
+    transport: auto   # auto | http | ws
+```
+
+| 取值 | 行为 |
+|---|---|
+| `transport: auto`（默认） | 仅当 Maya 补丁生效（配置了 `remoteAsr` 地址）且 dsh 支持 upgrade 路由时用 WebSocket。Maya 字段为空时一切不变：`/config` 无新字段，升级请求按未知路径关闭，页面仍用 EventSource。 |
+| `transport: http` | 始终 HTTP+SSE（上游行为），不注册 upgrade 路由。 |
+| `transport: ws` | 只要 dsh 支持就用 WebSocket，不依赖 Maya。 |
+
+行为：
+- **自动回退。** 首次连接 2 s 内未建立（反向代理不支持 WebSocket、路由关闭、被拦截），或 60 s 内断开 3 次，本页改用 HTTP+SSE 直到刷新。重连期间 `/asr` 请求走 HTTP，语音上行不会被套接字卡住。
+- **心跳。** 页面每 3 s 发一次 ping；任一端 9 s 收不到任何帧即判定连接已死。
+- **断线续传。** 网络中断后页面立刻带连接 id 与最后收到的事件序号重连；5 s 内宿主补发缺失事件（如 TTS 音频帧），页面感知不到断档。宿主已无法补齐时，页面拿到一条新流，等同 EventSource 重连。
+- **安全**与其它路由一致：同源校验（`Origin`、`Sec-Fetch-Site`），默认仅回环（`allowLan` 才放行局域网），每客户端每分钟 30 次连接，单消息上限 2 MiB，dsh 鉴权与其它 voice-mode 路由相同。
+- **反向代理**需要透传 `/voice-mode/ws` 的 WebSocket upgrade（nginx：`proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`）。不透传时自动回退，功能照常走 HTTP。
+
+进程内实测（回环，dsh-host-webserver 0.1.5-rc.3 上的真实路由，Node 22，200 轮）：`/asr` partial 往返 p50 3.1 → 1.4 ms（p95 3.7 → 1.9 ms），TTS 帧下发 p50 0.32 → 0.24 ms。相对「说完 → 首音 1.5 s」目标这点收益很小；页面仍每 100 ms 上传一次音频。主要收益是上行字节减半、一条连接代替每块一次请求（手机经 Tailscale），以及短暂断网不丢 TTS 帧。复测：`node scripts/bench-ws-transport.mjs [轮数] [--real-dsh]`。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

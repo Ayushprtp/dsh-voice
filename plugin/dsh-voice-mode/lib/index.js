@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "0945050";
+globalThis.__DSHVM_BUILD_TAG__ = "3f7530d";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -8615,8 +8615,9 @@ function apply(ctx, config) {
   let wsStreamRoute;
   let wsAsrRoute;
   const wsCapture = (r) => {
-    if (r.path.endsWith("/stream")) wsStreamRoute = r.handler;
-    else if (r.path.endsWith("/asr")) wsAsrRoute = r.handler;
+    const h = "handler" in r ? r.handler : void 0;
+    if (r.path.endsWith("/stream")) wsStreamRoute = h;
+    else if (r.path.endsWith("/asr")) wsAsrRoute = h;
     return r;
   };
   const spokenLang = (sid) => resolveSpokenLang(config.progressSpeech?.language, spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice));

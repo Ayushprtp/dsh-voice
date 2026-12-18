@@ -340,6 +340,32 @@ Maya patch P1-6. With `ttsEngine: openai` pointed at a Maya TTS server, set `may
 
 Behaviour: one socket is opened when the engine starts and reused by all sessions (a new connection per sentence costs ~300 ms more). If the socket cannot open, the server sends an error, or no audio arrives in time, the sentence is synthesized through `/audio/speech` and the stream rests for 30 s. If the stream breaks after audio started, that sentence ends early (it is not read twice). Barge-in cancels the server context at once and drops every remaining frame (queue epoch + client reject line). Each segment is sent to the browser as a 24 kHz mono 16-bit WAV and scheduled back to back; the client also accepts raw `audio/pcm` chunks. The settings-card preview still uses `/audio/speech`. Needs Node 22+ (global `WebSocket`); older runtimes use `/audio/speech`.
 
+### Voice WebSocket transport (`transport`)
+
+Maya patch D1 ([ADR-0004](../../docs/adr/0004-realtime-transport-deferred.md)). Instead of an HTTP `POST /voice-mode/asr` every 100 ms plus an SSE stream, the page can use **one WebSocket per voice session** at `/voice-mode/ws`. The socket only carries the existing routes: every uplink message is one `/asr` request (same query string, 16-bit PCM instead of 32-bit float, so half the bytes), and every downlink frame is one event of the `/stream` SSE route with a sequence number. Rate limits, session checks, owner tab, focus, barge-in and every race guard are the same code as on HTTP. Control requests (`/toggle`, `/cancel`, `/config`, settings) stay on HTTP.
+
+```yaml
+- id: voice-mode
+  name: dsh-voice-mode
+  config:
+    transport: auto   # auto | http | ws
+```
+
+| Value | Behaviour |
+|---|---|
+| `transport: auto` (default) | WebSocket only when the Maya patch is active (`remoteAsr` URL set) and dsh supports upgrade routes. With the Maya fields empty nothing changes: no `/config` field, an upgrade request is closed like an unknown path, the page uses EventSource. |
+| `transport: http` | Always HTTP+SSE (upstream). The upgrade route is not registered. |
+| `transport: ws` | WebSocket whenever dsh supports it, also without Maya. |
+
+Behaviour:
+- **Fallback is automatic.** If the first socket does not open within 2 s (proxy without WebSocket support, route off, blocked), or the socket drops 3 times within 60 s, the page uses HTTP+SSE until it is reloaded. While the socket is reconnecting, `/asr` requests go over HTTP, so speech is never held back by the socket.
+- **Heartbeat.** The page pings every 3 s; both ends drop a socket that is silent for 9 s.
+- **Resume.** After a network drop the page reconnects at once with its connection id and the last event number it saw. Within 5 s the host replays the missed events (for example TTS audio frames) and the page sees no gap. If the host no longer has them, the page gets a fresh stream, like an EventSource reconnect.
+- **Security** is the same as the other routes: same origin (`Origin`, `Sec-Fetch-Site`), loopback only unless `allowLan`, 30 connects per minute per client, 2 MiB per message, dsh authentication as for every voice-mode route.
+- **Reverse proxies** must pass WebSocket upgrades for `/voice-mode/ws` (nginx: `proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`). If they do not, the fallback keeps everything working over HTTP.
+
+Measured in-process (loopback, real routes on dsh-host-webserver 0.1.5-rc.3, Node 22, 200 rounds): `/asr` partial round trip p50 3.1 → 1.4 ms (p95 3.7 → 1.9 ms), TTS frame delivery p50 0.32 → 0.24 ms. These gains are small next to the 1.5 s end-of-speech → first-audio target; the page still sends audio every 100 ms. The main benefits are half the uplink bytes, one connection instead of a request per chunk (phones over Tailscale), and no lost TTS frames on a short network drop. `node scripts/bench-ws-transport.mjs [rounds] [--real-dsh]` repeats the measurement.
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:

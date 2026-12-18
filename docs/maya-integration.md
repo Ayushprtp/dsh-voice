@@ -41,6 +41,7 @@ with `enabled: 'auto'` is on **only** when remote ASR is configured.
     statusSpeech:     { enabled: auto }
     turnSummary:      { enabled: auto }
     talker:           { baseUrl: '', model: '' }   # empty = dsh's own llm service
+    transport: auto                           # D1: one voice WebSocket per session (auto = with remoteAsr), HTTP+SSE fallback
 ```
 
 The remote ASR fields can also be set in **Settings → Voice Mode → Advanced → Remote speech recognition
@@ -60,6 +61,7 @@ ASR **off**, even if the profile sets one, so the panel always shows what is in 
 | Talker (P2-9/10, optional) | host | dsh llm service, or `POST {talker.baseUrl}/chat/completions` | only with `useTalker: true` |
 | Latency report (P1-5) | browser → own host | `POST/GET /voice-mode/latency` | only with the telemetry flag |
 | Status question (P2-9) | browser → own host | `POST /voice-mode/status-query` | only when the feature is on and a turn runs |
+| Voice WebSocket (D1) | browser → own host | `GET /voice-mode/ws` (upgrade) | one socket per voice page when `transport` is effectively on |
 
 All outbound requests are made by the **host** process with `redirect: 'error'`, so the browser never talks
 to Maya directly and keys never reach the browser.
@@ -76,6 +78,9 @@ to Maya directly and keys never reach the browser.
 | Maya rejects `speed` (default rate 1.1) | engine retries without `speed` once, then never sends it | n/a |
 | Talker slow or down | template line is spoken instead | n/a |
 | Approval or question on screen | spoken announcement | **voice never approves or denies** |
+| Voice WebSocket cannot open in 2 s / drops 3× in 60 s | nothing visible; the page uses HTTP+SSE until reload | unchanged (same routes) |
+| Short network drop (≤ 5 s) | nothing: missed events (audio frames) are replayed after the reconnect | unchanged |
+| Longer drop | status bar "disconnected", then a fresh stream (like an EventSource reconnect) | unchanged |
 
 ## 5. Privacy and trust boundary
 
@@ -86,7 +91,45 @@ to Maya directly and keys never reach the browser.
 - Latency telemetry stores durations and a language tag only, never transcript text.
 - Any default that would send data off-machine is a human decision (see ADR-0013 addendum).
 
-## 6. Measured latency
+## 6. Voice WebSocket transport (D1)
+
+`transport: auto` (default) opens **one WebSocket per voice page** at `/voice-mode/ws` when remote ASR is
+configured; `http` keeps upstream HTTP+SSE; `ws` uses the socket also without Maya. The socket is mounted with
+dsh's `ctx.webServer.registerUpgrade` (present in every supported dsh line, `0.1.1-rc.2` … `0.3.x`, still
+feature-detected at runtime). It **carries** the existing routes, it does not replace them:
+
+- Up: each binary message is one `/asr` request — same query string (`sessionId`, `final`, `offset`, `epoch`,
+  `manual`, `vadOnly`, `reset`), 16-bit PCM (half of the 32-bit float bytes), header with request id and epoch.
+  The host converts it back to float and calls the real `/asr` route handler, so the rate limit, the
+  active-session check and the JSON reply are unchanged.
+- Down: the socket is attached to the real `/stream` route through an in-memory response; each SSE event
+  becomes one frame with a sequence number. Owner tab, focus, same-tab replacement, the 8-stream cap and the
+  slow-consumer guard are the upstream code.
+- Heartbeat 3 s, dead after 9 s (both ends). Resume after a drop within 5 s replays missed events from a
+  bounded ring (512 events / 4 MiB); if the ring lost some, the page gets a fresh stream.
+- Fallback to HTTP+SSE is automatic and sticky for the page (first open > 2 s, or 3 drops in 60 s); while
+  the socket reconnects, `/asr` requests use HTTP.
+- Same guards as the HTTP routes: same origin, loopback unless `allowLan`, 30 connects/min per client,
+  2 MiB per message, dsh authentication as for every voice-mode route.
+- Every request/response race guard (`segmentEpoch`, `detectGeneration`, `resetGen`, `turnGen`, TTS `q.epoch`,
+  reject lines, byte watermarks) is **kept** on both transports: the socket orders bytes, but async
+  completion, cancel and reconnect races remain (ADR-0004, 2026-10-28 correction). 15 existing race test
+  files are re-run with the uplink over the socket (`test/ws-race-*.test.mjs`).
+
+Measured in-process (loopback TCP, real routes on dsh-host-webserver 0.1.5-rc.3, Node 22, 200 rounds;
+`node scripts/bench-ws-transport.mjs 200 --real-dsh`):
+
+| Path (p50 / p95, ms) | HTTP+SSE | WebSocket |
+|---|---|---|
+| `/asr` partial, 300 ms chunk → reply | 3.12 / 3.69 | 1.38 / 1.87 |
+| `/asr` final (empty body) → reply | 2.53 / 3.00 | 1.20 / 1.49 |
+| TTS frame: synthesis done → event in page | 0.32 / 0.42 | 0.24 / 0.33 |
+
+These are 1–2 ms on loopback, small against the 1.5 s first-audio target; the page still uploads every
+100 ms. Not measured yet: a phone over Tailscale (real RTT), where one socket instead of a request per chunk
+and half the uplink bytes should matter more.
+
+## 7. Measured latency
 
 Synthetic baseline, 2026-12-18 (TTS-generated questions, not real voice; see `maya-latency-baseline.md`):
 
@@ -105,7 +148,7 @@ Real turns include VAD silence, the endpoint wait and the auto-send wait, so the
 baseline. Turn on the telemetry flag (`localStorage.setItem('dsh-voice-mode.telemetry','1')`) and read
 `GET /voice-mode/latency` after the session.
 
-## 7. Human checkpoints
+## 8. Human checkpoints
 
 | Step | Owner |
 |---|---|

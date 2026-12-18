@@ -484,6 +484,13 @@ export interface Config {
   talker: TalkerConfig
   turnSummary: TurnSummaryConfig
 }
+
+/** Maya patch D1 (ADR-0004): realtime transport; 'auto' = WebSocket only with remote ASR set. */
+export type VoiceTransport = 'auto' | 'http' | 'ws'
+
+export interface Config {
+  transport: VoiceTransport
+}
 `
 {
   const dtsOut = join(outdir, 'index.d.ts')

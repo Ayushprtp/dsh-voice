@@ -1490,9 +1490,11 @@ export function apply(ctx: Context, config: Config): void {
   let wsStreamRoute: RouteHandler | undefined
   let wsAsrRoute: RouteHandler | undefined
   /** Keeps a reference to the /stream and /asr handlers for the WebSocket carrier (route unchanged). */
-  const wsCapture = <R extends { path: string; handler: (req: IncomingMessage, res: ServerResponse) => void }>(r: R): R => {
-    if (r.path.endsWith('/stream')) wsStreamRoute = r.handler
-    else if (r.path.endsWith('/asr')) wsAsrRoute = r.handler
+  type WebRouteArg = Parameters<typeof ctx.webServer.register>[0]
+  const wsCapture = (r: WebRouteArg): WebRouteArg => {
+    const h = 'handler' in r ? (r.handler as RouteHandler) : undefined
+    if (r.path.endsWith('/stream')) wsStreamRoute = h
+    else if (r.path.endsWith('/asr')) wsAsrRoute = h
     return r
   }
   // P0-4: one template language for progress + attention lines (progressSpeech.language).
