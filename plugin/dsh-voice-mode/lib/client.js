@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "2d0f1c4";
+globalThis.__DSHVM_BUILD_TAG__ = "b5e2ca2";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -8811,6 +8811,14 @@ function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
         return Promise.resolve(false);
       }
     },
+    statusQuery(sessionId, text) {
+      return fetch(`${location.origin}${BASE_PATH2}/status-query`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionId, text }),
+        signal: AbortSignal.timeout(1500)
+      }).then((r) => r.ok ? r.json() : { handled: false }).then((j) => j?.handled === true).catch(() => false);
+    },
     stampTelemetry,
     resetTelemetry,
     warmAudio() {
@@ -9271,6 +9279,7 @@ function MicButton({
         // Issue #15 批 1 / ADR-0012：打断语音抢救透传（同 backchannelYield 模式）。
         bargeInSalvage: c.bargeInSalvage !== false,
         llmCorrect: c.llmCorrect === true,
+        ...c.statusSpeech === true ? { statusSpeech: true } : {},
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
         yieldMs: typeof c.yieldMs === "number" && c.yieldMs >= 500 && c.yieldMs <= 3e3 ? c.yieldMs : 1500,
         // 批 B：5 ASR 字段透传（host /config handler 在 c2120d9 已透传 4 字段，本批补 senseVoice + 客户端白名单对齐）。
@@ -9500,6 +9509,26 @@ function MicButton({
       }
       submitViaQueue();
     };
+    const statusSid = sidRef.current;
+    if (bootNow().statusSpeech === true && typeof bus.statusQuery === "function" && statusSid && shouldSteerSubmit(runningRef.current, draftSnapshot)) {
+      if (statusPassRef.current === draftSnapshot) {
+        statusPassRef.current = null;
+      } else {
+        void bus.statusQuery(statusSid, draftSnapshot).catch(() => false).then((answered) => {
+          if (draftRef.current.trim() !== draftSnapshot) return;
+          if (!answered) {
+            statusPassRef.current = draftSnapshot;
+            submitDraftNow(draftSnapshot);
+            return;
+          }
+          try {
+            actions?.setDraft?.("");
+          } catch {
+          }
+        });
+        return;
+      }
+    }
     if (bootNow().llmCorrect === true && !draftSnapshot.startsWith("/")) {
       const myCycle = ++correctCycleRef.current;
       void correctDraft(draftSnapshot).then((finalText) => {
@@ -10473,6 +10502,7 @@ function MicButton({
   const lastPartialRef = (0, import_react3.useRef)("");
   const submitInFlightRef = (0, import_react3.useRef)(false);
   const correctCycleRef = (0, import_react3.useRef)(0);
+  const statusPassRef = (0, import_react3.useRef)(null);
   const livePhase = useInputHook((s) => s?.phase ?? "") ?? "";
   const phaseRef = (0, import_react3.useRef)("");
   phaseRef.current = livePhase;

@@ -233,6 +233,31 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
 
 空/空白结果视为「无语音」而非错误；打断会取消在途请求且不计失败。**隐私：** 配置 `remoteAsr` 后音频会离开本机发往 `baseUrl`，请使用自己控制的局域网服务，并留意插件自身路由的 `allowLan`。
 
+**状态提问（`statusSpeech`，P2-9）。** 智能体工作期间，可以说一句简短的状态提问，例如「status?」「kya hua」「kitna hua」「kahan tak pahuncha」「abhi kya chal raha hai」「what are you doing」「how long」。插件根据进度状态（当前工具、已用时间、已完成工具数）直接朗读回答，例如「Abhi splitwise groups stats chal raha hai. 42 second ho gaye, 1 tool ho chuke.」，并且**不会**把这句话发送给智能体，回合不被打断。只匹配简短语句：每个词都必须是状态短语（`phrases`）或填充词（`fillers`），且不超过 `maxWords` 个词。「fix the status bar」「update the status page」这类指令照常发送给智能体。浏览器只在宿主报告该功能开启时才询问宿主（`POST /status-query`）；没有运行中的回合、朗读关闭或检查失败时，文本照常发送。屏幕上的审批与提问绝不会被回答。
+
+```yaml
+    statusSpeech:
+      enabled: auto              # auto = 配置 remoteAsr 时开启
+      maxWords: 7
+      language: auto             # auto | hinglish | english（auto = 按提问判断）
+      useTalker: false           # 可选：用 LLM 把最新工具结果概括成一句话
+    talker:                      # 仅供 useTalker: true 的功能使用
+      baseUrl: ''                # 空 = dsh 自带 llm 服务（智能体默认模型）
+      # baseUrl: http://<局域网LLM主机>:8091/v1
+      model: ''                  # 如 qwen4-35b-a3b
+      maxTokens: 60
+      timeoutMs: 2500            # 超时则改为朗读模板
+      reasoningOff: true         # 发送 reasoning_effort "off"
+```
+
+| 配置项 | 默认 | 说明 |
+|---|---|---|
+| `statusSpeech.enabled` | `auto` | `auto` = 仅在设置了 `remoteAsr.baseUrl` 时开启。关闭 = 无额外请求，与上游一致。 |
+| `statusSpeech.phrases` / `fillers` / `maxWords` | 内置列表、`7` | 匹配器，内置英语、Hinglish 与天城文短语。 |
+| `statusSpeech.hinglish` / `english` | 模板 | `busy`（有工具在运行）与 `thinking`；占位符 `{tool}` `{elapsed}` `{done}` `{steps}`。 |
+| `statusSpeech.useTalker` | `false` | 让 talker 用一句话概括最新工具结果；超时或出错时朗读模板。 |
+| `talker.*` | 关 | `baseUrl` 为空时使用 dsh 自带 llm 服务；设置后调用 OpenAI 兼容 `/chat/completions`（密钥只留在宿主，发送前先做密钥脱敏）。 |
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

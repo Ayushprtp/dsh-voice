@@ -234,6 +234,31 @@ Maya patch. Use an OpenAI-compatible speech-to-text server (e.g. Maya Transcribe
 
 An empty or whitespace-only result counts as "no speech", not an error. Barge-in cancels an in-flight request without counting a failure. **Privacy:** with `remoteAsr` set, your audio leaves the machine and goes to `baseUrl`. Use a server you control (LAN), and keep `allowLan` in mind for the plugin's own HTTP routes.
 
+**Status questions (`statusSpeech`, P2-9).** While the agent is working, ask a short status question such as "status?", "kya hua", "kitna hua", "kahan tak pahuncha", "abhi kya chal raha hai", "what are you doing" or "how long". The plugin answers from the progress state (current tool, time so far, tools done), for example "Abhi splitwise groups stats chal raha hai. 42 second ho gaye, 1 tool ho chuke.", and does **not** send the question to the agent, so the turn is not interrupted. Only short utterances match: every word must be a status phrase (`phrases`) or a filler (`fillers`), and at most `maxWords` words. "fix the status bar" or "update the status page" go to the agent as usual. The browser asks the host (`POST /status-query`) only when the host reports the feature as on; if no turn is running, read-aloud is off or the check fails, the text is sent normally. On-screen approvals and questions are never answered.
+
+```yaml
+    statusSpeech:
+      enabled: auto              # auto = on when remoteAsr is set
+      maxWords: 7
+      language: auto             # auto | hinglish | english (auto = from the question)
+      useTalker: false           # optional one-sentence LLM summary of the latest tool results
+    talker:                      # used only by features with useTalker: true
+      baseUrl: ''                # empty = dsh llm service (agent default model)
+      # baseUrl: http://<lan-llm-host>:8091/v1
+      model: ''                  # e.g. qwen4-35b-a3b
+      maxTokens: 60
+      timeoutMs: 2500            # slower = the template is spoken instead
+      reasoningOff: true         # sends reasoning_effort "off"
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `statusSpeech.enabled` | `auto` | `auto` = on only when `remoteAsr.baseUrl` is set. Off = no extra request, upstream behaviour. |
+| `statusSpeech.phrases` / `fillers` / `maxWords` | built-in lists, `7` | The matcher. English, Hinglish and Devanagari phrases are included. |
+| `statusSpeech.hinglish` / `english` | templates | `busy` (a tool is running) and `thinking`; placeholders `{tool}` `{elapsed}` `{done}` `{steps}`. |
+| `statusSpeech.useTalker` | `false` | Ask the talker for one spoken sentence about the latest tool results; on timeout or error the template is spoken. |
+| `talker.*` | off | Empty `baseUrl` uses dsh's own llm service. A set `baseUrl` calls an OpenAI-compatible `/chat/completions` (key stays on the host; text is passed through secret redaction first). |
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:

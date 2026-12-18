@@ -365,6 +365,9 @@ interface VoiceBus {
   /** Issue #15 批 2：运行中 steer 直提交（SessionFace.prompt 一等 API）。
    *  true=已直达（调用方清草稿+跳过 submit 防双发）；false=回退队列路径。 */
   steerSubmit(sessionId: string, text: string): Promise<boolean>
+  /** Maya patch P2-9: ask the host whether this running-turn final is a status question it answered by voice.
+   *  true = answered on the host; the caller must not steer or queue the text. */
+  statusQuery?(sessionId: string, text: string): Promise<boolean>
   /** Issue #15 批 7：瞬态提示（5s 自动清除；仅当 notice 仍是本次文案才清，防冲掉用户新提示）。 */
   setNotice(hint: string): void
   /** P1-5 开发埋点：ASR 引擎事件（utterance-end/endpoint-fired/submitted）入链。 */
@@ -2325,6 +2328,18 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
         return Promise.resolve(false)
       }
     },
+    statusQuery(sessionId, text) {
+      // Maya patch P2-9: loopback host check; any failure → false (normal steer path).
+      return fetch(`${location.origin}${BASE_PATH}/status-query`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId, text }),
+        signal: AbortSignal.timeout(1500),
+      })
+        .then((r) => (r.ok ? (r.json() as Promise<{ handled?: unknown }>) : { handled: false }))
+        .then((j) => j?.handled === true)
+        .catch(() => false)
+    },
     stampTelemetry,
     resetTelemetry,
     warmAudio() {
@@ -2454,6 +2469,8 @@ interface VoiceBootConfig {
   /** Issue #15 批 1 / ADR-0012：打断语音抢救开关（默认 true = hardBreak 时并入播放期预录，修「打断吃句」）。 */
   bargeInSalvage: boolean
   llmCorrect: boolean
+  /** Maya patch P2-9: host answers status questions (present only when on). */
+  statusSpeech?: boolean
   /** 批 G 任务 3：让位窗口时长（ms，500-3000，默认 1500）。onBackchannel 命中后 TTS 丢帧持续时间。 */
   yieldMs: number
   /** 批 B：ITN（逆文本规范化：口语数字 → 书面数字；默认 true）。 */
@@ -2933,6 +2950,7 @@ export function MicButton({
         // Issue #15 批 1 / ADR-0012：打断语音抢救透传（同 backchannelYield 模式）。
         bargeInSalvage: c.bargeInSalvage !== false,
         llmCorrect: c.llmCorrect === true,
+        ...(c.statusSpeech === true ? { statusSpeech: true } : {}),
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
         yieldMs: typeof c.yieldMs === 'number' && c.yieldMs >= 500 && c.yieldMs <= 3000 ? c.yieldMs : 1500,
         // 批 B：5 ASR 字段透传（host /config handler 在 c2120d9 已透传 4 字段，本批补 senseVoice + 客户端白名单对齐）。
@@ -3226,6 +3244,30 @@ export function MicButton({
         return
       }
       submitViaQueue()
+    }
+    // Maya patch P2-9: while the turn runs, a short status question ("status?", "kya hua") is answered by
+    // the host from progress state and is NOT steered or queued into the turn. Asked only when /config
+    // says statusSpeech is on (off = upstream path, no request). Not handled / failure → normal path.
+    const statusSid = sidRef.current
+    if (bootNow().statusSpeech === true && typeof bus.statusQuery === 'function' && statusSid && shouldSteerSubmit(runningRef.current, draftSnapshot)) {
+      if (statusPassRef.current === draftSnapshot) {
+        statusPassRef.current = null // re-entry after "not a status question": take the normal path below
+      } else {
+        void bus.statusQuery(statusSid, draftSnapshot).catch(() => false).then((answered) => {
+          if (draftRef.current.trim() !== draftSnapshot) return // user kept talking: the newer draft submits itself
+          if (!answered) {
+            statusPassRef.current = draftSnapshot // checked once: the re-entry takes the normal path
+            submitDraftNow(draftSnapshot)
+            return
+          }
+          try {
+            actions?.setDraft?.('')
+          } catch {
+            // clearing the draft failed: the answer is spoken anyway
+          }
+        })
+        return
+      }
     }
     // Issue #15 批 4：LLM 纠错预步（可选默认关）——发送前整条一次；命令草稿不纠错
     // （'/' 开头走宿主 adjudication）。R2 Important-2 起纠错 RTT 期间在途标记不置位
@@ -4508,6 +4550,8 @@ export function MicButton({
   // 失配即弃）。替代原单布尔 correctInFlightRef——旧布尔会被旧周期 then 无条件
   // 清 false，误清新周期标记导致新文本静默漏发。
   const correctCycleRef = useRef(0)
+  /** Maya patch P2-9: draft already checked by /status-query (not a status question) → skip the second check. */
+  const statusPassRef = useRef<string | null>(null)
   const livePhase = useInputHook((s: any) => (s?.phase as string) ?? '') ?? ''
   const phaseRef = useRef('')
   phaseRef.current = livePhase
