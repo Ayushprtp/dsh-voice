@@ -113,7 +113,7 @@ console.log('wiring')
 await t('index.ts: prompt hook, presets merged after user rules, hit counts only for user rules, config keys', () => {
   const idx = read('index.ts')
   assert.match(idx, /text: withSpokenStyle\(spokenPrompt\(activeVoiceLang\), config\.spokenStyle, remoteAsrOn\(\)\),/)
-  assert.match(idx, /const remoteAsrOn = \(\): boolean => !!config\.remoteAsr\?\.baseUrl\?\.trim\(\)/)
+  assert.match(idx, /const remoteAsrOn = \(\): boolean => effectiveRemoteAsr\(vset, config\.remoteAsr\) !== null/)
   assert.match(idx, /const merged = mergeAsrReplacementPresets\(rules, config\.asrReplacementPresets\)/)
   assert.match(idx, /replacerBox\.fn = createAsrReplacer\(merged\.rules, \(i\) => \{\n\s+if \(i < rules\.length\) replacementHits\[i\]/)
   assert.match(idx, /spokenStyle: SpokenStyleSchema,/)

@@ -154,3 +154,70 @@ export class RemoteAsrGate {
     this.failing.clear()
   }
 }
+
+/** P0-3 "Test connection" result. Never contains the key; `detail` is a short error code (e.g. ENOTFOUND). */
+export interface RemoteAsrProbeResult {
+  ok: boolean
+  ms: number
+  /** HTTP status, 0 when no HTTP response was received. */
+  status: number
+  error?: 'not_configured' | 'invalid_url' | 'http_error' | 'timeout' | 'refused' | 'redirect' | 'network' | 'bad_response'
+  detail?: string
+}
+
+/** 0.5 s of 16 kHz silence as WAV (the probe payload; ~16 KB). */
+export function probeWav(ms = 500): Buffer {
+  return encodeWav16k([new Float32Array(Math.round((16000 * ms) / 1000))])
+}
+
+/**
+ * P0-3: send ~0.5 s of silence to the configured endpoint once and report `{ ok, ms, status, error? }`.
+ * Same request shape and rules as `remoteTranscribe`: http(s) only, no credentials in the URL, no redirects.
+ */
+export async function probeRemoteAsr(o: RemoteAsrOptions | null, now: () => number = Date.now): Promise<RemoteAsrProbeResult> {
+  const t0 = now()
+  const done = (r: Omit<RemoteAsrProbeResult, 'ms'>): RemoteAsrProbeResult => ({ ...r, ms: Math.max(0, now() - t0) })
+  if (!o || !o.baseUrl.trim()) return done({ ok: false, status: 0, error: 'not_configured' })
+  let url: URL
+  try {
+    url = transcriptionsUrl(o.baseUrl)
+  } catch {
+    return done({ ok: false, status: 0, error: 'invalid_url' })
+  }
+  const wav = probeWav()
+  const bytes = new Uint8Array(new ArrayBuffer(wav.length))
+  bytes.set(wav)
+  const form = new FormData()
+  form.append('file', new Blob([bytes], { type: 'audio/wav' }), 'probe.wav')
+  if (o.model) form.append('model', o.model)
+  if (o.language) form.append('language', o.language)
+  form.append('response_format', 'json')
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      body: form,
+      redirect: 'error',
+      headers: o.apiKey ? { authorization: `Bearer ${o.apiKey}` } : undefined,
+      signal: AbortSignal.timeout(o.timeoutMs),
+    })
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined)
+      return done({ ok: false, status: res.status, error: 'http_error' })
+    }
+    try {
+      const j = (await res.json()) as unknown
+      if (j === null || typeof j !== 'object') return done({ ok: false, status: res.status, error: 'bad_response' })
+    } catch {
+      return done({ ok: false, status: res.status, error: 'bad_response' })
+    }
+    return done({ ok: true, status: res.status })
+  } catch (e) {
+    const err = e as { name?: string; cause?: { code?: unknown; message?: unknown } }
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') return done({ ok: false, status: 0, error: 'timeout' })
+    const code = typeof err?.cause?.code === 'string' ? err.cause.code : ''
+    const msg = typeof err?.cause?.message === 'string' ? err.cause.message : ''
+    if (/redirect/i.test(msg)) return done({ ok: false, status: 0, error: 'redirect' })
+    if (code === 'ECONNREFUSED') return done({ ok: false, status: 0, error: 'refused', detail: code })
+    return done({ ok: false, status: 0, error: 'network', ...(/^[A-Z0-9_]{2,40}$/.test(code) ? { detail: code } : {}) })
+  }
+}

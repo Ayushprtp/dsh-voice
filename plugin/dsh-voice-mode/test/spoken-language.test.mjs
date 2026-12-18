@@ -183,7 +183,7 @@ await t('finals feed the tracker; both narrators get the same language resolver;
   assert.match(idx, /new ProgressSpeaker\(queue, \(\) => config\.progressSpeech, Date\.now, remoteAsrOn, spokenLang\)/)
   assert.match(idx, /new AttentionAnnouncer\(queue, progress, \(\) => config\.attentionSpeech, remoteAsrOn, spokenLang\)/)
   assert.match(idx, /language: z\.union\(\[z\.const\('auto'\), z\.const\('hinglish'\), z\.const\('en'\)\]\)\.default\(PROGRESS_DEFAULTS\.language\)/)
-  assert.match(idx, /\.\.\.view, \.\.\.mayaSettingsView\(config\.progressSpeech, config\.attentionSpeech, !!config\.remoteAsr\?\.baseUrl\?\.trim\(\)\)/)
+  assert.match(idx, /\.\.\.view, \.\.\.mayaSettingsView\(config\.progressSpeech, config\.attentionSpeech, remoteAsrOn\(\)\)/)
 })
 await t('settings panel appends the warning to the voice row and reads the maya block', () => {
   const form = read('settings-form.tsx')

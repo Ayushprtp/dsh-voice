@@ -180,3 +180,17 @@ export interface SpokenStyleConfig {
 }
 
 export declare const SpokenStyleSchema: z<SpokenStyleConfig>
+
+/** Maya patch P0-3: remote ASR fields of Settings → Voice Mode (settings > bundle remoteAsr; key is host-only). */
+export interface RemoteAsrSettings {
+  remoteAsrBaseUrl: string
+  remoteAsrModel: string
+  remoteAsrLanguage: string
+  remoteAsrApiKey: string
+  remoteAsrTimeoutMs: number
+  remoteAsrOnFailure: 'drop' | 'local'
+  remoteAsrHidePartials: boolean
+  remoteAsrFailureNotice: string
+}
+
+export interface VoiceSettingsValue extends RemoteAsrSettings {}

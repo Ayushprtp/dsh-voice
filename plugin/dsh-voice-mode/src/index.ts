@@ -72,6 +72,8 @@ import { asTtsEngineKind, isLocalEngine, TTS_ENGINE_KINDS, type TtsEngineKind } 
 import { MimoTtsEngine } from './tts-mimo.ts'
 import { normalizePromptLang, previewSample, spokenPrompt, type PromptLang } from './prompts.ts'
 import { pickKnownKeys, readLegacyVoiceSettings, readOverrides, settingsFilePath, unknownKeys, writeOverrides } from './settings-store.ts'
+import { effectiveRemoteAsr, REMOTE_ASR_SETTING_DEFAULTS, REMOTE_ASR_URL_PATTERN, remoteAsrSettingsFromConfig, type RemoteAsrSettings } from './remote-asr-settings.ts'
+import { REMOTE_ASR_TEST_PATH, remoteAsrTestHandler } from './remote-asr-route.ts'
 
 export const name = 'voice-mode'
 
@@ -221,7 +223,7 @@ const defaultModelCacheDir = (): string =>
  * apply 期以 `{ base }` 传入。生效范围：voice/rate 即时（TTS 热切换）；spokenFormat 即时
  * （每次组装提示词时读取，对当前会话的后续回复生效）；其余下次进入生效。
  */
-export interface VoiceSettingsValue {
+export interface VoiceSettingsValue extends RemoteAsrSettings {
   /** 朗读引擎：edge 微软云端（默认）/ vits 本地中文 / kokoro 本地中英；设置面板即时切换。 */
   ttsEngine: TtsEngineKind
   /** Kokoro 模型精度（int8 默认 / fp32 音质更好；仅 kokoro 引擎生效，切换即时重建引擎）。 */
@@ -352,6 +354,8 @@ const VOICE_SETTINGS_DEFAULTS: VoiceSettingsValue = {
   asrReplacements: [],
   // 批 G 任务 3：让位窗口默认 1500ms（与改造前批 5 行为字节等价；用户可调 500-3000ms）。
   yieldMs: 1500,
+  // Maya patch P0-3: remote ASR panel fields (defaults = bundle RemoteAsrConfig defaults; empty URL = upstream).
+  ...REMOTE_ASR_SETTING_DEFAULTS,
 }
 
 /**
@@ -540,6 +544,15 @@ export function createVoiceSettingsSchema(defs?: Partial<VoiceSettingsValue>): z
       .description(
         DESC.yieldMs,
       ),
+    // Maya patch P0-3: remote ASR in the Settings panel (settings > bundle remoteAsr; key is host-only).
+    remoteAsrBaseUrl: z.string().max(2048).pattern(REMOTE_ASR_URL_PATTERN).default(d.remoteAsrBaseUrl).description(en.descRemoteAsrBaseUrl),
+    remoteAsrModel: z.string().max(200).default(d.remoteAsrModel).description(en.descRemoteAsrModel),
+    remoteAsrLanguage: z.string().max(32).default(d.remoteAsrLanguage).description(en.descRemoteAsrLanguage),
+    remoteAsrApiKey: z.string().role('secret').default(d.remoteAsrApiKey).description(en.descRemoteAsrApiKey),
+    remoteAsrTimeoutMs: z.number().min(1000).max(60000).default(d.remoteAsrTimeoutMs).description(en.descRemoteAsrTimeoutMs),
+    remoteAsrOnFailure: z.union([z.const('drop'), z.const('local')]).default(d.remoteAsrOnFailure).description(en.descRemoteAsrOnFailure),
+    remoteAsrHidePartials: z.boolean().default(d.remoteAsrHidePartials).description(en.descRemoteAsrHidePartials),
+    remoteAsrFailureNotice: z.string().max(300).default(d.remoteAsrFailureNotice).description(en.descRemoteAsrFailureNotice),
   })
 }
 
@@ -842,6 +855,8 @@ function voiceSettingsFromConfig(config: Config): VoiceSettingsValue {
     openaiApiKey: '',
     openaiApiKeys: {},
     mimoApiKey: '',
+    // Maya patch P0-3: bundle remoteAsr is the baseline of the panel fields (key excluded: host-only fallback).
+    ...remoteAsrSettingsFromConfig(config.remoteAsr),
   }
 }
 
@@ -1207,11 +1222,11 @@ export function apply(ctx: Context, config: Config): void {
     modelHost: () => vset.modelHost,
     // P4：SenseVoice 定稿重译开关（实时读取，关闭则不下载/不创建模型）。
     senseVoice: () => vset.senseVoice,
-    // Maya patch: remote ASR (bundle config; empty baseUrl keeps the original behaviour).
-    remoteAsr: () => config.remoteAsr ?? null,
+    // Maya patch: remote ASR (P0-3: settings > bundle config; empty baseUrl keeps the original behaviour).
+    remoteAsr: () => effectiveRemoteAsr(vset, config.remoteAsr),
     // P0-1: tell the voice user once per failure streak (never auto-send a dropped segment).
     onRemoteAsrFailure: (sid, streakStart) => {
-      const notice = config.remoteAsr?.failureNotice?.trim()
+      const notice = effectiveRemoteAsr(vset, config.remoteAsr)?.failureNotice?.trim()
       if (streakStart && notice && sid === activeVoiceSession && vset.readAloud !== 'off') queue.enqueue(sid, notice)
     },
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
@@ -1359,7 +1374,7 @@ export function apply(ctx: Context, config: Config): void {
     awaitTurnEnd: true,
   })
   // Maya patch: spoken tool progress through the same TTS queue (barge-in / epochs apply).
-  const remoteAsrOn = (): boolean => !!config.remoteAsr?.baseUrl?.trim()
+  const remoteAsrOn = (): boolean => effectiveRemoteAsr(vset, config.remoteAsr) !== null
   // P0-4: one template language for progress + attention lines (progressSpeech.language).
   const spokenLang = (sid: string) =>
     resolveSpokenLang(config.progressSpeech?.language, spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice))
@@ -1691,6 +1706,21 @@ export function apply(ctx: Context, config: Config): void {
         if (denyNonLoopback(req, res)) return
         respondJson(res, 200, { presets: OPENAI_PRESETS })
       },
+    }),
+  )
+
+  // Maya patch P0-3: "Test connection" probes the saved effective remote ASR config (no input, key never returned).
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: `${base}${REMOTE_ASR_TEST_PATH}`,
+      handler: remoteAsrTestHandler({
+        denyNonLoopback,
+        denyCrossOrigin,
+        allow: (req) => limiter.hit(`remote-asr-test:${clientKey(req)}`, 10, 60000),
+        options: () => effectiveRemoteAsr(vset, config.remoteAsr),
+        respond: respondJson,
+      }),
     }),
   )
 
@@ -2387,7 +2417,7 @@ export function apply(ctx: Context, config: Config): void {
           // 密钥字段**永不回传**（ADR-0013）：空串表示「未在此层覆盖」，由 has* 说明是否已配置。
           // 组装逻辑收敛在 settings-view.buildSettingsGetView（行数守卫见 settings-store.test.mjs）。
           const view = buildSettingsGetView(vset, config)
-          respondJson(res, 200, { managedBy: settingsScopeRef ? 'dsh' : 'plugin', ...view, ...mayaSettingsView(config.progressSpeech, config.attentionSpeech, !!config.remoteAsr?.baseUrl?.trim()) })
+          respondJson(res, 200, { managedBy: settingsScopeRef ? 'dsh' : 'plugin', ...view, ...mayaSettingsView(config.progressSpeech, config.attentionSpeech, remoteAsrOn()) })
           return
         }
         // 同 I2 铁律：错误响应走 respondJson，不留隐式头三段式（第三方 gzip 包装器下断链）。
@@ -2444,7 +2474,7 @@ export function apply(ctx: Context, config: Config): void {
           try {
             const next = await persistSettings(rest as Partial<VoiceSettingsValue>, clearAllMap)
             // Q2：回显同样抹掉 key 表（GET 同口径；值恒 {}）。
-            const out = { ...next, openaiApiKey: '', mimoApiKey: '', openaiApiKeys: {} as Record<string, string> }
+            const out = { ...next, openaiApiKey: '', mimoApiKey: '', openaiApiKeys: {} as Record<string, string>, remoteAsrApiKey: '' }
             respondJson(res, 200, { ok: true, managedBy: 'plugin', value: out })
           } catch (e) {
             // schema 校验失败 = 客户端输入问题（400）；其余（落盘等）= 500。不回显内部路径。

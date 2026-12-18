@@ -68,7 +68,7 @@ t('applyClearSecrets：非数组/非字符串元素被忽略（不抛也不误�
 })
 
 t('SECRET_SETTING_KEYS 是显式清单（新增密钥字段必须登记）', () => {
-  assert.deepEqual([...SECRET_SETTING_KEYS].sort(), ['mimoApiKey', 'openaiApiKey', 'openaiApiKeys'])
+  assert.deepEqual([...SECRET_SETTING_KEYS].sort(), ['mimoApiKey', 'openaiApiKey', 'openaiApiKeys', 'remoteAsrApiKey'])
 })
 
 t('Q2：openaiApiKeys 值恒 {} 且只回逐预设布尔（明文永不下发）', () => {

@@ -42,3 +42,11 @@ E1 引入在线预设后暴露一个真实陷阱：一个 `openaiTts.apiKey` 无
 - key 只写入宿主 0600 设置文件，GET `/voice-mode/settings` 一律把密钥字段抹成空串、只回 `keys.*` 布尔；
 - `POST /voice-mode/settings` 支持 `clearSecrets` 显式清除；规则抽到 `src/settings-view.ts` 并有单测；
 - key 不进 `/presets`、不进 `/config`、不下发浏览器、不写日志（错误详情仍经 `src/redact.ts` 的 `redactBodySnippet` 脱敏）。
+
+## Addendum (2026-12-18, Maya patch P0-3): remote ASR follows the same trust boundary
+
+Remote ASR (`remoteAsr`, e.g. Maya Transcribe) can now be set in Settings → Voice Mode (`remoteAsrBaseUrl` … `remoteAsrFailureNotice`). It uses the same trust boundary as remote TTS, in the other direction (audio leaves the host instead of text):
+- `remoteAsrApiKey` is stored only in the host `0600` settings file. `GET /voice-mode/settings` blanks it and returns only `keys.remoteAsrApiKey`; it is never in `/config` or the browser bundle; `clearSecrets: ["remoteAsrApiKey"]` clears it; errors are logged only after `redactSecrets` (`src/redact.ts`).
+- The base URL must be http(s) without credentials (checked in the form and by the host schema); requests use `redirect: 'error'`.
+- `POST /voice-mode/remote-asr/test` probes only the saved config (no URL or key from the browser, so no SSRF through the panel), never returns the key, and has the same guards as the other `/voice-mode/*` routes (loopback unless `allowLan`, same-origin, rate limit). Settings writes stay loopback-only.
+- With an empty base URL the plugin behaves exactly like upstream (no network call).

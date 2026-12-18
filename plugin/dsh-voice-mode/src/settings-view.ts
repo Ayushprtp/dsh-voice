@@ -8,7 +8,7 @@
  */
 
 /** 允许经设置面写入/清除的密钥键（新增密钥字段必须显式登记，避免误把普通字段当年密钥）。 */
-export const SECRET_SETTING_KEYS = ['openaiApiKey', 'mimoApiKey', 'openaiApiKeys'] as const
+export const SECRET_SETTING_KEYS = ['openaiApiKey', 'mimoApiKey', 'openaiApiKeys', 'remoteAsrApiKey'] as const
 export type SecretSettingKey = (typeof SECRET_SETTING_KEYS)[number]
 
 export interface SecretPresence {
@@ -16,6 +16,8 @@ export interface SecretPresence {
   mimoApiKey: boolean
   /** 逐预设 key 是否已配（只回布尔，键为预设 id；Q2 Key 跟预设走）。 */
   openaiApiKeys: Record<string, boolean>
+  /** Maya patch P0-3: remote ASR key configured (settings or bundle remoteAsr.apiKey). Optional for older callers. */
+  remoteAsrApiKey?: boolean
 }
 
 /**
@@ -30,12 +32,13 @@ export function publicSettingsView<T extends object>(
 ): { value: T & Record<SecretSettingKey, string>; keys: SecretPresence; keysFromConfig: SecretPresence } {
   // openaiApiKeys 只回布尔表（键为预设 id），值恒 {}——key 明文永不下发浏览器。
   return {
-    value: { ...(vset as Record<string, unknown>), openaiApiKey: '', mimoApiKey: '', openaiApiKeys: {} } as T & Record<SecretSettingKey, string>,
-    keys: { openaiApiKey: Boolean(presence.openaiApiKey), mimoApiKey: Boolean(presence.mimoApiKey), openaiApiKeys: boolMap(presence.openaiApiKeys) },
+    value: { ...(vset as Record<string, unknown>), openaiApiKey: '', mimoApiKey: '', openaiApiKeys: {}, remoteAsrApiKey: '' } as T & Record<SecretSettingKey, string>,
+    keys: { openaiApiKey: Boolean(presence.openaiApiKey), mimoApiKey: Boolean(presence.mimoApiKey), openaiApiKeys: boolMap(presence.openaiApiKeys), remoteAsrApiKey: Boolean(presence.remoteAsrApiKey) },
     keysFromConfig: {
       openaiApiKey: Boolean(fromConfig?.openaiApiKey),
       mimoApiKey: Boolean(fromConfig?.mimoApiKey),
       openaiApiKeys: boolMap(fromConfig?.openaiApiKeys),
+      remoteAsrApiKey: Boolean(fromConfig?.remoteAsrApiKey),
     },
   }
 }
@@ -141,6 +144,8 @@ export function buildPresetKeyPresence(
 export interface KeyFileConfig {
   openaiTts?: { apiKey?: string; apiKeys?: Record<string, string> }
   mimoTts?: { apiKey?: string }
+  /** Maya patch P0-3. */
+  remoteAsr?: { apiKey?: string }
 }
 
 /**
@@ -161,7 +166,8 @@ export function buildSettingsGetView<T extends object>(
       openaiApiKey: hasSecret((vset as Record<string, unknown>).openaiApiKey, config.openaiTts?.apiKey),
       mimoApiKey: hasSecret((vset as Record<string, unknown>).mimoApiKey, config.mimoTts?.apiKey),
       openaiApiKeys: presetKeys.presence,
+      remoteAsrApiKey: hasSecret((vset as Record<string, unknown>).remoteAsrApiKey, config.remoteAsr?.apiKey),
     },
-    { openaiApiKey: cfgKey, mimoApiKey: cfgMimo, openaiApiKeys: presetKeys.fromConfig },
+    { openaiApiKey: cfgKey, mimoApiKey: cfgMimo, openaiApiKeys: presetKeys.fromConfig, remoteAsrApiKey: hasSecret(config.remoteAsr?.apiKey) },
   )
 }

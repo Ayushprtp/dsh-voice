@@ -116,6 +116,14 @@ Restart the DSH host process after installing or updating the bundle. On first e
 | `yieldMs` | `1500` | Backchannel yield window in milliseconds (`500`–`3000`) before playback resumes automatically |
 | `bargeInSalvage` | `true` | Barge-in speech salvage: merges 250 ms pre-onset audio from the playback ring buffer into the new ASR segment so initial words are preserved |
 | `llmCorrect` | `false` | Optional pre-send LLM pass to fix homophones/typos/punctuation using the host's configured model (falls back to raw transcript on error or timeout) |
+| `remoteAsrBaseUrl` | follows `remoteAsr.baseUrl` | Maya: remote ASR endpoint (http(s) only, no user:password); empty = remote ASR off; check it with "Test connection"; **applies live** |
+| `remoteAsrModel` | follows `remoteAsr.model` | Maya: model name sent to the ASR server; **applies live** |
+| `remoteAsrLanguage` | follows `remoteAsr.language` | Maya: language hint (e.g. `hi`), empty = server default; **applies live** |
+| `remoteAsrApiKey` | empty (config fallback) | Maya: remote ASR Bearer key (`0600` host-only storage, never returned to the browser); **applies live** |
+| `remoteAsrTimeoutMs` | follows `remoteAsr.timeoutMs` | Maya: per-segment timeout (`1000`–`60000` ms); **applies live** |
+| `remoteAsrOnFailure` | follows `remoteAsr.onFailure` | Maya: on failure `drop` the sentence / `local` use the built-in recogniser text; **applies live** |
+| `remoteAsrHidePartials` | follows `remoteAsr.hidePartials` | Maya: hide the built-in live partials; **applies live** |
+| `remoteAsrFailureNotice` | follows `remoteAsr.failureNotice` | Maya: spoken once per failure streak (empty = status bar only); **applies live** |
 
 **Four effect-timing tiers**: ① **Immediate** (shortcuts, interaction mode, read-aloud scope, auto-send, caption/status-bar toggles, TTS engine/preset/keys/voice/rate, replacement rules, spoken-format prompt, model mirror) ② **Next recognition** (SenseVoice finalization, ITN) ③ **Next utterance** (silence threshold) ④ **Next voice-mode entry** (barge-in sensitivity/mode, echo gate, auto-resume, wake word, tool beep, caption dimensions, yielding/salvage, LLM correction, idle timeout). Pending changes display a banner at the top of the settings card showing their **current effective values**.
 
@@ -236,6 +244,12 @@ Maya patch. Use an OpenAI-compatible speech-to-text server (e.g. Maya Transcribe
 | `progressSpeech.*` | `auto` | Speak a short line when a tool starts and once more after `stillAfterMs` if it is still running. Trivial tools (`silentTools`) stay quiet. Cleared on the next step, turn end, error and barge-in. |
 
 An empty or whitespace-only result counts as "no speech", not an error. Barge-in cancels an in-flight request without counting a failure. **Privacy:** with `remoteAsr` set, your audio leaves the machine and goes to `baseUrl`. Use a server you control (LAN), and keep `allowLan` in mind for the plugin's own HTTP routes.
+
+**Settings panel (P0-3).** Settings → Voice Mode → Advanced → "Remote speech recognition (Maya)" exposes the same fields (`remoteAsrBaseUrl`, `remoteAsrModel`, `remoteAsrLanguage`, `remoteAsrApiKey`, `remoteAsrTimeoutMs`, `remoteAsrOnFailure`, `remoteAsrHidePartials`, `remoteAsrFailureNotice`). The panel shows the effective value: the YAML `remoteAsr` block is the baseline and a panel change wins and applies live (no restart). Clearing the URL in the panel turns remote ASR off even if the YAML sets one. The key is stored like `openaiApiKey`: host-only `0600` settings file, never returned by `GET /voice-mode/settings` or `/config` (only `keys.remoteAsrApiKey: true/false`), clear it with the "Clear" button (`clearSecrets: ["remoteAsrApiKey"]`); an empty panel key falls back to `remoteAsr.apiKey`. The URL is checked in the form and again on the host (http(s) only, no user:password; invalid values get HTTP 400).
+
+**Test connection.** The button calls `POST /voice-mode/remote-asr/test`. The host sends 0.5 s of silence as WAV to the **saved** endpoint and answers `{ ok, ms, status, error? }` (`error` is one of `not_configured`, `invalid_url`, `http_error`, `timeout`, `refused`, `redirect`, `network`, `bad_response`). The route takes no URL or key from the browser, never returns the key, refuses redirects, and has the same guards as the other `/voice-mode/*` routes (loopback unless `allowLan`, same-origin, 10 tests per minute).
+
+**LAN use and `allowLan`.** The ASR request is made by the host process, so a LAN endpoint such as `http://192.168.1.239:8201/v1` works with the default `allowLan: false`. `allowLan` only controls which machines may open the plugin's own HTTP routes (the voice UI); it does not limit where the host sends audio. Settings writes stay loopback-only even with `allowLan: true`.
 
 #### Language of spoken lines, spoken style and team vocabulary (Maya P0-4, P1-8)
 
