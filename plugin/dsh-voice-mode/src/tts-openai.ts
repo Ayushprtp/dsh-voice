@@ -303,6 +303,7 @@ export class OpenAiTtsEngine implements TtsEngine {
       errorCode: this.lastError?.code,
       // 2026-11-20 UX：只回布尔——状态卡据此提示「缺 API Key」，绝不回传 key。
       keyPresent: Boolean(this.options.apiKey && this.options.apiKey.trim().length > 0),
+      ...(this.speedUnsupported ? { speedUnsupported: true } : {}), // Maya patch C1
     }
   }
 

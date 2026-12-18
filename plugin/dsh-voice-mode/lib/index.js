@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "4e9f88b";
+globalThis.__DSHVM_BUILD_TAG__ = "eb8b163";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -3486,7 +3486,8 @@ var PROGRESS_DEFAULTS = {
   minGapMs: 6e3,
   maxPerTurn: 6,
   silentTools: ["read", "grep", "glob", "list_dir", "ls", "todo", "think", "memory", "view"],
-  labels: {}
+  labels: {},
+  useTalker: false
 };
 function spokenToolLabel(name2, labels = {}) {
   const lower = name2.toLowerCase();
@@ -3574,6 +3575,16 @@ var ProgressSpeaker = class {
       }, c.stillAfterMs);
       s.still.unref?.();
     }
+  }
+  /** C3: take one line from this turn's budget (minGapMs / maxPerTurn) for a talker progress line. */
+  reserve(sessionId) {
+    const c = this.cfg();
+    const s = this.state(sessionId);
+    const t = this.now();
+    if (s.count >= c.maxPerTurn || t - s.lastAt < c.minGapMs) return false;
+    s.lastAt = t;
+    s.count += 1;
+    return true;
   }
   /** P0-2: the agent is waiting on the user (approval/question on screen): drop the pending "still working" line. */
   pauseStill(sessionId) {
@@ -3792,15 +3803,21 @@ function cleanSpoken(text) {
   return t;
 }
 function createTalker(config, ctx, fetchImpl = fetch) {
-  return async (system, user) => {
+  return async (system, user, opts = {}) => {
     const c = { ...TALKER_DEFAULTS, ...config() ?? {} };
+    if (opts.signal?.aborted) return null;
+    const base = c.baseUrl.trim().replace(/\/+$/, "");
+    if (opts.requireBaseUrl && !base) return null;
+    const maxTokens = opts.maxTokens ?? c.maxTokens;
+    const timeoutMs = Math.min(c.timeoutMs, opts.timeoutMs ?? c.timeoutMs);
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(new Error("talker timeout")), Math.max(100, c.timeoutMs));
+    const timer = setTimeout(() => ac.abort(new Error("talker timeout")), Math.max(100, timeoutMs));
     timer.unref?.();
+    const onAbort = () => ac.abort(new Error("talker aborted"));
+    opts.signal?.addEventListener("abort", onAbort, { once: true });
     const safeUser = redactSecrets(user);
     try {
       let out = "";
-      const base = c.baseUrl.trim().replace(/\/+$/, "");
       if (base) {
         const headers = { "content-type": "application/json" };
         if (c.apiKey) headers.authorization = `Bearer ${c.apiKey}`;
@@ -3809,12 +3826,13 @@ function createTalker(config, ctx, fetchImpl = fetch) {
             { role: "system", content: system },
             { role: "user", content: safeUser }
           ],
-          max_tokens: c.maxTokens,
-          temperature: 0.3,
+          max_tokens: maxTokens,
+          temperature: opts.temperature ?? 0.3,
           stream: false
         };
         if (c.model) body.model = c.model;
         if (c.reasoningOff) body.reasoning_effort = "off";
+        if (opts.json) body.response_format = { type: "json_object" };
         const r = await fetchImpl(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify(body), signal: ac.signal, redirect: "error" });
         if (!r.ok) return null;
         const j = await r.json();
@@ -3828,7 +3846,7 @@ function createTalker(config, ctx, fetchImpl = fetch) {
           provider: sel.provider,
           model: sel.model,
           system,
-          maxTokens: c.maxTokens,
+          maxTokens,
           signal: ac.signal,
           messages: [{ role: "user", content: [{ type: "text", text: safeUser }] }]
         })) {
@@ -3836,13 +3854,15 @@ function createTalker(config, ctx, fetchImpl = fetch) {
           if (out.length > 1e3) break;
         }
       }
+      if (opts.raw) return out.replace(/<think>[\s\S]*?<\/think>/gi, "").trim() || null;
       const spoken = cleanSpoken(out);
       return spoken || null;
     } catch (e) {
-      console.warn(`[dsh-voice-mode] talker failed: ${redactSecrets(e)}`);
+      if (!opts.signal?.aborted) console.warn(`[dsh-voice-mode] talker failed: ${redactSecrets(e)}`);
       return null;
     } finally {
       clearTimeout(timer);
+      opts.signal?.removeEventListener("abort", onAbort);
     }
   };
 }
@@ -4407,6 +4427,798 @@ ${snap.lastToolResults.join("\n---\n").slice(0, 3e3) || "(none)"}`;
   /** The turn ended: the next turn may speak its own summary. */
   onTurnEnd(sessionId) {
     this.spoken.delete(sessionId);
+  }
+};
+
+// src/voice-router.ts
+var VOICE_ROUTER_DEFAULTS = {
+  enabled: "auto",
+  llm: true,
+  minConfidence: 0.7,
+  routeTimeoutMs: 800,
+  llmMaxWords: 30,
+  controlWords: {},
+  contextTurns: 6,
+  riskyWords: []
+};
+var CONTROL_WORDS = {
+  stop: [
+    "stop",
+    "stop it",
+    "stop talking",
+    "ruko",
+    "ruk jao",
+    "ruk",
+    "bas",
+    "bas karo",
+    "chup",
+    "chup karo",
+    "chup ho jao",
+    "shut up",
+    "be quiet",
+    "enough",
+    "thamo",
+    "\u0930\u0941\u0915\u094B",
+    "\u0930\u0941\u0915 \u091C\u093E\u0913",
+    "\u092C\u0938",
+    "\u092C\u0938 \u0915\u0930\u094B",
+    "\u091A\u0941\u092A",
+    "\u091A\u0941\u092A \u0915\u0930\u094B"
+  ],
+  repeat: [
+    "repeat",
+    "repeat that",
+    "dobara",
+    "dobara bolo",
+    "phir se",
+    "phir se bolo",
+    "fir se",
+    "fir se bolo",
+    "firse bolo",
+    "say that again",
+    "say again",
+    "come again",
+    "kya bola",
+    "kya kaha",
+    "\u0926\u094B\u092C\u093E\u0930\u093E",
+    "\u0926\u094B\u092C\u093E\u0930\u093E \u092C\u094B\u0932\u094B",
+    "\u092B\u093F\u0930 \u0938\u0947",
+    "\u092B\u093F\u0930 \u0938\u0947 \u092C\u094B\u0932\u094B"
+  ],
+  slower: ["slower", "slow down", "speak slowly", "speak slower", "dheere", "dheere dheere", "aaram se", "aaram se bolo", "slowly", "\u0927\u0940\u0930\u0947", "\u0927\u0940\u0930\u0947 \u0927\u0940\u0930\u0947"],
+  faster: ["faster", "speed up", "speak faster", "tez", "tez bolo", "jaldi bolo", "jaldi jaldi", "\u0924\u0947\u091C\u093C", "\u0924\u0947\u091C", "\u091C\u0932\u094D\u0926\u0940 \u092C\u094B\u0932\u094B"],
+  louder: ["louder", "speak up", "volume up", "zor se", "zor se bolo", "awaaz badhao", "awaz badhao", "awaaz tez karo", "\u091C\u093C\u094B\u0930 \u0938\u0947", "\u091C\u094B\u0930 \u0938\u0947", "\u0906\u0935\u093E\u091C\u093C \u092C\u0922\u093C\u093E\u0913"],
+  quieter: ["quieter", "softer", "volume down", "lower the volume", "dheere bolo", "awaaz kam karo", "awaz kam karo", "halke bolo", "dheemi awaaz", "\u0927\u0940\u0930\u0947 \u092C\u094B\u0932\u094B", "\u0906\u0935\u093E\u091C\u093C \u0915\u092E \u0915\u0930\u094B"],
+  "new-session": [
+    "new session",
+    "naya session",
+    "naya session kholo",
+    "naya session banao",
+    "naya session shuru karo",
+    "start new session",
+    "start a new session",
+    "open new session",
+    "open a new session",
+    "\u0928\u092F\u093E \u0938\u0947\u0936\u0928",
+    "\u0928\u092F\u093E \u0938\u0947\u0936\u0928 \u0916\u094B\u0932\u094B"
+  ]
+};
+var CONTROL_FILLERS = [
+  "please",
+  "plz",
+  "maya",
+  "hey",
+  "ok",
+  "okay",
+  "thoda",
+  "zara",
+  "jara",
+  "aur",
+  "more",
+  "a",
+  "bit",
+  "little",
+  "bhai",
+  "yaar",
+  "karo",
+  "na",
+  "now",
+  "abhi",
+  "just",
+  "ji",
+  "the",
+  "bolo",
+  "boliye",
+  "please",
+  "sir",
+  "can",
+  "you",
+  "could",
+  "speak",
+  "talk",
+  "\u0925\u094B\u0921\u093C\u093E",
+  "\u091C\u093C\u0930\u093E",
+  "\u091C\u0940",
+  "\u092A\u094D\u0932\u0940\u091C\u093C"
+];
+var EXTRA_HINGLISH = /* @__PURE__ */ new Set([
+  "bolo",
+  "boliye",
+  "dobara",
+  "phir",
+  "fir",
+  "firse",
+  "dheere",
+  "ruko",
+  "ruk",
+  "bas",
+  "chup",
+  "zor",
+  "awaaz",
+  "awaz",
+  "tez",
+  "jaldi",
+  "naya",
+  "thoda",
+  "zara",
+  "kaise",
+  "kaisa",
+  "kaisi",
+  "theek",
+  "shukriya",
+  "dhanyavaad",
+  "namaste",
+  "suno",
+  "samjha",
+  "samjhao"
+]);
+function replyLang(text) {
+  if (detectSpokenLang2(text) === "hinglish") return "hinglish";
+  return normalizeUtterance(text).split(" ").some((w) => EXTRA_HINGLISH.has(w)) ? "hinglish" : "english";
+}
+var RISKY_WORDS = [
+  "delete",
+  "remove",
+  "rm",
+  "rmdir",
+  "drop",
+  "truncate",
+  "wipe",
+  "erase",
+  "destroy",
+  "purge",
+  "deploy",
+  "release",
+  "publish",
+  "push",
+  "merge",
+  "force",
+  "send",
+  "email",
+  "mail",
+  "post",
+  "pay",
+  "payment",
+  "transfer",
+  "refund",
+  "charge",
+  "purchase",
+  "buy",
+  "invoice",
+  "kill",
+  "shutdown",
+  "restart",
+  "reboot",
+  "revoke",
+  "reset",
+  "format",
+  "overwrite",
+  "rollback",
+  "migrate",
+  "approve",
+  "grant",
+  "sudo",
+  "chmod",
+  "install",
+  "uninstall",
+  "commit",
+  "execute",
+  "run",
+  // Hinglish
+  "hata",
+  "hatao",
+  "mita",
+  "mitao",
+  "bhej",
+  "bhejo",
+  "bhejna",
+  "bhejdo",
+  "paise",
+  "paisa",
+  "bhugtan",
+  "uda",
+  "udao",
+  "khatam",
+  "chala",
+  "chalao",
+  // Devanagari
+  "\u0939\u091F\u093E",
+  "\u092E\u093F\u091F\u093E",
+  "\u092D\u0947\u091C",
+  "\u0921\u093F\u0932\u0940\u091F",
+  "\u092D\u0941\u0917\u0924\u093E\u0928",
+  "\u092A\u0948\u0938\u0947",
+  "\u091F\u094D\u0930\u093E\u0902\u0938\u092B\u0930",
+  "\u0921\u093F\u092A\u094D\u0932\u0949\u092F",
+  "\u092A\u0941\u0936",
+  "\u0909\u0921\u093C\u093E",
+  "\u0916\u0924\u094D\u092E",
+  "\u091A\u0932\u093E"
+];
+function isRiskyText(text, extra = []) {
+  const words = normalizeUtterance(text).split(" ").filter(Boolean);
+  const stems = [...RISKY_WORDS, ...extra].map((w) => normalizeUtterance(w)).filter(Boolean);
+  return words.some(
+    (w) => stems.some((s) => w === s || w.startsWith(s) && (s.length >= 5 || /^(?:s|es|ed|d|ing|ning|ping|ment|o|ao|do|na)$/.test(w.slice(s.length))))
+  );
+}
+var TELL_PATTERNS = [
+  // "<name> session ko bolo (ki) <msg>"
+  /^(?:(?:please|maya|hey|ok)\s+)*(.{1,48}?)\s+(?:session|सेशन)\s+(?:ko|se|को|से)\s+(?:bolo|bol do|bata do|batao|kaho|keh do|kah do|message karo|बोलो|बोल दो|बताओ|बता दो|कहो|कह दो)\s*(?:ki|ke|कि|that|:|,)?\s+(.+)$/iu,
+  // "tell (the) <name> session (to|that) <msg>"
+  /^(?:(?:please|maya|hey|ok)\s+)*(?:tell|ask|message)\s+(?:the\s+)?(.{1,48}?)\s+session\s+(?:to\s+|that\s+|:\s*)?(.+)$/iu
+];
+var SWITCH_PATTERNS = [
+  /^(?:(?:please|maya|hey|ok)\s+)*(?:switch|go|move|jump)\s+(?:back\s+)?to\s+(?:the\s+)?(.{1,48}?)\s+session$/iu,
+  /^(?:(?:please|maya|hey|ok)\s+)*open\s+(?:the\s+)?(.{1,48}?)\s+session$/iu,
+  /^(?:(?:please|maya|hey|ok)\s+)*(.{1,48}?)\s+(?:session|सेशन)\s+(?:pe|par|mein|me|पे|पर|में)\s+(?:jao|chalo|le chalo|switch karo|जाओ|चलो)$/iu,
+  /^(?:(?:please|maya|hey|ok)\s+)*(.{1,48}?)\s+(?:session|सेशन)\s+(?:kholo|खोलो)$/iu
+];
+function lightClean(text) {
+  return String(text ?? "").replace(/\s+/g, " ").replace(/^[\s"'“”‘’.,!?।]+|[\s"'“”‘’.,!?।]+$/g, "").trim();
+}
+function matchControl(text, extra = {}, maxWords = 6) {
+  const clean2 = lightClean(text);
+  const words = normalizeUtterance(clean2).split(" ").filter(Boolean);
+  if (!words.length) return null;
+  const lists = Object.keys(CONTROL_WORDS);
+  if (words.length <= maxWords) {
+    const used = new Array(words.length).fill(false);
+    const found = /* @__PURE__ */ new Set();
+    const phrases = [];
+    for (const a of lists) {
+      for (const p2 of [...CONTROL_WORDS[a], ...extra[a] ?? []]) {
+        const w = normalizeUtterance(p2).split(" ").filter(Boolean);
+        if (w.length) phrases.push({ action: a, words: w });
+      }
+    }
+    phrases.sort((x, y) => y.words.length - x.words.length);
+    for (const p2 of phrases) {
+      for (let i = 0; i + p2.words.length <= words.length; i++) {
+        if (used.slice(i, i + p2.words.length).some(Boolean)) continue;
+        if (p2.words.every((w, k) => words[i + k] === w)) {
+          for (let k = 0; k < p2.words.length; k++) used[i + k] = true;
+          found.add(p2.action);
+        }
+      }
+    }
+    const fillers = new Set(CONTROL_FILLERS.map((f) => normalizeUtterance(f)));
+    if (found.size === 1 && words.every((w, i) => used[i] || fillers.has(w))) return { action: [...found][0] };
+  }
+  for (const re of TELL_PATTERNS) {
+    const m = re.exec(clean2);
+    if (m) {
+      const target = lightClean(m[1]);
+      const message = lightClean(m[2]);
+      if (target && message && !/^(new|naya|नया)$/i.test(target)) return { action: "tell-session", target, message };
+    }
+  }
+  for (const re of SWITCH_PATTERNS) {
+    const m = re.exec(clean2);
+    if (m) {
+      const target = lightClean(m[1]);
+      if (target && !/^(?:a\s+)?(new|naya|नया)$/i.test(target)) return { action: "switch-session", target };
+    }
+  }
+  return null;
+}
+function parseRouteJson(raw) {
+  if (!raw) return null;
+  let s = String(raw).trim();
+  const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(s);
+  if (fence) s = fence[1];
+  const start = s.indexOf("{");
+  const end = s.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  let j;
+  try {
+    j = JSON.parse(s.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+  if (!j || typeof j !== "object" || Array.isArray(j)) return null;
+  const o = j;
+  const keys = Object.keys(o);
+  if (keys.some((k) => k !== "route" && k !== "confidence")) return null;
+  if (o.route !== "chat" && o.route !== "task" && o.route !== "detail") return null;
+  const c = typeof o.confidence === "number" ? o.confidence : Number.NaN;
+  if (!Number.isFinite(c) || c < 0 || c > 1) return null;
+  return { route: o.route, confidence: c };
+}
+var ROUTER_SYSTEM_PROMPT = [
+  "You route ONE spoken utterance for a voice assistant that sits in front of a work agent (code, files, campaigns, data).",
+  'Reply with JSON only, exactly: {"route":"chat"|"task"|"detail","confidence":<0..1>}',
+  "chat = greeting, thanks, small talk, how are you, a simple question about what was ALREADY said in this conversation, or a general-knowledge one-liner that needs no files, tools, data or actions.",
+  "task = any request to do, check, find, open, run, change, create, fix, send, look up or analyse something; anything about files, code, data, campaigns, reports, accounts, sessions, the computer or the internet; anything that needs current or private data; any yes/no that could be an answer to the agent.",
+  "detail = asks the agent to explain or expand its own work or answer in more depth.",
+  "If unsure, choose task. The utterance may be English, Hindi or Hinglish."
+].join("\n");
+function chatSystemPrompt(lang) {
+  const l = lang === "hinglish" ? "Hinglish (Roman script)" : "English";
+  return [
+    `You are Maya, a friendly voice assistant for a small team. Reply with ONE short spoken sentence in ${l}, max 25 words, no markdown, no lists.`,
+    "Use only the conversation below. Never claim you did, checked, sent or changed anything. Never answer, approve or deny anything shown on screen.",
+    "If the question needs work, files, data or tools, say briefly that the agent can do it if they ask for it."
+  ].join(" ");
+}
+var CHAT_FALLBACK = {
+  hinglish: "Maaf kijiye, abhi jawab nahi mila. Kaam ho to dobara boliye.",
+  english: "Sorry, I couldn't answer that just now. Say it again as a task if you need the agent."
+};
+var CONTROL_LINES = {
+  hinglish: {
+    slower: "Theek hai, thoda dheere bolti hoon.",
+    faster: "Theek hai, thoda tez bolti hoon.",
+    rateUnsupported: "Maaf kijiye, is awaaz ki speed badal nahi sakti.",
+    rateLimit: "Speed pehle se hi aakhri had par hai.",
+    nothingToRepeat: "Abhi dohraane ke liye kuch nahi hai."
+  },
+  english: {
+    slower: "Okay, I will speak a little slower.",
+    faster: "Okay, I will speak a little faster.",
+    rateUnsupported: "Sorry, this voice can't change its speed.",
+    rateLimit: "The speed is already at its limit.",
+    nothingToRepeat: "There is nothing to repeat yet."
+  }
+};
+var WINDOW = 200;
+var VoiceRouter = class _VoiceRouter {
+  o;
+  now;
+  approvals = /* @__PURE__ */ new Map();
+  lines = /* @__PURE__ */ new Map();
+  lastSpoken = /* @__PURE__ */ new Map();
+  inflight = /* @__PURE__ */ new Map();
+  gen = /* @__PURE__ */ new Map();
+  routerLat = [];
+  talkerLat = [];
+  stats = _VoiceRouter.emptyStats();
+  constructor(opts) {
+    this.o = opts;
+    this.now = opts.now ?? Date.now;
+  }
+  static emptyStats() {
+    return {
+      total: 0,
+      byRoute: { control: 0, status: 0, chat: 0, task: 0, detail: 0 },
+      answeredLocally: 0,
+      answeredLocallyPct: 0,
+      llmCalls: 0,
+      llmFallbacks: { timeoutOrError: 0, parse: 0, lowConfidence: 0, unavailable: 0 },
+      riskyForcedTask: 0,
+      pendingForcedTask: 0,
+      chatFallbacks: 0,
+      routerLatencyMs: { p50: null, p95: null, n: 0 },
+      talkerLatencyMs: { p50: null, p95: null, n: 0 }
+    };
+  }
+  cfg() {
+    return { ...VOICE_ROUTER_DEFAULTS, ...this.o.config() ?? {} };
+  }
+  /** Effective on/off (resolves 'auto'). The client is told this flag via /config. */
+  enabled() {
+    const e = this.cfg().enabled;
+    return e === true || e === "auto" && this.o.autoOn();
+  }
+  // ---- observation hooks (read-only) ----
+  /** Durable session events: track pending approvals (asked → decided). Never answers them. */
+  onSessionEvent(sessionId, event) {
+    const id = event.data?.id;
+    if (typeof id !== "string" || !id) return;
+    if (event.type === "approval/asked") {
+      let s = this.approvals.get(sessionId);
+      if (!s) this.approvals.set(sessionId, s = /* @__PURE__ */ new Set());
+      s.add(id);
+    } else if (event.type === "approval/decided") {
+      this.approvals.get(sessionId)?.delete(id);
+    }
+  }
+  isPending(sessionId) {
+    return (this.approvals.get(sessionId)?.size ?? 0) > 0 || this.o.pending?.(sessionId) === true;
+  }
+  /** Every line that goes to the TTS queue (answer sentences, progress, status, chat). */
+  noteSpoken(sessionId, text) {
+    const t = String(text ?? "").trim();
+    if (!t) return;
+    this.lastSpoken.set(sessionId, t);
+    this.push(sessionId, "assistant", t);
+  }
+  push(sessionId, role, text) {
+    let l = this.lines.get(sessionId);
+    if (!l) this.lines.set(sessionId, l = []);
+    const last = l[l.length - 1];
+    if (last && last.role === role && role === "assistant" && last.text.length < 600) last.text = `${last.text} ${text}`;
+    else l.push({ role, text: text.slice(0, 600) });
+    if (l.length > 24) l.splice(0, l.length - 24);
+  }
+  onTurnEnd(sessionId) {
+    this.approvals.delete(sessionId);
+  }
+  /** Barge-in / stop: abort talker calls of this session; late answers are dropped. */
+  cancel(sessionId) {
+    this.gen.set(sessionId, (this.gen.get(sessionId) ?? 0) + 1);
+    const set = this.inflight.get(sessionId);
+    if (set) {
+      for (const ac of set) ac.abort();
+      set.clear();
+    }
+  }
+  /** Session left voice mode: forget everything about it. */
+  forget(sessionId) {
+    this.cancel(sessionId);
+    this.approvals.delete(sessionId);
+    this.lines.delete(sessionId);
+    this.lastSpoken.delete(sessionId);
+    this.inflight.delete(sessionId);
+    this.gen.delete(sessionId);
+  }
+  dispose() {
+    for (const sid of [...this.inflight.keys()]) this.cancel(sid);
+    this.approvals.clear();
+    this.lines.clear();
+    this.lastSpoken.clear();
+    this.inflight.clear();
+  }
+  snapshot() {
+    const s = this.stats;
+    const r = (v) => v === null ? null : Math.round(v);
+    const lat = (a) => ({ p50: r(percentile(a, 50)), p95: r(percentile(a, 95)), n: a.length });
+    return {
+      ...s,
+      byRoute: { ...s.byRoute },
+      llmFallbacks: { ...s.llmFallbacks },
+      answeredLocallyPct: s.total ? Math.round(s.answeredLocally / s.total * 1e3) / 10 : 0,
+      routerLatencyMs: lat(this.routerLat),
+      talkerLatencyMs: lat(this.talkerLat)
+    };
+  }
+  resetStats() {
+    this.stats = _VoiceRouter.emptyStats();
+    this.routerLat.length = 0;
+    this.talkerLat.length = 0;
+  }
+  warmedAt = Number.NEGATIVE_INFINITY;
+  /**
+   * Prime the router prompt on the talker server (one 1-token call, at most once a minute) so the first
+   * utterance does not pay the cold prefill (measured: cold calls miss the 800 ms deadline → task).
+   * Only when the router is on, `llm` is on and `talker.baseUrl` is set. Never throws, not counted in stats.
+   */
+  warm() {
+    const c = this.cfg();
+    if (!this.enabled() || !c.llm || !this.o.talk || !(this.o.llmAvailable?.() ?? false)) return;
+    const t = this.now();
+    if (t - this.warmedAt < 6e4) return;
+    this.warmedAt = t;
+    void this.o.talk(ROUTER_SYSTEM_PROMPT, 'Utterance: "hello"', { maxTokens: 1, timeoutMs: 2500, raw: true, requireBaseUrl: true, temperature: 0 }).catch(() => null);
+  }
+  // ---- routing ----
+  track(sessionId) {
+    const ac = new AbortController();
+    let set = this.inflight.get(sessionId);
+    if (!set) this.inflight.set(sessionId, set = /* @__PURE__ */ new Set());
+    set.add(ac);
+    return ac;
+  }
+  untrack(sessionId, ac) {
+    this.inflight.get(sessionId)?.delete(ac);
+  }
+  finish(req, r, sent, action) {
+    this.stats.total += 1;
+    this.stats.byRoute[r.route] += 1;
+    if (r.handled && (r.route === "control" || r.route === "status" || r.route === "chat")) this.stats.answeredLocally += 1;
+    try {
+      this.o.audit?.record({
+        t: this.now(),
+        sessionId: req.sessionId,
+        heard: redactSecrets(req.text),
+        sent: sent === null ? null : redactSecrets(sent),
+        action,
+        route: r.action ? `${r.route}:${r.action}` : r.route,
+        reason: r.reason
+      });
+    } catch {
+    }
+    return r;
+  }
+  task(req, reason, route = "task") {
+    return this.finish(req, { handled: false, route, reason }, req.text, "sent");
+  }
+  /**
+   * Route one final transcript. Resolves after the routing decision (≤ routeTimeoutMs for the LLM);
+   * a chat answer is spoken asynchronously after that. Never throws.
+   */
+  async route(req) {
+    const text = String(req.text ?? "").trim();
+    const c = this.cfg();
+    if (!this.enabled() || !req.sessionId || !text) return { handled: false, route: "task", reason: "off" };
+    if (text.startsWith("/")) return this.task(req, "command");
+    if (this.isPending(req.sessionId)) {
+      this.stats.pendingForcedTask += 1;
+      return this.task(req, "pending-on-screen");
+    }
+    this.push(req.sessionId, "user", text);
+    const lang = replyLang(text);
+    const ctl = matchControl(text, c.controlWords);
+    if (ctl) return this.control(req, ctl, lang);
+    if (this.o.status?.(req.sessionId, text, req.canSpeak)) {
+      return this.finish(req, { handled: true, route: "status" }, null, "status-answered");
+    }
+    const risky = isRiskyText(text, c.riskyWords) || this.safeClassify(text);
+    if (risky) {
+      this.stats.riskyForcedTask += 1;
+      return this.task(req, "risky");
+    }
+    if (!c.llm || !this.o.talk || !(this.o.llmAvailable?.() ?? false)) {
+      this.stats.llmFallbacks.unavailable += 1;
+      return this.task(req, "no-llm");
+    }
+    if (normalizeUtterance(text).split(" ").length > Math.max(1, c.llmMaxWords)) return this.task(req, "long");
+    const decision = await this.askRouter(req.sessionId, text, c);
+    if (!decision.ok) return this.task(req, decision.reason);
+    const d = decision.value;
+    if (d.confidence < c.minConfidence) {
+      this.stats.llmFallbacks.lowConfidence += 1;
+      return this.task(req, "low-confidence");
+    }
+    if (d.route !== "chat") return this.task(req, "llm", d.route);
+    if (this.isPending(req.sessionId)) {
+      this.stats.pendingForcedTask += 1;
+      return this.task(req, "pending-on-screen");
+    }
+    this.answerChat(req, text, lang);
+    return this.finish(req, { handled: true, route: "chat" }, null, "chat-answered");
+  }
+  safeClassify(text) {
+    try {
+      return this.o.classify?.(text)?.risky === true;
+    } catch {
+      return true;
+    }
+  }
+  async askRouter(sessionId, text, c) {
+    const ac = this.track(sessionId);
+    const t0 = this.now();
+    this.stats.llmCalls += 1;
+    const deadline = Math.max(100, Math.min(c.routeTimeoutMs, 2500));
+    const last = [...this.lines.get(sessionId) ?? []].reverse().find((l) => l.role === "assistant")?.text ?? "";
+    const user = `${last ? `Last assistant line: "${last.slice(-300)}"
+` : ""}Utterance: "${text}"`;
+    try {
+      const raw = await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          ac.abort();
+          resolve(null);
+        }, deadline);
+        timer.unref?.();
+        this.o.talk(ROUTER_SYSTEM_PROMPT, user, {
+          signal: ac.signal,
+          maxTokens: 24,
+          timeoutMs: deadline,
+          json: true,
+          raw: true,
+          requireBaseUrl: true,
+          temperature: 0
+        }).then(
+          (r) => {
+            clearTimeout(timer);
+            resolve(r);
+          },
+          () => {
+            clearTimeout(timer);
+            resolve(null);
+          }
+        );
+      });
+      this.pushLat(this.routerLat, this.now() - t0);
+      if (raw === null) {
+        this.stats.llmFallbacks.timeoutOrError += 1;
+        return { ok: false, reason: ac.signal.aborted ? "llm-timeout" : "llm-error" };
+      }
+      const parsed = parseRouteJson(raw);
+      if (!parsed) {
+        this.stats.llmFallbacks.parse += 1;
+        return { ok: false, reason: "llm-parse" };
+      }
+      return { ok: true, value: parsed };
+    } finally {
+      this.untrack(sessionId, ac);
+    }
+  }
+  pushLat(arr, ms) {
+    arr.push(ms);
+    if (arr.length > WINDOW) arr.splice(0, arr.length - WINDOW);
+  }
+  /** Context for the chat talker: recent lines + redacted recent tool results. */
+  chatContext(sessionId, text) {
+    const c = this.cfg();
+    const lines = (this.lines.get(sessionId) ?? []).slice(0, -1).slice(-Math.max(0, c.contextTurns));
+    const convo = lines.map((l) => `${l.role === "user" ? "User" : "Assistant"}: ${l.text}`).join("\n");
+    const tools = (this.o.toolResults?.(sessionId) ?? []).map((t) => redactSecrets(t).slice(0, 600)).join("\n---\n").slice(0, 1500);
+    return `${convo ? `Conversation so far:
+${convo}
+` : ""}${tools ? `Recent tool results (read-only):
+${tools}
+` : ""}User now says: ${text}`;
+  }
+  answerChat(req, text, lang) {
+    const sid = req.sessionId;
+    const myGen = this.gen.get(sid) ?? 0;
+    const ac = this.track(sid);
+    const t0 = this.now();
+    const deadline = Math.max(100, Math.min(this.o.talkTimeoutMs?.() ?? 2500, 2500));
+    const speak = (line) => {
+      if ((this.gen.get(sid) ?? 0) !== myGen || ac.signal.aborted || !(req.canReply ?? req.canSpeak)()) return;
+      this.o.sink.enqueue(sid, line);
+    };
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      ac.abort();
+      this.untrack(sid, ac);
+      this.stats.chatFallbacks += 1;
+      if ((this.gen.get(sid) ?? 0) === myGen && (req.canReply ?? req.canSpeak)()) this.o.sink.enqueue(sid, CHAT_FALLBACK[lang]);
+    }, deadline + 50);
+    timer.unref?.();
+    void this.o.talk(chatSystemPrompt(lang), this.chatContext(sid, text), {
+      signal: ac.signal,
+      maxTokens: 60,
+      timeoutMs: deadline,
+      requireBaseUrl: true
+    }).catch(() => null).then((line) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      this.untrack(sid, ac);
+      if ((this.gen.get(sid) ?? 0) !== myGen || ac.signal.aborted) return;
+      this.pushLat(this.talkerLat, this.now() - t0);
+      if (!line) {
+        this.stats.chatFallbacks += 1;
+        speak(CHAT_FALLBACK[lang]);
+        return;
+      }
+      speak(line);
+    });
+  }
+  control(req, m, lang) {
+    const sid = req.sessionId;
+    const lines = CONTROL_LINES[lang];
+    const canReply = req.canReply ?? req.canSpeak;
+    const say = (t) => {
+      if (canReply()) this.o.sink.enqueue(sid, t);
+    };
+    const done = (extra = {}) => this.finish(req, { handled: true, route: "control", action: m.action, ...extra }, null, "control");
+    switch (m.action) {
+      case "stop":
+        this.cancel(sid);
+        return done();
+      case "repeat": {
+        const last = this.lastSpoken.get(sid);
+        if (last) {
+          if (canReply()) this.o.sink.enqueue(sid, last);
+        } else say(lines.nothingToRepeat);
+        return done();
+      }
+      case "slower":
+      case "faster": {
+        const r = this.o.adjustRate?.(m.action === "slower" ? -1 : 1) ?? "unsupported";
+        say(r === "ok" ? lines[m.action] : r === "limit" ? lines.rateLimit : lines.rateUnsupported);
+        return done({ reason: r });
+      }
+      case "louder":
+      case "quieter":
+        return done();
+      // client gain
+      case "new-session":
+        return done();
+      case "switch-session":
+        return done({ target: m.target });
+      case "tell-session": {
+        const msg = m.message ?? "";
+        const risky = isRiskyText(msg, this.cfg().riskyWords) || this.safeClassify(msg);
+        return done({ target: m.target, message: msg, confirm: risky || void 0, reason: risky ? "risky" : void 0 });
+      }
+    }
+  }
+};
+
+// src/progress-talker.ts
+function progressTalkerPrompt(lang) {
+  const l = lang === "hinglish" ? "Hinglish (Roman script)" : "English";
+  return `You narrate an agent's work to a listener. In ONE short spoken sentence in ${l} (max 20 words, no markdown, no numbers lists, no file paths), say what the agent just found in the tool result below. Do not say what it will do next. Never mention approvals.`;
+}
+var ProgressTalker = class {
+  talk;
+  enabledFn;
+  sink;
+  reserve;
+  language;
+  timeoutMs;
+  sessions = /* @__PURE__ */ new Map();
+  constructor(opts) {
+    this.talk = opts.talk;
+    this.enabledFn = opts.enabled;
+    this.sink = opts.sink;
+    this.reserve = opts.reserve;
+    this.language = opts.language;
+    this.timeoutMs = opts.timeoutMs ?? (() => 2500);
+  }
+  enabled() {
+    return Boolean(this.talk) && this.enabledFn();
+  }
+  state(sessionId) {
+    let s = this.sessions.get(sessionId);
+    if (!s) this.sessions.set(sessionId, s = { lastKey: "", answerStarted: false, ac: null, gen: 0 });
+    return s;
+  }
+  abort(s) {
+    s.gen += 1;
+    s.ac?.abort();
+    s.ac = null;
+  }
+  /** A model step started; `toolResults` = the newest tool results of its request. */
+  onStep(sessionId, toolResults, canSpeak) {
+    if (!this.enabled()) return;
+    const s = this.state(sessionId);
+    this.abort(s);
+    s.answerStarted = false;
+    const key2 = toolResults.join("\0");
+    if (!toolResults.length || key2 === s.lastKey) return;
+    s.lastKey = key2;
+    const ac = new AbortController();
+    s.ac = ac;
+    const gen = s.gen;
+    const lang = this.language(sessionId);
+    const facts = `Tool result:
+${toolResults.join("\n---\n").slice(0, 2e3)}`;
+    void this.talk(progressTalkerPrompt(lang), facts, { signal: ac.signal, maxTokens: 50, timeoutMs: Math.min(2500, this.timeoutMs()) }).catch(() => null).then((line) => {
+      if (s.gen !== gen || ac.signal.aborted || s.answerStarted) return;
+      s.ac = null;
+      if (!line || !canSpeak()) return;
+      if (this.sessions.get(sessionId) !== s) return;
+      if (!this.reserve(sessionId)) return;
+      this.sink.enqueue(sessionId, line);
+    });
+  }
+  /** The current step streamed answer text: a pending summary would now speak after/over it → drop. */
+  onText(sessionId) {
+    const s = this.sessions.get(sessionId);
+    if (!s || s.answerStarted) return;
+    s.answerStarted = true;
+    this.abort(s);
+  }
+  onTurnEnd(sessionId) {
+    const s = this.sessions.get(sessionId);
+    if (!s) return;
+    this.abort(s);
+    this.sessions.delete(sessionId);
+  }
+  cancel(sessionId) {
+    this.onTurnEnd(sessionId);
+  }
+  dispose() {
+    for (const s of this.sessions.values()) this.abort(s);
+    this.sessions.clear();
   }
 };
 
@@ -5604,6 +6416,15 @@ var en = {
   interruptedNotice: "Playback interrupted \u2014 go ahead",
   senseDegradedNotice: "Final-pass model failed to load; temporarily using the backup recogniser (accuracy may drop slightly)",
   remoteAsrUnavailableNotice: "Maya ASR unavailable: that sentence was dropped and not sent",
+  routerPickTarget: "Pick the session to use",
+  routerConfirmSend: "Send this to that session?",
+  routerSend: "Send",
+  routerCancel: "Cancel",
+  routerSent: "Sent to session: {title}",
+  routerNotSent: "Not sent to another session",
+  routerRefused: "Cannot use an archived or subagent session: {title}",
+  routerNoApi: "This dsh version does not support that session action",
+  routerOpened: "Switched to session: {title}",
   partialFail: "Live captions temporarily unavailable (recognition channel error, retrying)",
   detectFail: "Break-in detection temporarily unavailable (detect channel error, retrying)",
   sseReconnect: "State sync disconnected, reconnecting\u2026",
@@ -6361,7 +7182,9 @@ var OpenAiTtsEngine = class {
       error: this.lastError?.message,
       errorCode: this.lastError?.code,
       // 2026-11-20 UX：只回布尔——状态卡据此提示「缺 API Key」，绝不回传 key。
-      keyPresent: Boolean(this.options.apiKey && this.options.apiKey.trim().length > 0)
+      keyPresent: Boolean(this.options.apiKey && this.options.apiKey.trim().length > 0),
+      ...this.speedUnsupported ? { speedUnsupported: true } : {}
+      // Maya patch C1
     };
   }
   async close() {
@@ -6800,7 +7623,7 @@ var MayaStreamTtsEngine = class {
     this.http.interrupt?.();
   }
   status() {
-    return this.http.status?.() ?? { engine: "openai", ready: true, loading: false };
+    return { ...this.http.status?.() ?? { engine: "openai", ready: true, loading: false }, speedUnsupported: true };
   }
   async close() {
     this.closed = true;
@@ -8190,7 +9013,8 @@ var ProgressSpeechSchema = z2.object({
   minGapMs: z2.number().min(0).max(6e4).default(PROGRESS_DEFAULTS.minGapMs),
   maxPerTurn: z2.number().min(0).max(50).default(PROGRESS_DEFAULTS.maxPerTurn),
   silentTools: z2.array(z2.string()).default(PROGRESS_DEFAULTS.silentTools).description("Tool-name substrings that are never announced."),
-  labels: z2.dict(z2.string()).default({}).description('Tool-name substring \u2192 spoken label, e.g. { splitwise: "Splitwise check" }.')
+  labels: z2.dict(z2.string()).default({}).description('Tool-name substring \u2192 spoken label, e.g. { splitwise: "Splitwise check" }.'),
+  useTalker: z2.boolean().default(false).description("C3: also speak a one-line talker summary of what a tool just found (same minGapMs/maxPerTurn budget; never over the answer).")
 });
 var AttentionSpeechSchema = z2.object({
   enabled: z2.union([z2.boolean(), z2.const("auto")]).default(ATTENTION_DEFAULTS.enabled).description("Announce on-screen approvals/questions by voice. 'auto' = only when remoteAsr is configured. Voice never approves or denies."),
@@ -8250,6 +9074,16 @@ var ReadBackSchema = z2.object({
 var VoiceAuditSchema = z2.object({
   enabled: z2.union([z2.boolean(), z2.const("auto")]).default(VOICE_AUDIT_DEFAULTS.enabled).description("Record heard/sent text and decisions per voice session. 'auto' = only when remoteAsr is configured."),
   retentionDays: z2.number().min(1).max(3650).default(VOICE_AUDIT_DEFAULTS.retentionDays).description("Day files older than this are deleted.")
+});
+var VoiceRouterSchema = z2.object({
+  enabled: z2.union([z2.boolean(), z2.const("auto")]).default(VOICE_ROUTER_DEFAULTS.enabled).description("Route final transcripts: control words and status answered locally, small talk answered by the talker, everything else sent to the agent. 'auto' = only when remoteAsr is configured."),
+  llm: z2.boolean().default(VOICE_ROUTER_DEFAULTS.llm).description("Ask the talker LLM (talker.baseUrl must be set) when no rule matches. Off = rules only."),
+  minConfidence: z2.number().min(0).max(1).default(VOICE_ROUTER_DEFAULTS.minConfidence).description("LLM answers below this confidence go to the agent."),
+  routeTimeoutMs: z2.number().min(100).max(2500).default(VOICE_ROUTER_DEFAULTS.routeTimeoutMs).description("Routing deadline; slower = sent to the agent."),
+  llmMaxWords: z2.number().min(1).max(200).default(VOICE_ROUTER_DEFAULTS.llmMaxWords).description("Longer utterances skip the LLM and go to the agent."),
+  controlWords: z2.dict(z2.array(z2.string())).default({}).description("Extra control phrases per action: stop, repeat, slower, faster, louder, quieter, new-session."),
+  contextTurns: z2.number().min(0).max(20).default(VOICE_ROUTER_DEFAULTS.contextTurns).description("Recent conversation lines given to the chat talker."),
+  riskyWords: z2.array(z2.string()).default([]).description("Extra risky words; risky utterances always go to the agent, never to chat.")
 });
 var TalkerSchema = z2.object({
   baseUrl: z2.string().default(TALKER_DEFAULTS.baseUrl).description("OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model)."),
@@ -8336,6 +9170,7 @@ var Config = z2.object({
   voicePolicy: VoicePolicySchema,
   readBack: ReadBackSchema,
   voiceAudit: VoiceAuditSchema,
+  voiceRouter: VoiceRouterSchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -8464,6 +9299,7 @@ function apply(ctx, config) {
     if (sessionId === activeVoiceSession && activeTabId !== null && fromTabId !== activeTabId) return;
     queue.cancel(sessionId);
     progress.cancel(sessionId);
+    voiceCancel(sessionId);
     tracker.onTurnEnd(sessionId);
     turnGen.set(sessionId, (turnGen.get(sessionId) ?? 0) + 1);
   };
@@ -8815,12 +9651,78 @@ function apply(ctx, config) {
     talk,
     talkTimeoutMs: () => config.talker?.timeoutMs ?? TALKER_DEFAULTS.timeoutMs
   });
-  const wantToolResults = () => status.enabled() && status.cfg().useTalker || turnSummary.enabled() && turnSummary.cfg().useTalker;
   const voiceGuardOn = () => effectivePolicyMode(config.voicePolicy, remoteAsrOn()) !== "off" || readBackOn(config.readBack, remoteAsrOn()) || voiceAudit.enabled();
+  let rateOverride = null;
+  const adjustRate = (direction) => {
+    if (queue.status().speedUnsupported === true) return "unsupported";
+    const cur = rateOverride ?? vset.rate;
+    const next = Math.round(Math.min(1.6, Math.max(0.7, cur + direction * 0.15)) * 100) / 100;
+    if (next === cur) return "limit";
+    rateOverride = next;
+    queue.updateVoice(vset.voice, next);
+    return "ok";
+  };
+  const isQuestionTool = (name2) => {
+    const lower = name2.toLowerCase();
+    const tools = config.attentionSpeech?.questionTools ?? ["ask_user_question", "ask_user"];
+    return tools.some((q) => q && lower.includes(q.toLowerCase()));
+  };
+  const router = new VoiceRouter({
+    config: () => config.voiceRouter,
+    // Integration: same risky list as the voice policy (A2) and the same audit log (A5).
+    classify: (text) => classifyVoicePrompt(text, config.voicePolicy),
+    audit: voiceAudit,
+    autoOn: remoteAsrOn,
+    talk,
+    talkTimeoutMs: () => config.talker?.timeoutMs ?? TALKER_DEFAULTS.timeoutMs,
+    llmAvailable: () => Boolean((config.talker?.baseUrl ?? "").trim()),
+    status: (sid, text, canSpeak) => status.handle(sid, text, canSpeak),
+    // A reply outside an agent turn (chat / control line) closes its own "turn" so tts-idle still fires after it.
+    sink: {
+      enqueue: (sid, text) => {
+        queue.enqueue(sid, text);
+        if (!tracker.snapshot(sid)) queue.noteTurnEnd(sid);
+      }
+    },
+    adjustRate,
+    // an on-screen question = the question tool of the current step has not returned yet
+    pending: (sid) => {
+      const cur = tracker.snapshot(sid)?.current;
+      return Boolean(cur && isQuestionTool(cur.name));
+    },
+    toolResults: (sid) => tracker.snapshot(sid)?.lastToolResults ?? []
+  });
+  const progressTalker = new ProgressTalker({
+    talk,
+    enabled: () => {
+      const p2 = config.progressSpeech;
+      const on = p2?.enabled === true || p2?.enabled === "auto" && remoteAsrOn();
+      return on && p2?.useTalker === true;
+    },
+    sink: queue,
+    reserve: (sid) => progress.reserve(sid),
+    language: spokenLang,
+    timeoutMs: () => config.talker?.timeoutMs ?? TALKER_DEFAULTS.timeoutMs
+  });
+  const voiceCancel = (sid) => {
+    router.cancel(sid);
+    progressTalker.cancel(sid);
+  };
+  const enqueueRaw = queue.enqueue.bind(queue);
+  queue.enqueue = (sid, text) => {
+    if (router.enabled()) router.noteSpoken(sid, text);
+    enqueueRaw(sid, text);
+  };
+  ctx.effect(() => () => {
+    router.dispose();
+    progressTalker.dispose();
+  });
+  const wantToolResults = () => status.enabled() && status.cfg().useTalker || turnSummary.enabled() && turnSummary.cfg().useTalker || router.enabled() || progressTalker.enabled();
   ctx.on("session/event", (session, event) => {
     const sid = session?.id;
     if (!sid || sid !== activeVoiceSession) return;
     attention.onSessionEvent(sid, event, () => vset.readAloud !== "off" && !readMuted.has(sid));
+    router.onSessionEvent(sid, event);
   });
   const ttsKeyState = () => {
     const st = queue.status();
@@ -8961,6 +9863,14 @@ function apply(ctx, config) {
     const observer = { chunk: (c) => {
       if (c.type === "tool-call-delta") tracker.onToolCall(sessionId, c.id, c.name);
     } };
+    if (progressTalker.enabled()) {
+      progressTalker.onStep(sessionId, tracker.snapshot(sessionId)?.lastToolResults ?? [], () => vset.readAloud !== "off" && !readMuted.has(sessionId) && turnGen.get(sessionId) === gen);
+      const track0 = observer.chunk;
+      observer.chunk = (c) => {
+        track0(c);
+        if (c.type === "text-delta") progressTalker.onText(sessionId);
+      };
+    }
     if (turnSummary.enabled()) {
       const speakNow = vset.readAloud !== "off";
       const gate = turnSummary.beginStep(sessionId, (text) => {
@@ -9000,6 +9910,8 @@ function apply(ctx, config) {
     progress.onTurnEnd(agent.id);
     attention.onTurnEnd(agent.id);
     tracker.onTurnEnd(agent.id);
+    progressTalker.onTurnEnd(agent.id);
+    router.onTurnEnd(agent.id);
     turnSummary.onTurnEnd(agent.id);
     turnSummary.settle(agent.id, () => queue.noteTurnEnd(agent.id));
   });
@@ -9007,6 +9919,8 @@ function apply(ctx, config) {
     progress.onTurnEnd(agent.id);
     attention.onTurnEnd(agent.id);
     tracker.onTurnEnd(agent.id);
+    progressTalker.onTurnEnd(agent.id);
+    router.onTurnEnd(agent.id);
     turnSummary.onTurnEnd(agent.id);
     turnSummary.settle(agent.id, () => queue.noteTurnEnd(agent.id));
   });
@@ -9159,7 +10073,9 @@ function apply(ctx, config) {
           // Maya patch P2-9: present only when on (payload unchanged when off).
           ...status.enabled() ? { statusSpeech: true } : {},
           // Maya patch A2/A3/A5: present only when on (payload unchanged when off).
-          ...voiceGuardOn() ? { voiceGuard: true } : {}
+          ...voiceGuardOn() ? { voiceGuard: true } : {},
+          ...router.enabled() ? { voiceRouter: true } : {}
+          // Maya patch C1
         });
       }
     })
@@ -9303,6 +10219,42 @@ function apply(ctx, config) {
   ctx.effect(
     () => ctx.webServer.register({
       kind: "exact",
+      path: `${base}/route`,
+      handler: (req, res) => {
+        if (req.method !== "POST") {
+          res.setHeader("allow", "POST");
+          respondJson2(res, 405, { code: "method_not_allowed", error: "POST required" });
+          return;
+        }
+        if (denyNonLoopback(req, res)) return;
+        if (denyCrossOrigin(req, res)) return;
+        collectBody(req, res, MAX_JSON_BODY, (body) => {
+          let sid = "";
+          let text = "";
+          try {
+            const parsed = JSON.parse(body || "{}");
+            sid = typeof parsed.sessionId === "string" ? parsed.sessionId : "";
+            text = typeof parsed.text === "string" ? parsed.text.slice(0, 4e3) : "";
+          } catch {
+          }
+          if (!config.enabled || !sid || sid !== activeVoiceSession || !router.enabled() || !limiter.hit(`route:${sid}`, 20, 1e4)) {
+            respondJson2(res, 200, { handled: false, route: "task" });
+            return;
+          }
+          void router.route({
+            sessionId: sid,
+            text,
+            canSpeak: () => vset.readAloud !== "off" && !readMuted.has(sid),
+            // a reply the user just asked for is spoken even if the agent's leftover sentences are muted
+            canReply: () => vset.readAloud !== "off" && sid === activeVoiceSession
+          }).catch(() => ({ handled: false, route: "task" })).then((r) => respondJson2(res, 200, r));
+        });
+      }
+    })
+  );
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: "exact",
       path: `${base}/toggle`,
       handler: (req, res) => {
         if (req.method !== "POST" && req.method !== "GET") {
@@ -9361,9 +10313,11 @@ function apply(ctx, config) {
             asr.reset(sessionId);
             queue.cancel(sessionId);
             progress.cancel(sessionId);
+            voiceCancel(sessionId);
             tracker.onTurnEnd(sessionId);
             const previous = activeVoiceSession;
             activeVoiceSession = sessionId;
+            router.warm();
             activeVoiceLang = normalizePromptLang(langRaw);
             activeTabId = tabId ?? null;
             if (ownerYieldTimer) {
@@ -9387,6 +10341,7 @@ function apply(ctx, config) {
               }
               queue.cancel(sessionId);
               progress.cancel(sessionId);
+              voiceCancel(sessionId);
               tracker.onTurnEnd(sessionId);
               asr.reset(sessionId);
               clearTurnState(sessionId);
@@ -9667,6 +10622,7 @@ function apply(ctx, config) {
             }
             queue.cancel(sessionId);
             progress.cancel(sessionId);
+            voiceCancel(sessionId);
             if (isInterrupt) queue.abandonTurn(sessionId);
             readMuted.set(sessionId, { turn: turnOfSession.get(sessionId)?.turn ?? null, streams: 0 });
             if (!keepAsr && sessionId === activeVoiceSession) asr.reset(sessionId);
@@ -10040,6 +10996,7 @@ export {
   TurnSummarySchema,
   VoiceAuditSchema,
   VoicePolicySchema,
+  VoiceRouterSchema,
   VoiceSettingsSchema,
   apply,
   createVoiceSettingsSchema,

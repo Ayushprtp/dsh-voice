@@ -292,6 +292,22 @@ An empty or whitespace-only result counts as "no speech", not an error. Barge-in
       useTalker: false
 ```
 
+**Voice router and talker (`voiceRouter`, Maya C1–C4, E4).** Every final voice transcript is routed before it is sent. Rules come first and need no LLM: **control** words in English, Hindi and Hinglish (`stop` / `ruko` / `bas` / `chup` → stop reading; `repeat` / `dobara bolo` / `phir se bolo` → repeat the last spoken line; `slower` / `dheere` and `faster` / `tez` → change the speaking rate where the voice supports it — Maya voices cannot, and the plugin says so; `louder` / `zor se` and `quieter` / `dheere bolo` → playback volume in the browser; `new session` / `naya session`; `switch to <name> session` / `<name> session pe jao`; `tell <name> session …` / `<name> session ko bolo …`), then **status** questions (`statusSpeech`). A control phrase only matches when the whole utterance is that phrase plus filler words, so "stop the server" is a normal task. Anything else that is **risky** (delete, deploy, push, send, pay, transfer, rm, drop … in English, Hindi and Hinglish, plus `riskyWords`) always goes to the agent. Only then, if `talker.baseUrl` is set, the talker LLM picks `chat`, `task` or `detail` as strict JSON within `routeTimeoutMs` (default 800 ms). A timeout, a parse error, confidence below `minConfidence` or no talker → **task** (the normal path: prompt when idle, steer when running). `chat` (small talk, thanks, a simple question about what was already said) is answered by the talker in one short sentence (≤ 60 tokens, ≤ 2.5 s, read-only context: the last `contextTurns` lines and redacted recent tool results; no tools) and the agent is **not** woken; barge-in aborts it; on failure a fixed line is spoken. While an approval or question is on screen, nothing is answered by voice: every utterance takes the normal path and the approval stays on screen. Session commands use dsh's public session services and never guess: one clear title match acts at once; several or none show an on-screen picker; a risky message for another session asks for an on-screen confirm; archived and subagent sessions are refused. The router LLM is only called with an explicit `talker.baseUrl` (never through dsh's own llm service), and one 1-token call primes its prompt when voice mode starts. `progressSpeech.useTalker: true` (off by default) adds a talker one-liner about what a tool just found, within the same `minGapMs`/`maxPerTurn` budget and never once the answer has started. The `eval-router` script measures the wrong-route rate on the 62-item labelled router set (stub by default, `--live` against the talker); see docs/maya-integration.md section 8.
+
+```yaml
+    voiceRouter:
+      enabled: auto              # auto = on when remoteAsr is set; false = upstream path, no request
+      llm: true                  # needs talker.baseUrl; false = rules only
+      minConfidence: 0.7
+      routeTimeoutMs: 800
+      llmMaxWords: 30            # longer utterances go straight to the agent
+      contextTurns: 6
+      controlWords: {}           # extra phrases, e.g. { stop: ['thehro'] }
+      riskyWords: []             # extra risky words
+    talker: { baseUrl: http://<maya-host>:8091/v1, model: qwen4-35b-a3b }
+    progressSpeech: { useTalker: false }
+```
+
 #### Language of spoken lines, spoken style and team vocabulary (Maya P0-4, P1-8)
 
 | Key | Default | Meaning |

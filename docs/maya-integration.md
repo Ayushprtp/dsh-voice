@@ -61,6 +61,8 @@ ASR **off**, even if the profile sets one, so the panel always shows what is in 
 | Talker (P2-9/10, optional) | host | dsh llm service, or `POST {talker.baseUrl}/chat/completions` | only with `useTalker: true` |
 | Latency report (P1-5) | browser → own host | `POST/GET /voice-mode/latency` | only with the telemetry flag |
 | Status question (P2-9) | browser → own host | `POST /voice-mode/status-query` | only when the feature is on and a turn runs |
+| Voice router (C1) | browser → own host | `POST /voice-mode/route` | each final transcript, only when `voiceRouter` is on |
+| Router / chat talker (C1/C2) | host | `POST {talker.baseUrl}/chat/completions` | only with `voiceRouter.llm` and a set `talker.baseUrl`; one 1-token warm-up per voice-mode start |
 
 All outbound requests are made by the **host** process with `redirect: 'error'`, so the browser never talks
 to Maya directly and keys never reach the browser. Every host-made request in this table passes the
@@ -109,6 +111,8 @@ checks the saved URL) and **Test connection** reports `host_not_allowed` without
 | Talker slow or down | template line is spoken instead | n/a |
 | Approval or question on screen | spoken announcement | **voice never approves or denies** |
 | Host not in `allowedHosts` | `host_not_allowed` in Settings / Test connection; remote ASR notice | **nothing** (no request is made) |
+| Router LLM slow, busy or down | nothing extra | the utterance (routed as `task`, the normal path) |
+| Chat talker slow or down | a fixed "sorry" line | nothing (the user can repeat it as a task) |
 
 ## 5. Privacy and trust boundary
 
@@ -302,4 +306,47 @@ Chinese) and the backchannel matcher tests. B2 adds the Hinglish side:
 2. No VAD / echo-gate replay for these clips: they are TTS audio without a TTS reference track, and ADR-0005 §0.5
    says VAD-layer fixtures must be real recordings. Real office recordings (with consent, `record: full`) are needed.
 3. The stray " l" could be stripped in `remote-asr.ts` after Devanagari text; not done (runtime change).
+
+## 11. Voice router and talker (C1–C4, E4)
+
+Every final voice transcript passes the router before it is sent (`src/voice-router.ts`, host route
+`POST /voice-mode/route`; the client asks only when `/config` reports `voiceRouter: true`).
+
+| Step | Decides | LLM | Result |
+|---|---|---|---|
+| 1. Guards | command draft (`/…`), approval or question on screen | no | `task` (normal path; the approval stays on screen) |
+| 2. Control words | stop, repeat, slower/faster, louder/quieter, new / switch / tell session (en, hi, Hinglish) | no | handled locally |
+| 3. Status | `statusSpeech` matcher while a turn runs | no | spoken status answer |
+| 4. Risky guard | delete, deploy, push, send, pay, transfer, rm, drop … + `riskyWords` + optional policy classifier | no | always `task`, never `chat` |
+| 5. Talker routing | strict JSON `{route, confidence}`, `routeTimeoutMs` 800 ms | yes (`talker.baseUrl` only) | `chat` / `task` / `detail`; unsure → `task` |
+| 6. Chat answer | one sentence, ≤ 60 tokens, ≤ 2.5 s, context = recent lines + redacted tool results | yes | spoken; the agent is not woken |
+
+- Rule 1: the router has no code path that prompts, approves or answers. A pending approval (`approval/asked`
+  until `approval/decided`) or an unanswered question tool routes everything to `task`.
+- Rule 2: `enabled: auto` = on only with remote ASR. Off: the client never calls `/route`, nothing is spoken.
+- Rule 4: the router LLM and chat use only an explicit `talker.baseUrl` (LAN Qwen), never dsh's own llm service.
+- Speed: Maya TTS has no speed control (`speedUnsupported` in the engine status), so "dheere" gets a polite
+  "this voice can't change its speed" line. Volume is a browser gain node (0.2–2×).
+- E4 sessions: `sessions.list` + `workspaces.archivedSessionIds` (client services); delivery by
+  `binding(id).session.prompt(content, running ? 'steer' : 'queue')` or `sessions.using(id, …)` for a session
+  not open on screen; `uiWorkspace.openSession/startSession` (0.2+) or `sessions.open/create` (0.1.x). One clear
+  title match acts; several / none → on-screen picker; risky message → on-screen confirm; archived and subagent
+  sessions refused. Delivered text arrives as an ordinary user message in the other session (dsh has no sender label).
+- C3: `progressSpeech.useTalker` speaks one talker line about fresh tool results, inside the progress budget, and
+  drops it once the step streams answer text.
+- C4: `router.snapshot()` gives counts by route, % answered without the agent, router and talker p50/p95 and
+  fallbacks (for the Diagnostics page). `node scripts/eval-router.mjs [--live]` runs the 62-item labelled set
+  `test/fixtures/router/labelled.json` (en / hi / Hinglish, 9 risky items).
+
+Live results against Qwen (`qwen4-35b-a3b`, 2026-12-18, sequential, 31 LLM calls per run):
+
+| Run | Qwen state | Wrong route | Risky as chat | Router p50 / p95 |
+|---|---|---|---|---|
+| 1 | cold prompt cache | 4/62 = 6.5 % (4 timeouts → task) | 0 | 335 / 802 ms |
+| 2 | warm | 0/62 = 0 % | 0 | 318 / 328 ms |
+| 3 | busy with another user's job | 14/62 = 22.6 % (all 31 calls timed out → task) | 0 | 801 / 802 ms |
+| 4 | with the voice-mode warm-up, idle | 0/62 = 0 % | 0 | 316 / 341 ms |
+
+Every wrong route was a chat utterance sent to the agent (the safe direction). The router needs a responsive
+talker: on a shared, busy Qwen it degrades to "everything goes to the agent". See `docs/maya-progress/c-talker.md`.
 

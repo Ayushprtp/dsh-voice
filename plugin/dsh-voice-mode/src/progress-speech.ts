@@ -33,6 +33,8 @@ export interface ProgressSpeechConfig {
   silentTools: string[]
   /** Case-insensitive substring of the tool name → spoken label (first match wins). */
   labels: Record<string, string>
+  /** Maya patch C3: also speak a one-line talker summary of fresh tool results (same budget; off by default). */
+  useTalker?: boolean
 }
 
 export const PROGRESS_DEFAULTS: ProgressSpeechConfig = {
@@ -45,6 +47,7 @@ export const PROGRESS_DEFAULTS: ProgressSpeechConfig = {
   maxPerTurn: 6,
   silentTools: ['read', 'grep', 'glob', 'list_dir', 'ls', 'todo', 'think', 'memory', 'view'],
   labels: {},
+  useTalker: false,
 }
 
 /** Tool id → short spoken label: strips MCP prefixes and joins words ("mcp__splitwise__groups_stats" → "splitwise groups stats"). */
@@ -172,6 +175,17 @@ export class ProgressSpeaker implements ToolNarrator {
       }, c.stillAfterMs)
       ;(s.still as { unref?: () => void }).unref?.()
     }
+  }
+
+  /** C3: take one line from this turn's budget (minGapMs / maxPerTurn) for a talker progress line. */
+  reserve(sessionId: string): boolean {
+    const c = this.cfg()
+    const s = this.state(sessionId)
+    const t = this.now()
+    if (s.count >= c.maxPerTurn || t - s.lastAt < c.minGapMs) return false
+    s.lastAt = t
+    s.count += 1
+    return true
   }
 
   /** P0-2: the agent is waiting on the user (approval/question on screen): drop the pending "still working" line. */

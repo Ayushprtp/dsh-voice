@@ -17,6 +17,7 @@ import { fixtureRecorder } from './fixture-recorder.ts'
 import { isVersionMismatch, versionMismatchText } from './version-guard.ts'
 import { errorText } from './error-text.ts'
 import { shouldSteerSubmit, trySteerSubmit, type SteerSession } from './steer-submit.ts'
+import { runSessionAction, type SessionActionResult } from './voice-sessions.ts'
 import { composeDraft, shouldWritePartial } from './draft-compose.ts'
 import {
   applyTurnEvent,
@@ -406,6 +407,12 @@ interface VoiceBus {
   voicePolicyDecision?(sessionId: string, text: string, decision: VoiceHoldDecision | 'held'): void
   /** Maya patch A2/A3: set by the mic owner; called ONLY by the confirm card's trusted click handlers. */
   policyDecide?: (d: VoiceHoldDecision) => void
+  /** Maya patch C1: route a final transcript on the host (control / status / chat / task). null = failure → normal path. */
+  routeQuery?(sessionId: string, text: string): Promise<VoiceRouteReply | null>
+  /** Maya patch C1: louder (+1) / quieter (-1) playback. */
+  stepVolume?(direction: 1 | -1): void
+  /** Maya patch C1/E4: new / switch / tell session (on-screen picker when unsure). Resolves to a notice ('' = none). */
+  sessionAction?(reply: VoiceRouteReply, currentId: string | undefined): Promise<string>
   /** Issue #15 批 7：瞬态提示（5s 自动清除；仅当 notice 仍是本次文案才清，防冲掉用户新提示）。 */
   setNotice(hint: string): void
   /** P1-5 开发埋点：ASR 引擎事件（utterance-end/endpoint-fired/submitted）入链。 */
@@ -464,6 +471,12 @@ const AUTO_SEND_EXTRA_MS = 1200
 /** playing 从 true→false 后的回声尾音宽限（扬声器残响/硬件缓冲仍会被麦克风采到）。
  *  此窗口内 isPlaying 仍判 true，防「句播完瞬间的残响」漏入 ASR → 自聊/多重声音。 */
 const ECHO_TAIL_MS = 400
+/** Maya patch C1: /route reply (handled = do not send the text to the agent). */
+interface VoiceRouteReply extends SessionActionResult {
+  handled: boolean
+  route: string
+}
+
 /** I-7：enter/exit/config 请求上限（宿主无响应时按钮不得永久 pending）。 */
 const TOGGLE_TIMEOUT_MS = 8000
 /** 批 7O M8：backchannel 让位窗口内累计说话帧数阈值——hold 期内 TTS 帧一律丢弃；
@@ -812,6 +825,8 @@ function createAudioEngine(
   stopResumeWatchdog(): void
   /** Issue #78：页面恢复可见/需要时，若上下文非 running 且有在途源，主动恢复并武装看门狗。 */
   recoverIfSuspended(): void
+  /** Maya patch C1: playback volume (voice "louder"/"quieter"); returns the new value (0.2..2). */
+  setVolume?(volume: number): number
 } {
   // --- 待播放：串行解码，decode 完成即调度（句序天然保持）。 ---
   const pending: PlayFrame[] = []
@@ -833,6 +848,9 @@ function createAudioEngine(
   }
   let ctx: AudioContext | null = null
   let duckGain: GainNode | null = null
+  /** Maya patch C1: user volume ("zor se" / "dheere bolo") in front of the duck gain. */
+  let volGain: GainNode | null = null
+  let volume = 1
   let analyser: AnalyserNode | null = null
   let levelBuf: Float32Array<ArrayBuffer> | null = null
   /** 上一句的调度结束时刻（context.currentTime 对齐；无缝衔接基准）。 */
@@ -854,6 +872,13 @@ function createAudioEngine(
       ctx = new AC()
       duckGain = ctx.createGain()
       duckGain.gain.value = 1 // P3 ducking 挂点：打断时降增益、恢复斜坡
+      try {
+        volGain = ctx.createGain() // Maya patch C1
+        volGain.gain.value = volume
+        volGain.connect(duckGain)
+      } catch {
+        volGain = null
+      }
       // 电平分析是纯装饰（按钮光圈）：建不出来就直连输出，绝不拖垮播放。
       try {
         analyser = ctx.createAnalyser()
@@ -1016,7 +1041,7 @@ function createAudioEngine(
           const at = Math.max(t0 + 0.02, nextEndAt)
           const src = ctx!.createBufferSource()
           src.buffer = buf
-          src.connect(duckGain!)
+          src.connect(volGain ?? duckGain!)
           activeSrcs.add(src)
           src.onended = () => {
             activeSrcs.delete(src)
@@ -1138,6 +1163,16 @@ function createAudioEngine(
       fallback = false
       decodeFailStreak = 0
     },
+    setVolume(v: number) {
+      volume = Math.min(2, Math.max(0.2, Number.isFinite(v) ? v : 1))
+      if (volGain) volGain.gain.value = volume
+      try {
+        fallbackAudio.volume = Math.min(1, volume)
+      } catch {
+        // <audio> volume is read-only on some mobile browsers
+      }
+      return volume
+    },
     unduck() {
       if (!ctx || !duckGain) return
       const now = ctx.currentTime
@@ -1163,6 +1198,8 @@ export interface ReplayCacheLimits {
 
 function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: ReplayCacheLimits): VoiceBus {
   let activeSessionId: string | null = null
+  /** Maya patch C1: playback volume set by voice ("zor se" / "dheere bolo"). */
+  let routerVolume = 1
   /** 本标签页正在看的会话（MicButton 上报）。 */
   let focusedSessionId: string | null = null
   /** 焦点归属表：上报者实例 token → 它上报的会话（实例级所有权）。
@@ -2466,6 +2503,34 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
         signal: AbortSignal.timeout(2500),
       }).catch(() => undefined)
     },
+    routeQuery(sessionId, text) {
+      // Maya patch C1: loopback host route; any failure → null (normal path, nothing lost).
+      return fetch(`${location.origin}${BASE_PATH}/route`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId, text }),
+        signal: AbortSignal.timeout(2500),
+      })
+        .then((r) => (r.ok ? (r.json() as Promise<VoiceRouteReply>) : null))
+        .then((j) => (j && typeof j.handled === 'boolean' ? j : null))
+        .catch(() => null)
+    },
+    stepVolume(direction) {
+      routerVolume = engine.setVolume?.(routerVolume * (direction > 0 ? 1.3 : 1 / 1.3)) ?? routerVolume
+    },
+    sessionAction(reply, currentId) {
+      return runSessionAction(ctx, reply, currentId, {
+        pickTarget: t('routerPickTarget'),
+        confirmSend: t('routerConfirmSend'),
+        send: t('routerSend'),
+        cancel: t('routerCancel'),
+        sent: (title) => t('routerSent').replace('{title}', title),
+        notSent: t('routerNotSent'),
+        refused: (title) => t('routerRefused').replace('{title}', title),
+        noApi: t('routerNoApi'),
+        opened: (title) => t('routerOpened').replace('{title}', title),
+      })
+    },
     stampTelemetry,
     noteTurnText,
     resetTelemetry,
@@ -2600,6 +2665,8 @@ interface VoiceBootConfig {
   statusSpeech?: boolean
   /** Maya patch A2/A3/A5: host checks voice prompts before auto-send (present only when on). */
   voiceGuard?: boolean
+  /** Maya patch C1: host voice router (present only when on). */
+  voiceRouter?: boolean
   /** 批 G 任务 3：让位窗口时长（ms，500-3000，默认 1500）。onBackchannel 命中后 TTS 丢帧持续时间。 */
   yieldMs: number
   /** 批 B：ITN（逆文本规范化：口语数字 → 书面数字；默认 true）。 */
@@ -3081,6 +3148,7 @@ export function MicButton({
         llmCorrect: c.llmCorrect === true,
         ...(c.statusSpeech === true ? { statusSpeech: true } : {}),
         ...(c.voiceGuard === true ? { voiceGuard: true } : {}),
+        ...(c.voiceRouter === true ? { voiceRouter: true } : {}),
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
         yieldMs: typeof c.yieldMs === 'number' && c.yieldMs >= 500 && c.yieldMs <= 3000 ? c.yieldMs : 1500,
         // 批 B：5 ASR 字段透传（host /config handler 在 c2120d9 已透传 4 字段，本批补 senseVoice + 客户端白名单对齐）。
@@ -3378,6 +3446,40 @@ export function MicButton({
     // Maya patch P2-9: while the turn runs, a short status question ("status?", "kya hua") is answered by
     // the host from progress state and is NOT steered or queued into the turn. Asked only when /config
     // says statusSpeech is on (off = upstream path, no request). Not handled / failure → normal path.
+    // Maya patch C1: voice router — every final (idle or running) asks the host first: control words, status,
+    // small talk are answered there (agent not woken); task/detail/failure → the normal path below, unchanged.
+    // Asked only when /config says voiceRouter is on (off = upstream path, no request). Commands ('/') skip it.
+    const routeSid = sidRef.current
+    if (bootNow().voiceRouter === true && typeof bus.routeQuery === 'function' && routeSid && !draftSnapshot.startsWith('/')) {
+      if (routePassRef.current === draftSnapshot) {
+        routePassRef.current = null // re-entry after "send to the agent": take the normal path below
+        statusPassRef.current = draftSnapshot // the router already covered status questions: skip that check
+      } else {
+        void bus.routeQuery(routeSid, draftSnapshot).then((reply) => {
+          if (draftRef.current.trim() !== draftSnapshot) return // user kept talking: the newer draft submits itself
+          if (!reply || !reply.handled) {
+            routePassRef.current = draftSnapshot
+            submitDraftNow(draftSnapshot)
+            return
+          }
+          try {
+            actions?.setDraft?.('')
+          } catch {
+            // clearing the draft failed: the action ran anyway
+          }
+          if (reply.route !== 'control') return
+          if (reply.action === 'stop') bus.stopReading(false)
+          else if (reply.action === 'louder') bus.stepVolume?.(1)
+          else if (reply.action === 'quieter') bus.stepVolume?.(-1)
+          else if (reply.action === 'new-session' || reply.action === 'switch-session' || reply.action === 'tell-session') {
+            void bus.sessionAction?.(reply, routeSid).then((notice) => {
+              if (notice) bus.setNotice(notice)
+            })
+          }
+        })
+        return
+      }
+    }
     const statusSid = sidRef.current
     if (bootNow().statusSpeech === true && typeof bus.statusQuery === 'function' && statusSid && shouldSteerSubmit(runningRef.current, draftSnapshot)) {
       if (statusPassRef.current === draftSnapshot) {
@@ -4746,6 +4848,8 @@ export function MicButton({
     if (sidRef.current && bus.activeSessionId === sidRef.current) bus.policyDecide = decideVoiceHold
     else if (!bus.activeSessionId && bus.ui.voiceHold) bus.setUi({ voiceHold: null })
   })
+  /** Maya patch C1: draft already routed as "send to the agent" → the re-entry takes the normal path. */
+  const routePassRef = useRef<string | null>(null)
   const livePhase = useInputHook((s: any) => (s?.phase as string) ?? '') ?? ''
   const phaseRef = useRef('')
   phaseRef.current = livePhase

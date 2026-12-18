@@ -138,3 +138,6 @@ test/voice-policy.test.mjs
 test/voice-audit.test.mjs
 test/eval-asr.test.mjs
 test/hinglish-acoustic.test.mjs
+test/voice-router.test.mjs
+test/progress-talker.test.mjs
+test/voice-sessions.test.mjs

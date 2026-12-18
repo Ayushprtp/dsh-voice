@@ -291,6 +291,22 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
       useTalker: false
 ```
 
+**语音路由与 talker（`voiceRouter`，Maya C1–C4、E4）。** 每条语音定稿在发送前先路由。先走规则，不调用 LLM：英语、印地语与 Hinglish 的**控制**词（`stop` / `ruko` / `bas` / `chup` → 停止朗读；`repeat` / `dobara bolo` / `phir se bolo` → 重复上一句；`slower` / `dheere` 与 `faster` / `tez` → 在音色支持时调整语速——Maya 音色不支持，插件会如实说明；`louder` / `zor se` 与 `quieter` / `dheere bolo` → 浏览器端播放音量；`new session` / `naya session`；`switch to <名称> session` / `<名称> session pe jao`；`tell <名称> session …` / `<名称> session ko bolo …`），然后是**状态**提问（`statusSpeech`）。控制短语只有在整句话就是该短语加填充词时才匹配，因此「stop the server」仍是普通任务。其余**有风险**的语句（delete、deploy、push、send、pay、transfer、rm、drop 等英语/印地语/Hinglish 词，以及 `riskyWords`）一律发送给智能体。之后，仅当设置了 `talker.baseUrl` 时，talker LLM 在 `routeTimeoutMs`（默认 800 ms）内以严格 JSON 选择 `chat`、`task` 或 `detail`。超时、解析失败、置信度低于 `minConfidence` 或没有 talker → **task**（正常路径：空闲时发起、运行中 steer）。`chat`（寒暄、致谢、关于已说内容的简单问题）由 talker 用一句短话回答（≤ 60 token、≤ 2.5 秒，只读上下文：最近 `contextTurns` 行与脱敏后的近期工具结果；不调用工具），**不会**唤醒智能体；打断会中止它；失败时朗读固定句子。屏幕上有审批或提问时，语音不回答任何内容：每句话都走正常路径，审批留在屏幕上。会话命令使用 dsh 公开的会话服务，绝不猜测：标题唯一明确匹配时立即执行；多个或没有匹配时显示屏幕选择框；发往其他会话的风险消息需要屏幕确认；归档会话与子代理会话一律拒绝。路由 LLM 只在显式设置 `talker.baseUrl` 时调用（绝不经由 dsh 自带 llm 服务），进入语音模式时发一次 1 token 请求预热提示词。`progressSpeech.useTalker: true`（默认关）会在同一 `minGapMs`/`maxPerTurn` 预算内，用 talker 补一句工具刚发现了什么，答案开始后不再播报。`eval-router` 脚本在 62 条标注路由集上测量错误路由率（默认桩，`--live` 连接 talker），详见 docs/maya-integration.md 第 8 节。
+
+```yaml
+    voiceRouter:
+      enabled: auto              # auto = 设置 remoteAsr 时开启；false = 上游路径，无请求
+      llm: true                  # 需要 talker.baseUrl；false = 只用规则
+      minConfidence: 0.7
+      routeTimeoutMs: 800
+      llmMaxWords: 30            # 更长的语句直接发给智能体
+      contextTurns: 6
+      controlWords: {}           # 额外短语，例如 { stop: ['thehro'] }
+      riskyWords: []             # 额外风险词
+    talker: { baseUrl: http://<maya-host>:8091/v1, model: qwen4-35b-a3b }
+    progressSpeech: { useTalker: false }
+```
+
 #### 播报语言、口语风格与团队词表（Maya P0-4、P1-8）
 
 | 配置项 | 默认 | 说明 |
