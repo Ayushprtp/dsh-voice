@@ -92,7 +92,8 @@ import { takeOnceHint } from './once-hint.ts'
 import { redactSecrets } from './redact.ts'
 import { LatencyWindow, detectLatencyLang, formatLatencyLine, turnFromMarks, type LatencyLang, type LatencySummary } from './latency-stats.ts'
 import { concatPcm16Wavs, pcm16ToWav, rawPcmRate } from './pcm-wav.ts'
-import { micContextProblem, readPageEnv } from './mobile.ts'
+import { createWakeLockKeeper, micContextProblem, parseMobileBoot, readPageEnv, readWakeLockEnv, resolveMobile, touchDeviceOnce, type MobileBoot } from './mobile.ts'
+import { PushToTalkPad } from './mobile-ptt.tsx'
 
 /** /presets 缓存（模块级，一次拉取；失败返回 null 且不缓存，下次重试）。 */
 let presetVoiceCache: Record<string, string> | null = null
@@ -2562,6 +2563,8 @@ interface VoiceBootConfig {
   llmCorrect: boolean
   /** Maya patch P2-9: host answers status questions (present only when on). */
   statusSpeech?: boolean
+  /** Maya patch E2: phone push-to-talk / wake lock (present only when a flag can be on). */
+  mobile?: MobileBoot
   /** 批 G 任务 3：让位窗口时长（ms，500-3000，默认 1500）。onBackchannel 命中后 TTS 丢帧持续时间。 */
   yieldMs: number
   /** 批 B：ITN（逆文本规范化：口语数字 → 书面数字；默认 true）。 */
@@ -3042,6 +3045,7 @@ export function MicButton({
         bargeInSalvage: c.bargeInSalvage !== false,
         llmCorrect: c.llmCorrect === true,
         ...(c.statusSpeech === true ? { statusSpeech: true } : {}),
+        ...((m) => (m ? { mobile: m } : {}))(parseMobileBoot(c.mobile)),
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
         yieldMs: typeof c.yieldMs === 'number' && c.yieldMs >= 500 && c.yieldMs <= 3000 ? c.yieldMs : 1500,
         // 批 B：5 ASR 字段透传（host /config handler 在 c2120d9 已透传 4 字段，本批补 senseVoice + 客户端白名单对齐）。
@@ -3740,7 +3744,8 @@ export function MicButton({
           silenceMs,
           basePath,
           // once 的采音/断句/唤醒词与 toggle 完全一致，区别只在定稿后的收尾（见 onSegment）
-          mode: cfg.mode === 'hold' ? 'hold' : 'toggle',
+          // Maya patch E2: with the phone push-to-talk pad the mic records only while the pad is held.
+          mode: cfg.mode === 'hold' || resolveMobile(cfg.mobile, touchDeviceOnce()).pushToTalk ? 'hold' : 'toggle',
           wakeWord: cfg.wakeWord,
           echoGateDb: cfg.echoGateDb,
           // 批 7N（ADR-0006）：打断方式透传——manual 时 handleAudio 仅在 holdActive 期间入流。
@@ -4990,6 +4995,37 @@ export function MicButton({
     engineRef.current?.endHeld(true)
   }
 
+  // Maya patch E2: phone push-to-talk pad + screen wake lock (only when /config carries the `mobile` key).
+  const mobileNow = resolveMobile(bootNow().mobile, touchDeviceOnce())
+  const wakeLockOn = on && mobileNow.wakeLock
+  useEffect(() => {
+    if (!wakeLockOn) return
+    const keeper = createWakeLockKeeper(readWakeLockEnv(), (e) => debugLog('wake-lock', { error: String(e) }))
+    keeper.start()
+    return () => keeper.stop()
+  }, [wakeLockOn])
+  const pttBreakRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pttBegin = (): void => {
+    if (localRef.current !== 'on') return
+    setHolding(true)
+    engineRef.current?.beginHeld()
+    if (bus.ui.playing) {
+      // Same 250 ms rule as the mic button: a tap never stops the answer, a real press does.
+      if (pttBreakRef.current) clearTimeout(pttBreakRef.current)
+      pttBreakRef.current = setTimeout(() => {
+        pttBreakRef.current = null
+        if (bus.ui.playing) void breakRef.current?.()
+      }, 250)
+    }
+  }
+  const pttEnd = (cancel: boolean): void => {
+    if (pttBreakRef.current) clearTimeout(pttBreakRef.current)
+    pttBreakRef.current = null
+    setHolding(false)
+    engineRef.current?.endHeld(cancel)
+    if (cancel) bus.setUi({ partial: '' })
+  }
+
   // Issue #15 UX Blocker：常驻提示面。bus.ui.error/notice 的唯一渲染处原是状态条，
   // 而状态条仅 activeSessionId===sessionId 时渲染（VoiceStatusBar 早退）——
   // micDenied、enabled=false（voice_disabled）、/toggle 429（rate_limited）、
@@ -5242,6 +5278,9 @@ export function MicButton({
           </button>
         )}
       </span>
+      {on && mobileNow.pushToTalk && (
+        <PushToTalkPad holding={holding} onBegin={pttBegin} onSend={() => pttEnd(false)} onCancel={() => pttEnd(true)} />
+      )}
       {menuOpen && scope && (
         <MicMenu
           scope={scope}

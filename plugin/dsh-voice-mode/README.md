@@ -343,6 +343,8 @@ Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.
 
 **HTTPS（E1）。** 浏览器只在 HTTPS 或 localhost 上开放麦克风。dsh-host-webserver 0.2.1 及以后可用 `tls: { certFile, keyFile }` 提供 HTTPS。`scripts/make-local-cert.sh <tailscale-ip> <magicdns-name>`（只需 openssl）生成带名称约束的本地 CA（私钥 `0600` 留在宿主）和服务器证书，并打印 dsh 配置片段与需要装到手机上的 `ca.crt`。Android / iOS 安装步骤、Tailscale 用法与排错见 `docs/maya-https-phones.md`。页面为非本机地址的纯 HTTP 时，设置 → 语音模式顶部显示警告，麦克风启动失败时提示「麦克风需要 HTTPS」；localhost 或 HTTPS 下界面不变。
 
+**按住说话大按钮与屏幕常亮（E2）。** 配置 `mobile: { pushToTalk: 'auto' | true | false, wakeLock: 'auto' | true | false }`（两项默认 `auto`）。`auto` = 仅在手机/平板（粗指针且支持触摸）上开启，**且**仅在配置了远程识别时生效；远程识别关闭且保持默认时，`/config` 不含 `mobile` 字段，行为不变。开启按住说话后，语音模式显示一个大圆形按钮（右下角）：按住说话、松开发送，上滑或短按取消；朗读回复时按住超过 250 ms 会停止朗读。麦克风只在按住期间收音（嘈杂办公室里不做持续聆听断句）。触摸处理：Pointer Events、`touch-action: none`（无点击延迟、按住时页面不滚动），屏蔽长按文字菜单；按钮获得焦点时按住空格/回车同样可用。屏幕常亮在语音模式期间保持屏幕点亮（Screen Wake Lock API），回到标签页时重新申请，退出时释放；浏览器不支持或处于省电模式时直接跳过。**锁屏与后台：** Android Chrome 在锁屏或切到后台时会停止麦克风，朗读也会停；回到标签页后才继续。这是浏览器规则而非插件设置：请保持屏幕点亮（常亮功能即为此）并让 dsh 保持在前台。iOS Safari 同理。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

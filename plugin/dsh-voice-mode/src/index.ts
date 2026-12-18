@@ -58,6 +58,7 @@ import { StatusResponder, STATUS_DEFAULTS, type StatusSpeechConfig } from './sta
 import { TurnTracker, type StreamObserver } from './turn-tracker.ts'
 import { TurnSummarizer, TURN_SUMMARY_DEFAULTS, type TurnSummaryConfig } from './turn-summary.ts'
 import { createTalker, TALKER_DEFAULTS, type TalkerConfig } from './talker.ts'
+import { MOBILE_DEFAULTS, mobileBootPayload, type MobileConfig } from './mobile.ts'
 import { AsrReplacementSchema, createAsrReplacer, type AsrReplacement } from './asr-replacements.ts'
 import { SentenceSegmenter } from './segmenter.ts'
 import { EdgeTtsEngine, TtsQueue, listEdgeVoices, type TtsEngine } from './tts-queue.ts'
@@ -640,6 +641,8 @@ export interface Config {
   talker: TalkerConfig
   /** Maya patch P2-10: one spoken outcome line before the answer of a long turn. */
   turnSummary: TurnSummaryConfig
+  /** Maya patch E2: phone push-to-talk pad + screen wake lock ('auto' = touch devices with remote ASR on). */
+  mobile: MobileConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -765,6 +768,13 @@ export const TurnSummarySchema: z<TurnSummaryConfig> = z.object({
   useTalker: z.boolean().default(false).description('One-sentence talker summary instead of the template (template on timeout).'),
 })
 
+/** Maya patch E2: phone push-to-talk pad + screen wake lock. 'auto' = touch devices, only when remoteAsr is configured. */
+const mobileFlag = z.union([z.boolean(), z.const('auto')])
+export const MobileSchema: z<MobileConfig> = z.object({
+  pushToTalk: mobileFlag.default(MOBILE_DEFAULTS.pushToTalk).description("Large hold-to-talk pad while voice mode is on. 'auto' = phones/touch devices when remoteAsr is configured."),
+  wakeLock: mobileFlag.default(MOBILE_DEFAULTS.wakeLock).description("Keep the screen on while voice mode is on (Screen Wake Lock). 'auto' = phones/touch devices when remoteAsr is configured."),
+})
+
 /** Maya patch P2-9/P2-10: optional talker LLM (empty baseUrl = dsh llm service with the default model). */
 export const TalkerSchema: z<TalkerConfig> = z.object({
   baseUrl: z.string().default(TALKER_DEFAULTS.baseUrl).description('OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model).'),
@@ -887,6 +897,7 @@ export const Config: z<Config> = z.object({
   statusSpeech: StatusSpeechSchema,
   talker: TalkerSchema,
   turnSummary: TurnSummarySchema,
+  mobile: MobileSchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -1921,6 +1932,8 @@ export function apply(ctx: Context, config: Config): void {
             buildTag: BUILD_TAG,
             // Maya patch P2-9: present only when on (payload unchanged when off).
             ...(status.enabled() ? { statusSpeech: true } : {}),
+            // Maya patch E2: present only when a flag can be on (payload unchanged with Maya off + defaults).
+            ...((m) => (m ? { mobile: m } : {}))(mobileBootPayload(config.mobile, remoteAsrOn())),
           })
       },
     }),

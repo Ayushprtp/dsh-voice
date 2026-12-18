@@ -19,3 +19,18 @@
   real phone. A user-installed CA can be blocked by MDM work profiles.
 - **Needs a human:** run the script on the host, edit the dsh profile, install `ca.crt` on each phone, try Android
   Chrome over Tailscale; decide local CA vs `tailscale serve` for the office.
+
+## E2 — Mobile UX
+
+- **Changed:**
+  - `src/mobile.ts`: config resolution, touch detection, wake-lock keeper, push-to-talk gesture state machine
+  - `src/mobile-ptt.tsx` (new): the pad component
+  - small hooks in the client (boot parse, engine mode, pad render, wake-lock effect) and the host (schema, `/config` key)
+  - d.ts: `MobileConfig`, `MobileSchema` appended
+- **Config:** `mobile.pushToTalk` and `mobile.wakeLock`, both default `auto` (touch devices with remote ASR on).
+- **Tests:** `test/maya-mobile.test.mjs`, 10 cases: config resolution and rule 2, fake wake-lock API (acquire,
+  re-acquire on visibility, release, unsupported, refused, stop while pending), gesture state machine, and the real
+  MicButton with fake pointer events (phone + Maya, desktop, no key).
+- **Open risks:** the pad position (bottom right, above the composer) is a guess without a real phone; it can cover
+  page content. Barge-in by pad press while a reply plays is wired but not covered by a test.
+- **Needs a human:** Android Chrome over Tailscale HTTPS: 10 push-to-talk turns, screen stays on, lock/unlock.

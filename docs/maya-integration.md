@@ -130,3 +130,23 @@ phone CA install and troubleshooting are in `maya-https-phones.md`.
 | Error after a failed mic start | "Microphone needs HTTPS on phones" instead of the generic text, same condition |
 | Network | none (the check is local to the browser) |
 | Secrets | `ca.key` and `server.key` are `0600` on the host; only `ca.crt` goes to phones |
+
+### 8.2 Mobile UX: push-to-talk pad and wake lock (E2)
+
+```yaml
+    mobile:
+      pushToTalk: auto    # auto | true | false — auto = touch devices, only with remote ASR on
+      wakeLock: auto      # auto | true | false
+```
+
+| Item | Behaviour |
+|---|---|
+| `/config` | carries `mobile` only when a flag can be on (`auto` + remote ASR on, or `true`); otherwise unchanged |
+| Pad | large button while voice mode is on; hold = record, release = send, slide up / short tap = cancel; 250 ms press stops a reply being read |
+| Microphone | engine runs in hold mode on that device: no open-mic endpointing, so office noise is not transcribed |
+| Wake lock | `navigator.wakeLock.request('screen')` while on; re-acquired on `visibilitychange`; released on exit; silent if unsupported or refused |
+| Lock screen / background | Android Chrome (and iOS Safari) stop the microphone and audio when the screen locks or the tab is in the background. Keep the screen on and dsh in front. |
+| Network | none new |
+
+Human check (not done by the agent): Android Chrome over Tailscale HTTPS, 10 push-to-talk turns, screen stays on
+for 5 minutes in voice mode, lock + unlock resumes after returning to the tab.

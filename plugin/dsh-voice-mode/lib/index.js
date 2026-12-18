@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "0945050";
+globalThis.__DSHVM_BUILD_TAG__ = "64c599b";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -4183,6 +4183,14 @@ ${snap.lastToolResults.join("\n---\n").slice(0, 3e3) || "(none)"}`;
   }
 };
 
+// src/mobile.ts
+var MOBILE_DEFAULTS = { pushToTalk: "auto", wakeLock: "auto" };
+function mobileBootPayload(cfg, mayaActive) {
+  const one = (v) => v === true ? true : v === false ? false : mayaActive ? "touch" : false;
+  const out = { pushToTalk: one(cfg?.pushToTalk ?? "auto"), wakeLock: one(cfg?.wakeLock ?? "auto") };
+  return out.pushToTalk === false && out.wakeLock === false ? null : out;
+}
+
 // src/asr-replacements.ts
 import z from "@deepseek-ai/schemastery";
 var AsrReplacementSchema = z.object({
@@ -5792,7 +5800,10 @@ var en = {
   // Maya patch E1: microphone blocked on plain HTTP (phones over Tailscale / LAN).
   micNeedsHttps: "Microphone needs HTTPS on phones: open dsh with https:// (see docs/maya-https-phones.md)",
   httpsWarnTitle: "This page is not a secure connection (plain HTTP)",
-  httpsWarnBody: "Browsers allow the microphone only on HTTPS or localhost. For phones over Tailscale or the LAN, set up HTTPS for dsh as described in docs/maya-https-phones.md."
+  httpsWarnBody: "Browsers allow the microphone only on HTTPS or localhost. For phones over Tailscale or the LAN, set up HTTPS for dsh as described in docs/maya-https-phones.md.",
+  // Maya patch E2: large push-to-talk pad on phones.
+  pttAria: "Push to talk: hold to speak, release to send, slide up to cancel",
+  pttCancelHint: "Slide up to cancel"
 };
 
 // src/llm-correct.ts
@@ -7444,6 +7455,11 @@ var TurnSummarySchema = z2.object({
   english: SummaryTemplatesSchema(TURN_SUMMARY_DEFAULTS.english),
   useTalker: z2.boolean().default(false).description("One-sentence talker summary instead of the template (template on timeout).")
 });
+var mobileFlag = z2.union([z2.boolean(), z2.const("auto")]);
+var MobileSchema = z2.object({
+  pushToTalk: mobileFlag.default(MOBILE_DEFAULTS.pushToTalk).description("Large hold-to-talk pad while voice mode is on. 'auto' = phones/touch devices when remoteAsr is configured."),
+  wakeLock: mobileFlag.default(MOBILE_DEFAULTS.wakeLock).description("Keep the screen on while voice mode is on (Screen Wake Lock). 'auto' = phones/touch devices when remoteAsr is configured.")
+});
 var TalkerSchema = z2.object({
   baseUrl: z2.string().default(TALKER_DEFAULTS.baseUrl).description("OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model)."),
   model: z2.string().default(TALKER_DEFAULTS.model).description("Model name for the OpenAI-compatible endpoint, e.g. qwen4-35b-a3b."),
@@ -7525,6 +7541,7 @@ var Config = z2.object({
   statusSpeech: StatusSpeechSchema,
   talker: TalkerSchema,
   turnSummary: TurnSummarySchema,
+  mobile: MobileSchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -8269,7 +8286,9 @@ function apply(ctx, config) {
           // （插件升级后只刷新页面不重启宿主时，宿主侧修复不会生效，需明确提示）。
           buildTag: BUILD_TAG,
           // Maya patch P2-9: present only when on (payload unchanged when off).
-          ...status.enabled() ? { statusSpeech: true } : {}
+          ...status.enabled() ? { statusSpeech: true } : {},
+          // Maya patch E2: present only when a flag can be on (payload unchanged with Maya off + defaults).
+          .../* @__PURE__ */ ((m) => m ? { mobile: m } : {})(mobileBootPayload(config.mobile, remoteAsrOn()))
         });
       }
     })
@@ -9139,6 +9158,7 @@ export {
   Config,
   MayaTtsSchema,
   MimoTtsConfig,
+  MobileSchema,
   OpenAiTtsConfig,
   ProgressSpeechSchema,
   RemoteAsrConfig,

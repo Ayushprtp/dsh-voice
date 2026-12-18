@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "0945050";
+globalThis.__DSHVM_BUILD_TAG__ = "64c599b";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -41,7 +41,7 @@ __export(client_exports, {
 });
 module.exports = __toCommonJS(client_exports);
 var React2 = __toESM(require("react"), 1);
-var import_react4 = require("react");
+var import_react5 = require("react");
 
 // src/resample.ts
 function resampleLinear(src, srcRate, dstRate) {
@@ -2870,7 +2870,10 @@ var zh = {
   // Maya patch E1: microphone blocked on plain HTTP (phones over Tailscale / LAN).
   micNeedsHttps: "\u9EA6\u514B\u98CE\u9700\u8981 HTTPS\uFF1A\u624B\u673A\u4E0A\u8BF7\u7528 https:// \u6253\u5F00 dsh\uFF08\u89C1 docs/maya-https-phones.md\uFF09",
   httpsWarnTitle: "\u5F53\u524D\u9875\u9762\u4E0D\u662F\u5B89\u5168\u8FDE\u63A5\uFF08HTTP\uFF09",
-  httpsWarnBody: "\u6D4F\u89C8\u5668\u53EA\u5728 HTTPS \u6216 localhost \u4E0A\u5141\u8BB8\u4F7F\u7528\u9EA6\u514B\u98CE\u3002\u624B\u673A\u7ECF Tailscale / \u5C40\u57DF\u7F51\u8BBF\u95EE\u65F6\uFF0C\u8BF7\u6309 docs/maya-https-phones.md \u4E3A dsh \u914D\u7F6E HTTPS\u3002"
+  httpsWarnBody: "\u6D4F\u89C8\u5668\u53EA\u5728 HTTPS \u6216 localhost \u4E0A\u5141\u8BB8\u4F7F\u7528\u9EA6\u514B\u98CE\u3002\u624B\u673A\u7ECF Tailscale / \u5C40\u57DF\u7F51\u8BBF\u95EE\u65F6\uFF0C\u8BF7\u6309 docs/maya-https-phones.md \u4E3A dsh \u914D\u7F6E HTTPS\u3002",
+  // Maya patch E2: large push-to-talk pad on phones.
+  pttAria: "\u6309\u4F4F\u8BF4\u8BDD\uFF1A\u6309\u4F4F\u8BF4\u8BDD\uFF0C\u677E\u5F00\u53D1\u9001\uFF0C\u4E0A\u6ED1\u53D6\u6D88",
+  pttCancelHint: "\u4E0A\u6ED1\u53D6\u6D88"
 };
 var en = {
   stateVoiceMode: "Voice Mode",
@@ -3344,7 +3347,10 @@ var en = {
   // Maya patch E1: microphone blocked on plain HTTP (phones over Tailscale / LAN).
   micNeedsHttps: "Microphone needs HTTPS on phones: open dsh with https:// (see docs/maya-https-phones.md)",
   httpsWarnTitle: "This page is not a secure connection (plain HTTP)",
-  httpsWarnBody: "Browsers allow the microphone only on HTTPS or localhost. For phones over Tailscale or the LAN, set up HTTPS for dsh as described in docs/maya-https-phones.md."
+  httpsWarnBody: "Browsers allow the microphone only on HTTPS or localhost. For phones over Tailscale or the LAN, set up HTTPS for dsh as described in docs/maya-https-phones.md.",
+  // Maya patch E2: large push-to-talk pad on phones.
+  pttAria: "Push to talk: hold to speak, release to send, slide up to cancel",
+  pttCancelHint: "Slide up to cancel"
 };
 var htmlLangIsZh = () => /^zh\b/i.test(
   typeof document !== "undefined" && document.documentElement.lang || (typeof navigator !== "undefined" ? navigator.language : "") || ""
@@ -4900,6 +4906,36 @@ function RemoteAsrTestButton({ disabled = false }) {
 }
 
 // src/mobile.ts
+function parseMobileBoot(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const r = raw;
+  const flag = (v) => v === true ? true : v === "touch" ? "touch" : false;
+  const out = { pushToTalk: flag(r.pushToTalk), wakeLock: flag(r.wakeLock) };
+  return out.pushToTalk === false && out.wakeLock === false ? void 0 : out;
+}
+function isTouchDevice(env) {
+  if (env.coarsePointer === true && (env.maxTouchPoints ?? 0) > 0) return true;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(env.userAgent ?? "") && (env.maxTouchPoints ?? 0) > 0;
+}
+function readDeviceEnv() {
+  const g = globalThis;
+  let coarse = false;
+  try {
+    coarse = g.matchMedia?.("(pointer: coarse)").matches === true;
+  } catch {
+    coarse = false;
+  }
+  return { coarsePointer: coarse, maxTouchPoints: g.navigator?.maxTouchPoints ?? 0, userAgent: g.navigator?.userAgent ?? "" };
+}
+var touchCache;
+function touchDeviceOnce() {
+  if (touchCache === void 0) touchCache = isTouchDevice(readDeviceEnv());
+  return touchCache;
+}
+function resolveMobile(boot, touch) {
+  const on = (f) => f === true || f === "touch" && touch;
+  return { pushToTalk: on(boot?.pushToTalk), wakeLock: on(boot?.wakeLock) };
+}
 var LOCAL_HOSTS = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 function micContextProblem(env) {
   const host = String(env.hostname ?? "").toLowerCase();
@@ -4913,6 +4949,93 @@ function readPageEnv() {
     isSecureContext: typeof g.isSecureContext === "boolean" ? g.isSecureContext : void 0,
     hostname: g.location?.hostname ?? ""
   };
+}
+function createWakeLockKeeper(env, onError) {
+  const api = env.wakeLock;
+  const doc = env.document;
+  let wanted = false;
+  let sentinel = null;
+  let pending = false;
+  const acquire = () => {
+    if (!api || !wanted || pending || sentinel && !sentinel.released) return;
+    if (doc && doc.visibilityState && doc.visibilityState !== "visible") return;
+    pending = true;
+    api.request("screen").then(
+      (s) => {
+        pending = false;
+        if (!wanted) {
+          void s.release().catch(() => {
+          });
+          return;
+        }
+        sentinel = s;
+        s.addEventListener?.("release", () => {
+          if (sentinel === s) sentinel = null;
+        });
+      },
+      (e) => {
+        pending = false;
+        onError?.(e);
+      }
+    );
+  };
+  const onVisibility = () => {
+    if (doc?.visibilityState === "visible") acquire();
+  };
+  return {
+    supported: !!api,
+    start() {
+      if (wanted) return;
+      wanted = true;
+      doc?.addEventListener("visibilitychange", onVisibility);
+      acquire();
+    },
+    stop() {
+      if (!wanted) return;
+      wanted = false;
+      doc?.removeEventListener("visibilitychange", onVisibility);
+      const s = sentinel;
+      sentinel = null;
+      if (s && !s.released) void s.release().catch(() => {
+      });
+    },
+    held: () => !!sentinel && !sentinel.released
+  };
+}
+function readWakeLockEnv() {
+  const g = globalThis;
+  return { wakeLock: g.navigator?.wakeLock, document: g.document };
+}
+var PTT_CANCEL_SLIDE_PX = 60;
+var PTT_MIN_HOLD_MS = 250;
+function pttInitial() {
+  return { pointerId: null, startY: 0, startAt: 0 };
+}
+function pttDown(s, ev, now) {
+  if (s.pointerId !== null) return "none";
+  if (ev.button !== 0 || ev.isPrimary === false) return "none";
+  s.pointerId = ev.pointerId;
+  s.startY = ev.clientY;
+  s.startAt = now;
+  return "begin";
+}
+function pttMove(s, ev) {
+  if (s.pointerId === null || ev.pointerId !== s.pointerId) return "none";
+  if (s.startY - ev.clientY >= PTT_CANCEL_SLIDE_PX) {
+    s.pointerId = null;
+    return "cancel";
+  }
+  return "none";
+}
+function pttUp(s, ev, now) {
+  if (s.pointerId === null || ev.pointerId !== s.pointerId) return "none";
+  s.pointerId = null;
+  return now - s.startAt >= PTT_MIN_HOLD_MS ? "send" : "cancel";
+}
+function pttCancel(s) {
+  if (s.pointerId === null) return "none";
+  s.pointerId = null;
+  return "cancel";
 }
 
 // src/maya-access-form.tsx
@@ -8033,8 +8156,130 @@ function rawPcmRate(mime) {
   return MAYA_SAMPLE_RATE;
 }
 
-// src/client.tsx
+// src/mobile-ptt.tsx
+var import_react4 = require("react");
 var import_jsx_runtime4 = require("react/jsx-runtime");
+var SIZE = 88;
+function PushToTalkPad({ holding, onBegin, onSend, onCancel }) {
+  const stateRef = (0, import_react4.useRef)(pttInitial());
+  const keyRef = (0, import_react4.useRef)(false);
+  const elRef = (0, import_react4.useRef)(null);
+  const cbRef = (0, import_react4.useRef)({ onBegin, onSend, onCancel });
+  cbRef.current = { onBegin, onSend, onCancel };
+  const act = (a) => {
+    if (a === "begin") cbRef.current.onBegin();
+    else if (a === "send") cbRef.current.onSend();
+    else if (a === "cancel") cbRef.current.onCancel();
+  };
+  (0, import_react4.useEffect)(
+    () => () => {
+      if (stateRef.current.pointerId !== null || keyRef.current) {
+        stateRef.current.pointerId = null;
+        keyRef.current = false;
+        cbRef.current.onCancel();
+      }
+    },
+    []
+  );
+  (0, import_react4.useEffect)(() => {
+    const el = elRef.current;
+    if (!el) return;
+    const onTouchStart = (ev) => {
+      if (ev.cancelable) ev.preventDefault();
+    };
+    el.addEventListener("touchstart", onTouchStart, { passive: false });
+    return () => el.removeEventListener("touchstart", onTouchStart);
+  }, []);
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+    "button",
+    {
+      ref: elRef,
+      type: "button",
+      "data-dshvm": "ptt",
+      "data-holding": holding ? "true" : "false",
+      "aria-label": t("pttAria"),
+      "aria-pressed": holding,
+      title: t("pttAria"),
+      onPointerDown: (e) => {
+        const a = pttDown(stateRef.current, { pointerId: e.pointerId, clientY: e.clientY, button: e.button, isPrimary: e.isPrimary }, Date.now());
+        if (a === "begin") {
+          ;
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+          e.preventDefault();
+        }
+        act(a);
+      },
+      onPointerMove: (e) => act(pttMove(stateRef.current, { pointerId: e.pointerId, clientY: e.clientY })),
+      onPointerUp: (e) => act(pttUp(stateRef.current, { pointerId: e.pointerId }, Date.now())),
+      onPointerCancel: () => act(pttCancel(stateRef.current)),
+      onLostPointerCapture: () => act(pttCancel(stateRef.current)),
+      onContextMenu: (e) => e.preventDefault(),
+      onKeyDown: (e) => {
+        if (e.key !== " " && e.key !== "Enter" || e.repeat) return;
+        e.preventDefault();
+        if (keyRef.current || stateRef.current.pointerId !== null) return;
+        keyRef.current = true;
+        stateRef.current.startAt = Date.now();
+        cbRef.current.onBegin();
+      },
+      onKeyUp: (e) => {
+        if (e.key !== " " && e.key !== "Enter" || !keyRef.current) return;
+        e.preventDefault();
+        keyRef.current = false;
+        if (Date.now() - stateRef.current.startAt >= 250) cbRef.current.onSend();
+        else cbRef.current.onCancel();
+      },
+      onBlur: () => {
+        if (!keyRef.current) return;
+        keyRef.current = false;
+        cbRef.current.onCancel();
+      },
+      style: {
+        position: "fixed",
+        right: "max(16px, env(safe-area-inset-right))",
+        bottom: "calc(120px + env(safe-area-inset-bottom))",
+        width: SIZE,
+        height: SIZE,
+        borderRadius: "50%",
+        border: "none",
+        zIndex: 2147483e3,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 2,
+        fontSize: 12,
+        fontWeight: 600,
+        color: "#fff",
+        background: holding ? "var(--dsw-alias-state-error-primary, #d93025)" : "var(--dsw-alias-brand-primary, #1a73e8)",
+        boxShadow: holding ? "0 0 0 8px rgba(217,48,37,0.25)" : "0 4px 14px rgba(0,0,0,0.25)",
+        touchAction: "none",
+        userSelect: "none",
+        WebkitUserSelect: "none",
+        WebkitTouchCallout: "none",
+        WebkitTapHighlightColor: "transparent",
+        cursor: "pointer"
+      },
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("svg", { viewBox: "0 0 24 24", width: 30, height: 30, "aria-hidden": "true", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { fill: "currentColor", d: "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            "path",
+            {
+              fill: "currentColor",
+              d: "M17.3 11a.9.9 0 0 0-1.8 0 3.5 3.5 0 0 1-7 0 .9.9 0 0 0-1.8 0 5.3 5.3 0 0 0 4.4 5.2v1.9h-1.7a.9.9 0 0 0 0 1.8h5.2a.9.9 0 0 0 0-1.8h-1.7v-1.9A5.3 5.3 0 0 0 17.3 11Z"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { "aria-hidden": "true", children: holding ? t("releaseToSend") : t("holdToTalk") }),
+        holding && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { "aria-hidden": "true", style: { fontSize: 10, fontWeight: 400, opacity: 0.9 }, children: t("pttCancelHint") })
+      ]
+    }
+  );
+}
+
+// src/client.tsx
+var import_jsx_runtime5 = require("react/jsx-runtime");
 var isSpeechTrueCount = 0;
 var interruptFirstAt = 0;
 var isSpeechFalseRun = 0;
@@ -8267,7 +8512,7 @@ function apply(ctx) {
   const activity = { declared: false, mounted: 0, listeners: /* @__PURE__ */ new Set() };
   const activityChanged = () => activity.listeners.forEach((fn) => fn());
   const ActivityMic = (props) => {
-    (0, import_react4.useEffect)(() => {
+    (0, import_react5.useEffect)(() => {
       activity.mounted++;
       activityChanged();
       return () => {
@@ -8278,8 +8523,8 @@ function apply(ctx) {
     return React2.createElement(MicButton, props);
   };
   const RightMic = (props) => {
-    const [show, setShow] = (0, import_react4.useState)(() => !activity.declared);
-    (0, import_react4.useEffect)(() => {
+    const [show, setShow] = (0, import_react5.useState)(() => !activity.declared);
+    (0, import_react5.useEffect)(() => {
       let timer;
       const evaluate = () => {
         clearTimeout(timer);
@@ -9741,7 +9986,7 @@ var styleRefCount = 0;
 var styleEl = null;
 var VOICE_CSS_ATTR = "data-dshvm-css";
 function useVoiceCss() {
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     styleRefCount++;
     if (!styleEl) {
       document.head.querySelectorAll?.(`style[${VOICE_CSS_ATTR}]`).forEach?.((n) => n.remove());
@@ -9875,11 +10120,11 @@ function MicMenu({
 }) {
   const modeGroupId = React2.useId();
   const readGroupId = React2.useId();
-  const [snap, setSnap] = (0, import_react4.useState)(() => scope.getSnapshot());
-  (0, import_react4.useEffect)(() => scope.subscribe(() => setSnap({ ...scope.getSnapshot() })), [scope]);
-  const menuRef = (0, import_react4.useRef)(null);
-  const [adj, setAdj] = (0, import_react4.useState)(null);
-  (0, import_react4.useEffect)(() => {
+  const [snap, setSnap] = (0, import_react5.useState)(() => scope.getSnapshot());
+  (0, import_react5.useEffect)(() => scope.subscribe(() => setSnap({ ...scope.getSnapshot() })), [scope]);
+  const menuRef = (0, import_react5.useRef)(null);
+  const [adj, setAdj] = (0, import_react5.useState)(null);
+  (0, import_react5.useEffect)(() => {
     const id = requestAnimationFrame(() => {
       const el = menuRef.current;
       if (!el) return;
@@ -9900,7 +10145,7 @@ function MicMenu({
     });
     return () => cancelAnimationFrame(id);
   }, []);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     menuRef.current?.querySelector("button")?.focus();
     const onDown = (e) => {
       if (e.target instanceof Node) {
@@ -9956,11 +10201,11 @@ function MicMenu({
     ...below ? { top: r ? Math.round(r.bottom + 8) : 96 } : { bottom: Math.round(vh - r.top + 8) },
     ...adj && (adj.dx !== 0 || adj.dy !== 0) ? { transform: `translate(${adj.dx}px, ${adj.dy}px)` } : null
   };
-  const item = (role2, checked, label, onPick) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("button", { type: "button", role: role2, "aria-checked": checked, className: "dshvm-menu-item", onClick: onPick, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: label }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dshvm-menu-check", "aria-hidden": "true", children: checked ? "\u2713" : "" })
+  const item = (role2, checked, label, onPick) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("button", { type: "button", role: role2, "aria-checked": checked, className: "dshvm-menu-item", onClick: onPick, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: label }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshvm-menu-check", "aria-hidden": "true", children: checked ? "\u2713" : "" })
   ] }, label);
-  const action = (key, label, onPick, disabled = false) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", role: "menuitem", className: "dshvm-menu-item", disabled, onClick: onPick, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: label }) }, key);
+  const action = (key, label, onPick, disabled = false) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", role: "menuitem", className: "dshvm-menu-item", disabled, onClick: onPick, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: label }) }, key);
   const set2 = (field, value) => {
     void Promise.resolve(scope.set(field, value)).then((ok) => {
       if (ok !== false && (field === "mode" || field === "autoSend")) {
@@ -9973,25 +10218,25 @@ function MicMenu({
   };
   const mode = v.mode === "hold" || v.mode === "once" ? v.mode : "toggle";
   const read = v.readAloud === "always" || v.readAloud === "off" ? v.readAloud : "voice";
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { ref: menuRef, className: "dshvm-menu", role: "menu", "aria-label": t("stateVoiceMode"), style: pos, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { role: "group", "aria-labelledby": modeGroupId, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { id: modeGroupId, className: "dshvm-menu-label", children: t("modeLabel") }),
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { ref: menuRef, className: "dshvm-menu", role: "menu", "aria-label": t("stateVoiceMode"), style: pos, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { role: "group", "aria-labelledby": modeGroupId, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { id: modeGroupId, className: "dshvm-menu-label", children: t("modeLabel") }),
       ["toggle", "hold", "once"].map(
         (m) => item("menuitemradio", mode === m, t(m === "toggle" ? "modeToggle" : m === "hold" ? "modeHold" : "modeOnce"), () => set2("mode", m))
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { role: "group", "aria-labelledby": readGroupId, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { id: readGroupId, className: "dshvm-menu-label", children: t("readAloudLabel") }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { role: "group", "aria-labelledby": readGroupId, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { id: readGroupId, className: "dshvm-menu-label", children: t("readAloudLabel") }),
       ["voice", "always", "off"].map(
         (m) => item("menuitemradio", read === m, t(m === "voice" ? "readAloudVoice" : m === "always" ? "readAloudAlways" : "readAloudOff"), () => set2("readAloud", m))
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
     item("menuitemcheckbox", v.showCaptions !== false, t("showCaptionsLabel"), () => set2("showCaptions", v.showCaptions === false)),
     item("menuitemcheckbox", v.showStatusBar !== false, t("showStatusBarLabel"), () => set2("showStatusBar", v.showStatusBar === false)),
     item("menuitemcheckbox", v.autoSend !== false, t("autoSendLabel"), () => set2("autoSend", v.autoSend === false)),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
     action("replay-last", t("replayLastLabel"), onReplayLast, !canReplay || read === "off"),
     action("replay-turn", t("replayTurnLabel"), onReplayTurn, !canReplayTurn || read === "off")
   ] });
@@ -10005,36 +10250,36 @@ function MicButton({
   inputActions
 }) {
   useLang();
-  const [local, setLocal] = (0, import_react4.useState)("off");
-  const localRef = (0, import_react4.useRef)("off");
-  const sidRef = (0, import_react4.useRef)(sessionId);
-  const prevSidRef = (0, import_react4.useRef)(sessionId);
-  const engineRef = (0, import_react4.useRef)(null);
-  const micReadyRef = (0, import_react4.useRef)(false);
-  const hostEnteredRef = (0, import_react4.useRef)(false);
-  const enterEpochRef = (0, import_react4.useRef)(0);
-  const actionsRef = (0, import_react4.useRef)(inputActions);
-  const submitTimerRef = (0, import_react4.useRef)(null);
-  const autoSendTimerRef = (0, import_react4.useRef)(null);
-  const idleTimerRef = (0, import_react4.useRef)(null);
-  const idleWarnTimerRef = (0, import_react4.useRef)(null);
-  const idleWarnActiveRef = (0, import_react4.useRef)(false);
-  const idleClearErrorRef = (0, import_react4.useRef)(null);
-  const idleUserActivityAtRef = (0, import_react4.useRef)(Date.now());
-  const runningRef = (0, import_react4.useRef)(false);
-  const mountedRef = (0, import_react4.useRef)(true);
-  const holdCtrlRef = (0, import_react4.useRef)(false);
-  const manualHoldRef = (0, import_react4.useRef)(false);
-  const breakRef = (0, import_react4.useRef)(null);
-  const pausedForHiddenRef = (0, import_react4.useRef)(false);
-  const hiddenFlushRef = (0, import_react4.useRef)(null);
-  const focusOwnerRef = (0, import_react4.useRef)(null);
+  const [local, setLocal] = (0, import_react5.useState)("off");
+  const localRef = (0, import_react5.useRef)("off");
+  const sidRef = (0, import_react5.useRef)(sessionId);
+  const prevSidRef = (0, import_react5.useRef)(sessionId);
+  const engineRef = (0, import_react5.useRef)(null);
+  const micReadyRef = (0, import_react5.useRef)(false);
+  const hostEnteredRef = (0, import_react5.useRef)(false);
+  const enterEpochRef = (0, import_react5.useRef)(0);
+  const actionsRef = (0, import_react5.useRef)(inputActions);
+  const submitTimerRef = (0, import_react5.useRef)(null);
+  const autoSendTimerRef = (0, import_react5.useRef)(null);
+  const idleTimerRef = (0, import_react5.useRef)(null);
+  const idleWarnTimerRef = (0, import_react5.useRef)(null);
+  const idleWarnActiveRef = (0, import_react5.useRef)(false);
+  const idleClearErrorRef = (0, import_react5.useRef)(null);
+  const idleUserActivityAtRef = (0, import_react5.useRef)(Date.now());
+  const runningRef = (0, import_react5.useRef)(false);
+  const mountedRef = (0, import_react5.useRef)(true);
+  const holdCtrlRef = (0, import_react5.useRef)(false);
+  const manualHoldRef = (0, import_react5.useRef)(false);
+  const breakRef = (0, import_react5.useRef)(null);
+  const pausedForHiddenRef = (0, import_react5.useRef)(false);
+  const hiddenFlushRef = (0, import_react5.useRef)(null);
+  const focusOwnerRef = (0, import_react5.useRef)(null);
   if (focusOwnerRef.current === null) focusOwnerRef.current = `mic-${++focusOwnerSeq}`;
   const focusOwner = focusOwnerRef.current;
-  const onceRef = (0, import_react4.useRef)(null);
-  const [onceWaiting, setOnceWaiting] = (0, import_react4.useState)(false);
-  const [onceEnding, setOnceEnding] = (0, import_react4.useState)(false);
-  const toggleHistRef = (0, import_react4.useRef)([]);
+  const onceRef = (0, import_react5.useRef)(null);
+  const [onceWaiting, setOnceWaiting] = (0, import_react5.useState)(false);
+  const [onceEnding, setOnceEnding] = (0, import_react5.useState)(false);
+  const toggleHistRef = (0, import_react5.useRef)([]);
   const bootNow = () => bus.ui.boot ?? {
     basePath: "/voice-mode",
     silenceMs: 1500,
@@ -10065,9 +10310,9 @@ function MicButton({
     senseVoice: true
   };
   useVoiceCss();
-  const [, bumpUi] = (0, import_react4.useState)(0);
-  const uiKeyRef = (0, import_react4.useRef)("");
-  (0, import_react4.useEffect)(
+  const [, bumpUi] = (0, import_react5.useState)(0);
+  const uiKeyRef = (0, import_react5.useRef)("");
+  (0, import_react5.useEffect)(
     () => bus.subscribe(({ active, ui: u }) => {
       const key = `${active}|${u.state}|${u.error ?? ""}|${u.notice ?? ""}|${u.mode}|${u.wakeWord}|${u.ttsNotice ?? ""}|${u.playing}|${u.turn}|${u.sseDown}|${u.idleWarn}|${u.isSpeech}|${u.boot?.showStatusBar}`;
       if (key === uiKeyRef.current) return;
@@ -10123,6 +10368,7 @@ function MicButton({
         bargeInSalvage: c.bargeInSalvage !== false,
         llmCorrect: c.llmCorrect === true,
         ...c.statusSpeech === true ? { statusSpeech: true } : {},
+        .../* @__PURE__ */ ((m) => m ? { mobile: m } : {})(parseMobileBoot(c.mobile)),
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
         yieldMs: typeof c.yieldMs === "number" && c.yieldMs >= 500 && c.yieldMs <= 3e3 ? c.yieldMs : 1500,
         // 批 B：5 ASR 字段透传（host /config handler 在 c2120d9 已透传 4 字段，本批补 senseVoice + 客户端白名单对齐）。
@@ -10217,7 +10463,7 @@ function MicButton({
       }
     }, idleMs);
   };
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     return bus.subscribe(() => {
       const sid = sidRef.current;
       if (localRef.current !== "on") return;
@@ -10664,7 +10910,8 @@ function MicButton({
           silenceMs,
           basePath,
           // once 的采音/断句/唤醒词与 toggle 完全一致，区别只在定稿后的收尾（见 onSegment）
-          mode: cfg.mode === "hold" ? "hold" : "toggle",
+          // Maya patch E2: with the phone push-to-talk pad the mic records only while the pad is held.
+          mode: cfg.mode === "hold" || resolveMobile(cfg.mobile, touchDeviceOnce()).pushToTalk ? "hold" : "toggle",
           wakeWord: cfg.wakeWord,
           echoGateDb: cfg.echoGateDb,
           // 批 7N（ADR-0006）：打断方式透传——manual 时 handleAudio 仅在 holdActive 期间入流。
@@ -10992,11 +11239,11 @@ function MicButton({
     else if (localRef.current === "off") void enterMode();
     else if (localRef.current === "pending") cancelPending();
   };
-  const toggleRef = (0, import_react4.useRef)(toggle);
+  const toggleRef = (0, import_react5.useRef)(toggle);
   toggleRef.current = toggle;
-  const exitModeRef = (0, import_react4.useRef)(exitMode);
+  const exitModeRef = (0, import_react5.useRef)(exitMode);
   exitModeRef.current = exitMode;
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     const fn = () => {
       void exitModeRef.current("manual");
     };
@@ -11005,10 +11252,10 @@ function MicButton({
       if (exitModeExternal === fn) exitModeExternal = null;
     };
   }, []);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     actionsRef.current = inputActions;
   }, [inputActions]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     const prevSid = prevSidRef.current;
     prevSidRef.current = sessionId;
     sidRef.current = sessionId;
@@ -11026,14 +11273,14 @@ function MicButton({
       }
     }
   }, [sessionId]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     const onChanged = () => {
       void fetchConfig();
     };
     window.addEventListener("dshvm-settings-changed", onChanged);
     return () => window.removeEventListener("dshvm-settings-changed", onChanged);
   }, []);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     const onComposerKey = (e) => {
       const el = e.target;
       const editable = el instanceof HTMLElement && (el.tagName === "TEXTAREA" || el.tagName === "INPUT" || el.isContentEditable);
@@ -11052,9 +11299,9 @@ function MicButton({
     window.addEventListener("keydown", onComposerKey, true);
     return () => window.removeEventListener("keydown", onComposerKey, true);
   }, []);
-  const autoResumeTriedForRef = (0, import_react4.useRef)(null);
-  const autoResumeHintTimerRef = (0, import_react4.useRef)(null);
-  (0, import_react4.useEffect)(() => {
+  const autoResumeTriedForRef = (0, import_react5.useRef)(null);
+  const autoResumeHintTimerRef = (0, import_react5.useRef)(null);
+  (0, import_react5.useEffect)(() => {
     const sid = sessionId;
     if (!sid || sid === autoResumeTriedForRef.current) return;
     autoResumeTriedForRef.current = sid;
@@ -11083,15 +11330,15 @@ function MicButton({
   const useSessionHook = useSession ?? noopSelectorHook;
   const useInputHook = useInput ?? noopSelectorHook;
   const runningSel = useSessionHook((s) => s === void 0 ? void 0 : s.running);
-  const prevRunningRef = (0, import_react4.useRef)(false);
-  (0, import_react4.useEffect)(() => {
+  const prevRunningRef = (0, import_react5.useRef)(false);
+  (0, import_react5.useEffect)(() => {
     runningRef.current = runningSel === true;
     if (runningSel === true && !prevRunningRef.current && sessionId) bus.runStarted(sessionId);
     prevRunningRef.current = runningSel === true;
     checkOnce();
   }, [runningSel]);
-  (0, import_react4.useEffect)(() => bus.subscribe(() => checkOnce()), [bus]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => bus.subscribe(() => checkOnce()), [bus]);
+  (0, import_react5.useEffect)(() => {
     if (!sessionId) return;
     bus.setFocusedSession(sessionId, focusOwner);
     const onVis = () => {
@@ -11103,7 +11350,7 @@ function MicButton({
       bus.setFocusedSession(null, focusOwner);
     };
   }, [bus, sessionId]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -11149,7 +11396,7 @@ function MicButton({
       }
     };
   }, []);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     let ctrlTimer = null;
     let ctrlHoldStart = 0;
     let otherKeyDuringCtrl = false;
@@ -11240,7 +11487,7 @@ function MicButton({
       cancelCtrl();
     };
   }, []);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     const onInput = (e) => {
       const target = e.target;
       if (!target) return;
@@ -11252,8 +11499,8 @@ function MicButton({
     window.addEventListener("input", onInput, true);
     return () => window.removeEventListener("input", onInput, true);
   }, []);
-  const escAtRef = (0, import_react4.useRef)(0);
-  (0, import_react4.useEffect)(() => {
+  const escAtRef = (0, import_react5.useRef)(0);
+  (0, import_react5.useEffect)(() => {
     const onKeyDown = (e) => {
       if (e.key !== "Escape") return;
       if (localRef.current !== "on") return;
@@ -11322,7 +11569,7 @@ function MicButton({
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [bus]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     return bus.subscribe(() => {
       const sid = sidRef.current;
       if (localRef.current === "pending" || localRef.current === "on") {
@@ -11339,23 +11586,23 @@ function MicButton({
   const busy = bus.ui.state === "transcribing" || bus.ui.state === "loading-model";
   const holdMode = bootNow().mode === "hold";
   const liveDraft = useInputHook((s) => s?.draft ?? "") ?? "";
-  const draftRef = (0, import_react4.useRef)("");
+  const draftRef = (0, import_react5.useRef)("");
   draftRef.current = liveDraft;
   const liveQuoteCount = useInputHook((s) => s?.quotes?.length ?? 0) ?? 0;
   const liveAttachCount = useInputHook((s) => s?.attachmentIds?.length ?? 0) ?? 0;
-  const quoteRef = (0, import_react4.useRef)(0);
+  const quoteRef = (0, import_react5.useRef)(0);
   quoteRef.current = liveQuoteCount;
-  const attachRef = (0, import_react4.useRef)(0);
+  const attachRef = (0, import_react5.useRef)(0);
   attachRef.current = liveAttachCount;
-  const lastPartialRef = (0, import_react4.useRef)("");
-  const submitInFlightRef = (0, import_react4.useRef)(false);
-  const correctCycleRef = (0, import_react4.useRef)(0);
-  const statusPassRef = (0, import_react4.useRef)(null);
+  const lastPartialRef = (0, import_react5.useRef)("");
+  const submitInFlightRef = (0, import_react5.useRef)(false);
+  const correctCycleRef = (0, import_react5.useRef)(0);
+  const statusPassRef = (0, import_react5.useRef)(null);
   const livePhase = useInputHook((s) => s?.phase ?? "") ?? "";
-  const phaseRef = (0, import_react4.useRef)("");
+  const phaseRef = (0, import_react5.useRef)("");
   phaseRef.current = livePhase;
-  const [holding, setHolding] = (0, import_react4.useState)(false);
-  (0, import_react4.useEffect)(() => {
+  const [holding, setHolding] = (0, import_react5.useState)(false);
+  (0, import_react5.useEffect)(() => {
     bus.setUi({ holding });
     return () => {
       bus.setUi({ holding: false });
@@ -11370,15 +11617,15 @@ function MicButton({
     // UX：纯聆听态「语音中」与状态不符（并未在说话）→「聆听中」。
     t("buttonListening")
   ) : local === "pending" ? t("entering") : t("voiceBtn");
-  const holdPtrRef = (0, import_react4.useRef)(null);
-  const auxClickRef = (0, import_react4.useRef)(false);
-  const toggleHoldRef = (0, import_react4.useRef)(false);
-  const suppressClickUntilRef = (0, import_react4.useRef)(0);
-  const pendingHoldRef = (0, import_react4.useRef)(false);
-  const pendingHoldReleaseRef = (0, import_react4.useRef)(false);
-  const holdReleaseExitRef = (0, import_react4.useRef)(false);
-  const pressFromOffRef = (0, import_react4.useRef)(false);
-  const holdExitFallbackRef = (0, import_react4.useRef)(null);
+  const holdPtrRef = (0, import_react5.useRef)(null);
+  const auxClickRef = (0, import_react5.useRef)(false);
+  const toggleHoldRef = (0, import_react5.useRef)(false);
+  const suppressClickUntilRef = (0, import_react5.useRef)(0);
+  const pendingHoldRef = (0, import_react5.useRef)(false);
+  const pendingHoldReleaseRef = (0, import_react5.useRef)(false);
+  const holdReleaseExitRef = (0, import_react5.useRef)(false);
+  const pressFromOffRef = (0, import_react5.useRef)(false);
+  const holdExitFallbackRef = (0, import_react5.useRef)(null);
   function clearHoldExit() {
     holdReleaseExitRef.current = false;
     if (holdExitFallbackRef.current) clearTimeout(holdExitFallbackRef.current);
@@ -11395,15 +11642,15 @@ function MicButton({
       }
     }, 25e3);
   }
-  const breakTimerRef = (0, import_react4.useRef)(null);
-  const breakDotsTimerRef = (0, import_react4.useRef)(null);
+  const breakTimerRef = (0, import_react5.useRef)(null);
+  const breakDotsTimerRef = (0, import_react5.useRef)(null);
   const clearBreakTimer = () => {
     if (breakTimerRef.current !== null) {
       clearTimeout(breakTimerRef.current);
       breakTimerRef.current = null;
     }
   };
-  const selectGuardRef = (0, import_react4.useRef)(null);
+  const selectGuardRef = (0, import_react5.useRef)(null);
   const unlockSelection = () => {
     const off = selectGuardRef.current;
     if (!off) return;
@@ -11436,20 +11683,20 @@ function MicButton({
       window.removeEventListener("pointercancel", release, true);
     };
   };
-  (0, import_react4.useEffect)(() => unlockSelection, []);
-  const btnRef = (0, import_react4.useRef)(null);
-  const moreBtnRef = (0, import_react4.useRef)(null);
-  const menuTriggerRef = (0, import_react4.useRef)(null);
-  const touchMenuTimerRef = (0, import_react4.useRef)(null);
-  const touchMenuOpenedRef = (0, import_react4.useRef)(false);
+  (0, import_react5.useEffect)(() => unlockSelection, []);
+  const btnRef = (0, import_react5.useRef)(null);
+  const moreBtnRef = (0, import_react5.useRef)(null);
+  const menuTriggerRef = (0, import_react5.useRef)(null);
+  const touchMenuTimerRef = (0, import_react5.useRef)(null);
+  const touchMenuOpenedRef = (0, import_react5.useRef)(false);
   const clearTouchMenuTimer = () => {
     if (touchMenuTimerRef.current !== null) {
       clearTimeout(touchMenuTimerRef.current);
       touchMenuTimerRef.current = null;
     }
   };
-  (0, import_react4.useEffect)(() => clearTouchMenuTimer, []);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => clearTouchMenuTimer, []);
+  (0, import_react5.useEffect)(() => {
     const el = btnRef.current;
     if (!el) return;
     const onTouchStart = (ev) => {
@@ -11605,12 +11852,40 @@ function MicButton({
     setHolding(false);
     engineRef.current?.endHeld(true);
   };
+  const mobileNow = resolveMobile(bootNow().mobile, touchDeviceOnce());
+  const wakeLockOn = on && mobileNow.wakeLock;
+  (0, import_react5.useEffect)(() => {
+    if (!wakeLockOn) return;
+    const keeper = createWakeLockKeeper(readWakeLockEnv(), (e) => debugLog("wake-lock", { error: String(e) }));
+    keeper.start();
+    return () => keeper.stop();
+  }, [wakeLockOn]);
+  const pttBreakRef = (0, import_react5.useRef)(null);
+  const pttBegin = () => {
+    if (localRef.current !== "on") return;
+    setHolding(true);
+    engineRef.current?.beginHeld();
+    if (bus.ui.playing) {
+      if (pttBreakRef.current) clearTimeout(pttBreakRef.current);
+      pttBreakRef.current = setTimeout(() => {
+        pttBreakRef.current = null;
+        if (bus.ui.playing) void breakRef.current?.();
+      }, 250);
+    }
+  };
+  const pttEnd = (cancel) => {
+    if (pttBreakRef.current) clearTimeout(pttBreakRef.current);
+    pttBreakRef.current = null;
+    setHolding(false);
+    engineRef.current?.endHeld(cancel);
+    if (cancel) bus.setUi({ partial: "" });
+  };
   const statusBarShown = bootNow().showStatusBar !== false;
   const micHint = bus.activeSessionId !== sessionId ? bus.ui.error ?? bus.ui.notice ?? "" : statusBarShown ? "" : bus.ui.error ?? (bus.ui.sseDown ? t("sseReconnect") : null) ?? bus.ui.notice ?? (bus.ui.idleWarn ? t("idleWarn30s") : null) ?? bus.ui.ttsNotice ?? "";
   const micHintInfo = !bus.ui.error && micHint !== "";
   const visual = holding ? "holding" : bus.ui.playing ? "reading" : on && onceEnding ? "ending" : on && onceWaiting ? "waiting" : on ? holdMode ? "hold" : "on" : local === "pending" ? "pending" : "off";
   const eqKind = visual === "reading" ? "out" : visual === "on" || visual === "holding" ? "in" : null;
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     const el = btnRef.current;
     if (!el || !eqKind) return;
     const bars = Array.from(el.querySelectorAll(".dshvm-eq i"));
@@ -11654,14 +11929,14 @@ function MicButton({
     };
   }, [eqKind, bus]);
   const showTimer = on && !statusBarShown && !onceWaiting;
-  const [elapsed, setElapsed] = (0, import_react4.useState)(0);
-  (0, import_react4.useEffect)(() => {
+  const [elapsed, setElapsed] = (0, import_react5.useState)(0);
+  (0, import_react5.useEffect)(() => {
     setElapsed(0);
     if (!showTimer) return;
     const id = setInterval(() => setElapsed((n) => n + 1), 1e3);
     return () => clearInterval(id);
   }, [showTimer]);
-  const [menuOpen, setMenuOpen] = (0, import_react4.useState)(false);
+  const [menuOpen, setMenuOpen] = (0, import_react5.useState)(false);
   const closeMenu = React2.useCallback((refocus) => {
     setMenuOpen(false);
     if (refocus) (menuTriggerRef.current ?? btnRef.current)?.focus();
@@ -11670,9 +11945,9 @@ function MicButton({
   const composerDisp = formatShortcutForDisplay(bootNow().composerShortcut, IS_MAC);
   const shortcutSuffix = shortcutDisp && composerDisp ? t("titleShortcutComposerSuffix", { keys: shortcutDisp, composerKeys: composerDisp }) : shortcutDisp ? t("titleShortcutSuffix", { keys: shortcutDisp }) : composerDisp ? t("titleShortcutSuffix", { keys: composerDisp }) : "";
   const title = bus.ui.error ? String(bus.ui.error) : reading ? t("stopReading") : on ? `${holdMode ? IS_MAC ? t("titleHoldMac") : t("titleHold") : bootNow().mode === "once" ? t("titleOnce") : IS_MAC ? t("titleToggleMac") : t("titleToggle")}${shortcutDisp ? t("titleShortcutSuffix", { keys: shortcutDisp }) : ""}` : `${holdMode ? t("titleEnterHold") : t("titleEnter")}${shortcutSuffix}`;
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dshvm-mic-group", "data-dshvm": "mic-group", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dshvm-mic-group", "data-dshvm": "mic-group", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
         "button",
         {
           type: "button",
@@ -11721,14 +11996,14 @@ function MicButton({
           "aria-expanded": scope ? menuOpen : void 0,
           title,
           children: [
-            visual !== "waiting" && bus.ui.isSpeech === true && on && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dshvm-mic-dot", "data-kind": "vad", title: t("vadDetected") }),
-            bus.ui.error && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dshvm-mic-dot", "data-kind": "error" }),
-            visual === "waiting" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", className: "dshvm-spin", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("circle", { cx: 12, cy: 12, r: 8, fill: "none", stroke: "currentColor", strokeWidth: 2, opacity: 0.25 }),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "M12 4a8 8 0 0 1 8 8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" })
-            ] }) : visual === "ending" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "M5.5 12.5l4.2 4.2 8.8-8.8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }) }) : eqKind ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: eqKind === "out" ? "dshvm-eq dshvm-eq-out" : "dshvm-eq", "aria-hidden": "true", children: (eqKind === "out" ? [6, 10, 14, 10, 6] : [6, 12, 8]).map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("i", { style: { height: h } }, i)) }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { fill: "currentColor", d: "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" }),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            visual !== "waiting" && bus.ui.isSpeech === true && on && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshvm-mic-dot", "data-kind": "vad", title: t("vadDetected") }),
+            bus.ui.error && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshvm-mic-dot", "data-kind": "error" }),
+            visual === "waiting" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", className: "dshvm-spin", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("circle", { cx: 12, cy: 12, r: 8, fill: "none", stroke: "currentColor", strokeWidth: 2, opacity: 0.25 }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M12 4a8 8 0 0 1 8 8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" })
+            ] }) : visual === "ending" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M5.5 12.5l4.2 4.2 8.8-8.8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }) }) : eqKind ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: eqKind === "out" ? "dshvm-eq dshvm-eq-out" : "dshvm-eq", "aria-hidden": "true", children: (eqKind === "out" ? [6, 10, 14, 10, 6] : [6, 12, 8]).map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("i", { style: { height: h } }, i)) }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { fill: "currentColor", d: "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                 "path",
                 {
                   fill: "currentColor",
@@ -11736,7 +12011,7 @@ function MicButton({
                 }
               )
             ] }),
-            showTimer && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dshvm-mic-timer", "aria-hidden": "true", children: [
+            showTimer && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dshvm-mic-timer", "aria-hidden": "true", children: [
               String(Math.floor(elapsed / 60)).padStart(2, "0"),
               ":",
               String(elapsed % 60).padStart(2, "0")
@@ -11744,7 +12019,7 @@ function MicButton({
           ]
         }
       ),
-      scope && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      scope && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
         "button",
         {
           ref: moreBtnRef,
@@ -11760,15 +12035,16 @@ function MicButton({
             menuTriggerRef.current = moreBtnRef.current;
             setMenuOpen((o) => !o);
           },
-          children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("svg", { viewBox: "0 0 16 16", width: 14, height: 14, "aria-hidden": "true", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("circle", { cx: 3.5, cy: 8, r: 1.3, fill: "currentColor" }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("circle", { cx: 8, cy: 8, r: 1.3, fill: "currentColor" }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("circle", { cx: 12.5, cy: 8, r: 1.3, fill: "currentColor" })
+          children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("svg", { viewBox: "0 0 16 16", width: 14, height: 14, "aria-hidden": "true", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("circle", { cx: 3.5, cy: 8, r: 1.3, fill: "currentColor" }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("circle", { cx: 8, cy: 8, r: 1.3, fill: "currentColor" }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("circle", { cx: 12.5, cy: 8, r: 1.3, fill: "currentColor" })
           ] })
         }
       )
     ] }),
-    menuOpen && scope && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    on && mobileNow.pushToTalk && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PushToTalkPad, { holding, onBegin: pttBegin, onSend: () => pttEnd(false), onCancel: () => pttEnd(true) }),
+    menuOpen && scope && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       MicMenu,
       {
         scope,
@@ -11787,7 +12063,7 @@ function MicButton({
         canReplayTurn: bus.canReplayTurn()
       }
     ),
-    micHint && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    micHint && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "span",
       {
         "data-dshvm": "mic-hint",
@@ -11813,12 +12089,12 @@ function MicButton({
 }
 function VoiceStatusBar({ bus, sessionId }) {
   useLang();
-  const [b, setB] = (0, import_react4.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
-  const [elapsedSec, setElapsedSec] = (0, import_react4.useState)(0);
-  (0, import_react4.useEffect)(() => {
+  const [b, setB] = (0, import_react5.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
+  const [elapsedSec, setElapsedSec] = (0, import_react5.useState)(0);
+  (0, import_react5.useEffect)(() => {
     return bus.subscribe(setB);
   }, [bus]);
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     if (b.active !== sessionId) {
       setElapsedSec(0);
       return;
@@ -11846,8 +12122,8 @@ function VoiceStatusBar({ bus, sessionId }) {
       bus.setNotice(t("diagCopyFailed"));
     }
   };
-  const [transcribingSec, setTranscribingSec] = (0, import_react4.useState)(0);
-  (0, import_react4.useEffect)(() => {
+  const [transcribingSec, setTranscribingSec] = (0, import_react5.useState)(0);
+  (0, import_react5.useEffect)(() => {
     if (b.ui.state !== "transcribing") {
       setTranscribingSec(0);
       return;
@@ -11856,7 +12132,7 @@ function VoiceStatusBar({ bus, sessionId }) {
     return () => clearInterval(id);
   }, [b.ui.state]);
   const isActive = b.active === sessionId;
-  if (!isActive || b.ui.boot?.showStatusBar === false) return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_jsx_runtime4.Fragment, {});
+  if (!isActive || b.ui.boot?.showStatusBar === false) return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_jsx_runtime5.Fragment, {});
   const manualBargeIn = b.ui.boot?.bargeInMode === "manual" || b.ui.bargeInDetectFallback === true;
   const stateText = b.ui.state === "loading-model" ? t("loadingModel") : b.ui.state === "transcribing" ? transcribingSec >= 2 ? t("recognizingSec").replace("{sec}", String(transcribingSec)) : t("recognizing") : b.ui.holding ? t("barHolding") : b.ui.state === "wake" ? t("sayWake").replace("{wake}", b.ui.wakeWord || t("wakeWord")) : b.ui.state === "speech" ? b.ui.mode === "hold" ? t("holdDots") : t("listening") : b.ui.playing ? manualBargeIn ? IS_MAC ? t("readingManualMac") : t("readingManual") : t("reading") : b.ui.turn === "agent-speaking" ? b.ui.ttsNotice || t("thinking") : b.ui.mode === "hold" ? IS_MAC ? t("barHoldMac") : t("barHold") : b.ui.mode === "once" ? t("barOnce") : t("barListening");
   const bars = Array.from({ length: WAVE_BARS }, (_, i) => b.ui.levels[i] ?? 0);
@@ -11890,7 +12166,7 @@ function VoiceStatusBar({ bus, sessionId }) {
   const displayText = b.ui.error ? b.ui.error : b.ui.sseDown ? t("sseReconnect") : b.ui.state === "loading-model" || b.ui.model ? b.ui.model ? `${t("loadingModel")} ${b.ui.model.file} ${b.ui.model.percent}%` : stateText : b.ui.holding ? b.ui.preview || b.ui.partial || stateText : b.ui.notice ? b.ui.notice : b.ui.idleWarn ? t("idleWarn30s") : b.ui.playing || b.ui.turn === "agent-speaking" ? stateText : b.ui.state === "wake" && b.ui.partial ? `${stateText} \xB7 ${b.ui.partial}` : b.ui.preview || b.ui.partial ? b.ui.preview || b.ui.partial : b.ui.ttsNotice ? b.ui.ttsNotice : stateText;
   const showAecBadge = b.ui.aecOff === true && b.ui.boot?.bargeInMode !== "manual";
   const hasBadges = b.ui.isSpeech === true || Boolean(b.ui.ttsNotice) || showAecBadge;
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
     "div",
     {
       "data-dshvm": "statusbar",
@@ -11911,8 +12187,8 @@ function VoiceStatusBar({ bus, sessionId }) {
         minWidth: 0
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0, flexWrap: "nowrap" }, children: [
-          botBars.some((v) => v > 0) && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0, flexWrap: "nowrap" }, children: [
+          botBars.some((v) => v > 0) && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "span",
             {
               "aria-hidden": "true",
@@ -11924,7 +12200,7 @@ function VoiceStatusBar({ bus, sessionId }) {
                 height: 14,
                 flexShrink: 0
               },
-              children: botBars.map((v, i) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              children: botBars.map((v, i) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                 "span",
                 {
                   className: "dshvm-bar-bot",
@@ -11938,7 +12214,7 @@ function VoiceStatusBar({ bus, sessionId }) {
               ))
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { "aria-hidden": "true", style: { display: "inline-flex", alignItems: "flex-end", gap: 2, height: 14, flexShrink: 0 }, children: bars.map((v, i) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "aria-hidden": "true", style: { display: "inline-flex", alignItems: "flex-end", gap: 2, height: 14, flexShrink: 0 }, children: bars.map((v, i) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "span",
             {
               className: "dshvm-bar",
@@ -11950,7 +12226,7 @@ function VoiceStatusBar({ bus, sessionId }) {
             },
             i
           )) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "span",
             {
               "data-dshvm": "status-text",
@@ -11968,7 +12244,7 @@ function VoiceStatusBar({ bus, sessionId }) {
               children: b.ui.error || (b.ui.sseDown ? t("sseReconnect") : "") || b.ui.notice || (b.ui.idleWarn ? t("idleWarn30s") : "") || (b.ui.state === "transcribing" ? t("recognizing") : stateText)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "span",
             {
               "aria-hidden": "true",
@@ -11981,7 +12257,7 @@ function VoiceStatusBar({ bus, sessionId }) {
               children: displayText
             }
           ),
-          elapsedSec > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+          elapsedSec > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
             "span",
             {
               "aria-hidden": "true",
@@ -12003,7 +12279,7 @@ function VoiceStatusBar({ bus, sessionId }) {
               ]
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "button",
             {
               type: "button",
@@ -12024,7 +12300,7 @@ function VoiceStatusBar({ bus, sessionId }) {
               children: t("diagCopy")
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "button",
             {
               type: "button",
@@ -12047,8 +12323,8 @@ function VoiceStatusBar({ bus, sessionId }) {
             }
           )
         ] }),
-        hasBadges && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }, children: [
-          b.ui.isSpeech === true && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        hasBadges && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }, children: [
+          b.ui.isSpeech === true && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "span",
             {
               "aria-hidden": "true",
@@ -12066,7 +12342,7 @@ function VoiceStatusBar({ bus, sessionId }) {
               children: t("vadDetected")
             }
           ),
-          b.ui.ttsNotice && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          b.ui.ttsNotice && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "span",
             {
               "aria-hidden": "true",
@@ -12087,7 +12363,7 @@ function VoiceStatusBar({ bus, sessionId }) {
               children: b.ui.ttsNotice
             }
           ),
-          showAecBadge && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          showAecBadge && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "span",
             {
               "aria-hidden": "true",
@@ -12109,7 +12385,7 @@ function VoiceStatusBar({ bus, sessionId }) {
             }
           )
         ] }),
-        telParts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        telParts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
           "div",
           {
             "aria-hidden": "true",
@@ -12130,19 +12406,19 @@ function VoiceStatusBar({ bus, sessionId }) {
 }
 function VoiceOverlay({ bus }) {
   useLang();
-  const [b, setB] = (0, import_react4.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
-  const [expanded, setExpanded] = (0, import_react4.useState)(false);
-  (0, import_react4.useEffect)(() => {
+  const [b, setB] = (0, import_react5.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
+  const [expanded, setExpanded] = (0, import_react5.useState)(false);
+  (0, import_react5.useEffect)(() => {
     return bus.subscribe(setB);
   }, [bus]);
   const visible = (b.ui.playing || b.ui.captionLinger === true) && b.ui.boot?.showCaptions !== false;
-  (0, import_react4.useEffect)(() => {
+  (0, import_react5.useEffect)(() => {
     if (!visible && expanded) {
       setExpanded(false);
       bus.holdCaptionLinger(false);
     }
   }, [visible, expanded, bus]);
-  if (!visible) return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_jsx_runtime4.Fragment, {});
+  if (!visible) return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_jsx_runtime5.Fragment, {});
   const history = b.ui.captionHistory ?? [];
   const pastItems = history.length > 1 ? history.slice(0, -1) : [];
   const currentText = b.ui.playingCaption ?? history[history.length - 1] ?? t("reading");
@@ -12157,7 +12433,7 @@ function VoiceOverlay({ bus }) {
     flexShrink: 0,
     pointerEvents: "auto"
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
     "div",
     {
       "data-dshvm": "caption-overlay",
@@ -12192,7 +12468,7 @@ function VoiceOverlay({ bus }) {
         animation: "dshvm-fadein 0.25s ease"
       },
       children: [
-        expanded && pastItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        expanded && pastItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
           "div",
           {
             "data-dshvm": "caption-history",
@@ -12208,11 +12484,11 @@ function VoiceOverlay({ bus }) {
               fontSize: "0.92em",
               color: "var(--dsw-alias-label-secondary, var(--dsw-alias-label-tertiary))"
             },
-            children: pastItems.map((line, idx) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { overflowWrap: "anywhere", wordBreak: "break-word", lineHeight: 1.45 }, children: line }, idx))
+            children: pastItems.map((line, idx) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { overflowWrap: "anywhere", wordBreak: "break-word", lineHeight: 1.45 }, children: line }, idx))
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, overflowY: "auto", overscrollBehavior: "contain" }, children: [
-          b.ui.playing && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { "aria-hidden": "true", style: { display: "inline-flex", alignItems: "flex-end", gap: 2, height: 12, flexShrink: 0 }, children: [0, 1, 2].map((i) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, overflowY: "auto", overscrollBehavior: "contain" }, children: [
+          b.ui.playing && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "aria-hidden": "true", style: { display: "inline-flex", alignItems: "flex-end", gap: 2, height: 12, flexShrink: 0 }, children: [0, 1, 2].map((i) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "span",
             {
               className: "dshvm-eq-bar",
@@ -12227,7 +12503,7 @@ function VoiceOverlay({ bus }) {
             },
             i
           )) }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "span",
             {
               role: "status",
@@ -12245,7 +12521,7 @@ function VoiceOverlay({ bus }) {
             },
             currentText
           ),
-          pastItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          pastItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "button",
             {
               type: "button",
@@ -12260,7 +12536,7 @@ function VoiceOverlay({ bus }) {
               children: expanded ? t("captionHistoryHide") : t("captionHistoryOpen", { count: pastItems.length })
             }
           ),
-          b.ui.playing ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          b.ui.playing ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "button",
             {
               type: "button",
@@ -12269,7 +12545,7 @@ function VoiceOverlay({ bus }) {
               style: pillBtnStyle,
               children: t("skipReading")
             }
-          ) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          ) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "button",
             {
               type: "button",

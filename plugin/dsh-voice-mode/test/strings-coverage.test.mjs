@@ -103,7 +103,7 @@ t('所有 descXxx 引用都在词典（漏 = 行下显示键名）', () => {
 // ── 所有 t()/tr()/tk() 字面量键存在 ───────────────────────────────────────────
 console.log('词典键引用')
 t('client / settings-form / voice-labels / error-text / i18n 中 t()/tr()/tk() 的字面量键都存在', () => {
-  const files = ['client.tsx', 'settings-form.tsx', 'voice-labels.ts', 'error-text.ts', 'i18n.ts', 'maya-access-form.tsx']
+  const files = ['client.tsx', 'settings-form.tsx', 'voice-labels.ts', 'error-text.ts', 'i18n.ts', 'maya-access-form.tsx', 'mobile-ptt.tsx']
   const bad = []
   for (const f of files) {
     const src = read(f)

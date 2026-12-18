@@ -484,6 +484,18 @@ export interface Config {
   talker: TalkerConfig
   turnSummary: TurnSummaryConfig
 }
+
+/** Maya patch E2: phone push-to-talk pad and screen wake lock ('auto' = touch devices, only with remote ASR on). */
+export interface MobileConfig {
+  pushToTalk: boolean | 'auto'
+  wakeLock: boolean | 'auto'
+}
+
+export declare const MobileSchema: z<MobileConfig>
+
+export interface Config {
+  mobile: MobileConfig
+}
 `
 {
   const dtsOut = join(outdir, 'index.d.ts')

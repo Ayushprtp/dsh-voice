@@ -73,6 +73,13 @@ export function readDeviceEnv(): DeviceEnv {
   return { coarsePointer: coarse, maxTouchPoints: g.navigator?.maxTouchPoints ?? 0, userAgent: g.navigator?.userAgent ?? '' }
 }
 
+let touchCache: boolean | undefined
+/** Device kind read once per page (it does not change while the page is open). */
+export function touchDeviceOnce(): boolean {
+  if (touchCache === undefined) touchCache = isTouchDevice(readDeviceEnv())
+  return touchCache
+}
+
 export function resolveMobile(boot: MobileBoot | undefined, touch: boolean): { pushToTalk: boolean; wakeLock: boolean } {
   const on = (f: MobileFlag | undefined): boolean => f === true || (f === 'touch' && touch)
   return { pushToTalk: on(boot?.pushToTalk), wakeLock: on(boot?.wakeLock) }
