@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "9b3982b";
+globalThis.__DSHVM_BUILD_TAG__ = "4c2f3c0";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -3537,7 +3537,7 @@ var ProgressSpeaker = class {
   state(sessionId) {
     let s = this.sessions.get(sessionId);
     if (!s) {
-      s = { lastAt: Number.NEGATIVE_INFINITY, count: 0, stepTools: /* @__PURE__ */ new Set(), still: null };
+      s = { lastAt: Number.NEGATIVE_INFINITY, count: 0, stepTools: /* @__PURE__ */ new Set(), still: null, stepGen: 0, stepSpoke: false };
       this.sessions.set(sessionId, s);
     }
     return s;
@@ -3554,6 +3554,19 @@ var ProgressSpeaker = class {
     if (!s) return;
     this.clearStill(s);
     s.stepTools.clear();
+    s.stepGen += 1;
+    s.stepSpoke = false;
+  }
+  /** The model produced spoken text in the current step. */
+  onText(sessionId) {
+    const s = this.sessions.get(sessionId);
+    if (s) s.stepSpoke = true;
+    else this.state(sessionId).stepSpoke = true;
+  }
+  /** A line queued now is stale once the next step starts (the tool returned) or the turn ended. */
+  staleCheck(sessionId, s) {
+    const gen = s.stepGen;
+    return () => this.sessions.get(sessionId) !== s || s.stepGen !== gen;
   }
   /** The model emitted a tool call (may be called repeatedly for the same call's deltas). */
   onToolCall(sessionId, toolName, canSpeak) {
@@ -3568,10 +3581,10 @@ var ProgressSpeaker = class {
     const label = spokenToolLabel(toolName, c.labels);
     const tpl = this.templates(sessionId, c);
     const t = this.now();
-    if (s.count < c.maxPerTurn && t - s.lastAt >= c.minGapMs && canSpeak()) {
+    if (!s.stepSpoke && s.count < c.maxPerTurn && t - s.lastAt >= c.minGapMs && canSpeak()) {
       s.lastAt = t;
       s.count += 1;
-      this.sink.enqueue(sessionId, tpl.start.replaceAll("{tool}", label));
+      this.sink.enqueue(sessionId, tpl.start.replaceAll("{tool}", label), this.staleCheck(sessionId, s));
     }
     this.clearStill(s);
     if (c.stillAfterMs > 0) {
@@ -3580,7 +3593,7 @@ var ProgressSpeaker = class {
         if (s.count < c.maxPerTurn && canSpeak()) {
           s.lastAt = this.now();
           s.count += 1;
-          this.sink.enqueue(sessionId, tpl.still.replaceAll("{tool}", label));
+          this.sink.enqueue(sessionId, tpl.still.replaceAll("{tool}", label), this.staleCheck(sessionId, s));
         }
       }, c.stillAfterMs);
       s.still.unref?.();
@@ -7369,7 +7382,7 @@ var TtsQueue = class {
    */
   closed = false;
   /** 为某会话入队一句；若泵空闲则启动。 */
-  enqueue(sessionId, text) {
+  enqueue(sessionId, text, isStale) {
     if (this.closed) return;
     if (this.awaitTurnEnd) this.openTurns.add(sessionId);
     let q = this.queues.get(sessionId);
@@ -7381,7 +7394,7 @@ var TtsQueue = class {
       console.warn("[dsh-voice-mode] TTS queue overflow, dropping oldest sentence");
       q.pending.shift();
     }
-    q.pending.push({ text, epoch: q.epoch });
+    q.pending.push(isStale ? { text, epoch: q.epoch, isStale } : { text, epoch: q.epoch });
     void this.pump(sessionId, q);
   }
   /**
@@ -7417,6 +7430,7 @@ var TtsQueue = class {
       while (q.pending.length > 0) {
         if (this.closed) break;
         const item = q.pending.shift();
+        if (item.isStale?.()) continue;
         const synthText = this.toSpeech(sessionId, item.text);
         const MAX_SYNTH_ATTEMPTS = 3;
         const startedAt = Date.now();
@@ -8155,6 +8169,8 @@ var en = {
   callMicMuted: "Mic muted",
   callSpeakerMuted: "Speaker muted (replies stay on screen)",
   callServerLabel: "DGX",
+  callHideCaptions: "Hide captions",
+  callShowCaptions: "Show captions",
   diagCopied: "Diagnostics copied",
   diagCopyFailed: "Copy failed (clipboard rejected by browser)",
   sessionExpired: "Voice session expired, reconnecting\u2026",
@@ -14142,6 +14158,7 @@ async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, spea
     for await (const chunk of inner) {
       observer?.chunk(chunk);
       if (chunk.type === "text-delta" && chunk.text) {
+        progress?.onText?.(sessionId);
         if (!firstTokenBroadcast) {
           firstTokenBroadcast = true;
           broadcast("latency", { sessionId, stage: "first-llm-token" });

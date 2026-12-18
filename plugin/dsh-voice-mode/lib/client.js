@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "9b3982b";
+globalThis.__DSHVM_BUILD_TAG__ = "4c2f3c0";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -1637,6 +1637,10 @@ function createAsrEngine(config, sessionId) {
   let echoPeak = 0;
   const handleAudio = (raw) => {
     if (!active || inFlush) return;
+    if (micMuted) {
+      for (const fn of levelListeners) fn(0);
+      return;
+    }
     const playingNow = config.isPlaying?.() ?? false;
     if (runtimeBargeInMode === "manual" && !holdActive && playingNow) {
       if (state === "wake" && segment.length > 0) clearWakeSegment();
@@ -2730,6 +2734,8 @@ var zh = {
   callMicMuted: "\u9EA6\u514B\u98CE\u5DF2\u9759\u97F3",
   callSpeakerMuted: "\u626C\u58F0\u5668\u5DF2\u9759\u97F3\uFF08\u56DE\u590D\u4ECD\u5728\u5C4F\u5E55\u4E0A\uFF09",
   callServerLabel: "DGX",
+  callHideCaptions: "\u9690\u85CF\u5B57\u5E55",
+  callShowCaptions: "\u663E\u793A\u5B57\u5E55",
   diagCopied: "\u8BCA\u65AD\u4FE1\u606F\u5DF2\u590D\u5236",
   diagCopyFailed: "\u590D\u5236\u5931\u8D25\uFF08\u6D4F\u89C8\u5668\u62D2\u7EDD\u4E86\u526A\u8D34\u677F\uFF09",
   sessionExpired: "\u8BED\u97F3\u4F1A\u8BDD\u5DF2\u65AD\u5F00\uFF0C\u6B63\u5728\u91CD\u8FDE\u2026",
@@ -3356,6 +3362,8 @@ var en = {
   callMicMuted: "Mic muted",
   callSpeakerMuted: "Speaker muted (replies stay on screen)",
   callServerLabel: "DGX",
+  callHideCaptions: "Hide captions",
+  callShowCaptions: "Show captions",
   diagCopied: "Diagnostics copied",
   diagCopyFailed: "Copy failed (clipboard rejected by browser)",
   sessionExpired: "Voice session expired, reconnecting\u2026",
@@ -10950,6 +10958,14 @@ var BUILD_TAG = (() => {
   return typeof v === "string" && v ? v : "unknown";
 })();
 var TELEMETRY_FLAG = "dsh-voice-mode.telemetry";
+var CAPTIONS_HIDDEN_KEY = "dshvm-captions-hidden";
+var readCaptionsHidden = () => {
+  try {
+    return localStorage.getItem(CAPTIONS_HIDDEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
 var telemetryEnabled = (() => {
   try {
     return typeof localStorage !== "undefined" && localStorage.getItem(TELEMETRY_FLAG) === "1";
@@ -11617,6 +11633,7 @@ function createVoiceBus(basePath = BASE_PATH6, ctx, replayLimits) {
     partial: "",
     levels: [],
     botLevels: [],
+    captionsHidden: readCaptionsHidden(),
     error: null,
     playingCaption: null,
     captionHistory: [],
@@ -12587,6 +12604,14 @@ function createVoiceBus(basePath = BASE_PATH6, ctx, replayLimits) {
     setMicMuted(m) {
       setUi({ micMuted: m });
     },
+    setCaptionsHidden(h) {
+      try {
+        if (h) localStorage.setItem(CAPTIONS_HIDDEN_KEY, "1");
+        else localStorage.removeItem(CAPTIONS_HIDDEN_KEY);
+      } catch {
+      }
+      setUi({ captionsHidden: h });
+    },
     sessionAction(reply, currentId) {
       return runSessionAction(ctx, reply, currentId, {
         pickTarget: t("routerPickTarget"),
@@ -12753,6 +12778,14 @@ html.dshvm-holding, html.dshvm-holding * {
 .dshvm-eq i { display: block; width: 3px; border-radius: 2px; background: currentColor; }
 .dshvm-eq-out { gap: 1.5px; }
 .dshvm-eq-out i { width: 2px; }
+/* Call UI: small live orb inside the composer voice button. */
+.dshvm-mini-orb { display: block; width: 18px; height: 18px; border-radius: 999px; pointer-events: none;
+  background: conic-gradient(from 0deg, #4f7cff, #8fb6ff, #b9a4ff, #5fe0d0, #4f7cff);
+  box-shadow: 0 0 8px rgba(79, 124, 255, 0.55); animation: dshvm-mini-orb 2.4s linear infinite; }
+.dshvm-mini-orb[data-speaking] { background: conic-gradient(from 0deg, #ff7a2f, #ffb36b, #ff5f8f, #ff7a2f);
+  box-shadow: 0 0 10px rgba(255, 122, 47, 0.6); animation-duration: 1.2s; }
+@keyframes dshvm-mini-orb { 0% { transform: rotate(0deg) scale(0.88) } 50% { transform: rotate(180deg) scale(1) } 100% { transform: rotate(360deg) scale(0.88) } }
+@media (prefers-reduced-motion: reduce) { .dshvm-mini-orb { animation: none } }
 .dshvm-mic-dot { position: absolute; top: 0; width: 7px; height: 7px; border-radius: 999px; pointer-events: none;
   box-shadow: 0 0 0 2px var(--dsw-specific-input-major, transparent); }
 .dshvm-mic-dot[data-kind="vad"] { right: 0; background: var(--dsw-alias-state-warn-primary, #d29922); }
@@ -14814,16 +14847,19 @@ function MicButton({
             visual === "waiting" ? /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", className: "dshvm-spin", children: [
               /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("circle", { cx: 12, cy: 12, r: 8, fill: "none", stroke: "currentColor", strokeWidth: 2, opacity: 0.25 }),
               /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("path", { d: "M12 4a8 8 0 0 1 8 8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" })
-            ] }) : visual === "ending" ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("path", { d: "M5.5 12.5l4.2 4.2 8.8-8.8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }) }) : eqKind ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: eqKind === "out" ? "dshvm-eq dshvm-eq-out" : "dshvm-eq", "aria-hidden": "true", children: (eqKind === "out" ? [6, 10, 14, 10, 6] : [6, 12, 8]).map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("i", { style: { height: h } }, i)) }) : /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("path", { fill: "currentColor", d: "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" }),
-              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
-                "path",
-                {
-                  fill: "currentColor",
-                  d: "M17.3 11a.9.9 0 0 0-1.8 0 3.5 3.5 0 0 1-7 0 .9.9 0 0 0-1.8 0 5.3 5.3 0 0 0 4.4 5.2v1.9h-1.7a.9.9 0 0 0 0 1.8h5.2a.9.9 0 0 0 0-1.8h-1.7v-1.9A5.3 5.3 0 0 0 17.3 11Z"
-                }
-              )
-            ] }),
+            ] }) : visual === "ending" ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("path", { d: "M5.5 12.5l4.2 4.2 8.8-8.8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }) }) : eqKind ? (
+              // Call UI: a small live orb while the call is on (warm while the reply plays).
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dshvm-mini-orb", "data-speaking": eqKind === "out" ? "true" : void 0, "aria-hidden": "true" })
+            ) : (
+              // Call UI: voice icon (five bars, tallest in the middle).
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("svg", { viewBox: "0 0 24 24", width: 17, height: 17, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("g", { fill: "currentColor", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("rect", { x: "2.5", y: "9.5", width: "2.2", height: "5", rx: "1.1" }),
+                /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("rect", { x: "7", y: "6.5", width: "2.2", height: "11", rx: "1.1" }),
+                /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("rect", { x: "11.4", y: "3.5", width: "2.2", height: "17", rx: "1.1" }),
+                /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("rect", { x: "15.8", y: "6.5", width: "2.2", height: "11", rx: "1.1" }),
+                /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("rect", { x: "20.3", y: "9.5", width: "2.2", height: "5", rx: "1.1" })
+              ] }) })
+            ),
             showTimer && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { className: "dshvm-mic-timer", "aria-hidden": "true", children: [
               String(Math.floor(elapsed / 60)).padStart(2, "0"),
               ":",
@@ -14998,9 +15034,15 @@ function VoiceStatusBar({ bus, sessionId }) {
     onEnd: endCall,
     menu: [
       { label: t("callExpand"), onSelect: () => bus.setUi({ expanded: true }) },
+      ...b.ui.playing ? [{ label: t("skipReading"), onSelect: () => bus.skipAudio() }] : [],
+      {
+        label: b.ui.captionsHidden === true ? t("callShowCaptions") : t("callHideCaptions"),
+        onSelect: () => bus.setCaptionsHidden?.(b.ui.captionsHidden !== true)
+      },
       { label: t("diagCopy"), onSelect: () => void copyDiagnostics() }
     ]
   };
+  const liveCaption = b.ui.captionsHidden === true || b.ui.boot?.showCaptions === false ? "" : b.ui.playing || b.ui.captionLinger === true ? b.ui.playingCaption ?? "" : "";
   const badgeStyle = {
     maxWidth: "100%",
     padding: "0 6px",
@@ -15021,8 +15063,9 @@ function VoiceStatusBar({ bus, sessionId }) {
       style: {
         display: "flex",
         flexDirection: "column",
+        alignItems: "center",
         gap: 6,
-        padding: "2px 2px",
+        padding: "2px 2px 4px",
         fontSize: 12,
         fontFamily: "system-ui, sans-serif",
         color: "var(--dsw-alias-label-primary, #1f2328)",
@@ -15030,59 +15073,116 @@ function VoiceStatusBar({ bus, sessionId }) {
         minWidth: 0
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, flexWrap: "nowrap" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
-            VoiceOrb,
-            {
-              state: orbState,
-              mic: micLevel,
-              bot: botLevel,
-              size: 44,
-              onClick: () => bus.setUi({ expanded: true }),
-              label: t("callExpand")
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
-            "span",
-            {
-              "data-dshvm": "status-text",
-              role: "status",
-              "aria-live": "polite",
-              "aria-atomic": "true",
-              style: { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" },
-              children: b.ui.error || (b.ui.sseDown ? t("sseReconnect") : "") || b.ui.notice || (b.ui.idleWarn ? t("idleWarn30s") : "") || (b.ui.micMuted ? t("callMicMuted") : "") || (b.ui.state === "transcribing" ? t("recognizing") : stateText2)
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
-            "span",
-            {
-              "aria-hidden": "true",
-              className: "dshvm-statusbar-text",
-              title: captionText || stateText2,
-              style: {
-                color: b.ui.error ? "var(--dsw-alias-state-error-primary, #cf222e)" : "var(--dsw-alias-label-secondary, #424a53)",
-                fontWeight: b.ui.error ? 500 : 400,
-                fontSize: 12.5
-              },
-              children: captionText
-            }
-          ),
-          elapsedSec > 0 && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
-            "span",
-            {
-              "aria-hidden": "true",
-              title: t("elapsedHint"),
-              style: {
-                flexShrink: 0,
-                fontSize: 11,
-                color: "var(--dsw-alias-label-tertiary, #57606a)",
-                fontVariantNumeric: "tabular-nums"
-              },
-              children: elapsedText
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(CallControls, { ...callControls })
-        ] }),
+        liveCaption && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+          "div",
+          {
+            "data-dshvm": "dock-caption",
+            "aria-hidden": "true",
+            title: liveCaption,
+            style: {
+              position: "relative",
+              maxWidth: "min(680px, 100%)",
+              padding: "6px 32px 6px 14px",
+              borderRadius: 14,
+              background: "color-mix(in srgb, var(--dsw-alias-bg-layer-2, #f6f8fa) 90%, transparent)",
+              border: "1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.22))",
+              fontSize: 13,
+              lineHeight: 1.45,
+              textAlign: "center",
+              color: "var(--dsw-alias-label-primary, #1f2328)",
+              animation: "dshvm-fadein 0.2s ease"
+            },
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { style: { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", wordBreak: "break-word" }, children: liveCaption }),
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+                "button",
+                {
+                  type: "button",
+                  className: "dshvm-call-btn",
+                  "aria-label": t("callHideCaptions"),
+                  title: t("callHideCaptions"),
+                  onClick: () => bus.setCaptionsHidden?.(true),
+                  style: { position: "absolute", top: 3, right: 3, width: 24, height: 24, fontSize: 15, lineHeight: 1, color: "var(--dsw-alias-label-tertiary, #57606a)" },
+                  children: "\xD7"
+                }
+              )
+            ]
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+          "div",
+          {
+            "data-dshvm": "dock",
+            style: {
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "4px 4px 4px 6px",
+              borderRadius: 999,
+              maxWidth: "100%",
+              minWidth: 0,
+              background: "color-mix(in srgb, var(--dsw-alias-bg-layer-2, #f6f8fa) 92%, transparent)",
+              border: "1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.22))",
+              boxShadow: "0 4px 14px rgba(0, 0, 0, 0.08)",
+              transition: "box-shadow 0.2s ease"
+            },
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+                VoiceOrb,
+                {
+                  state: orbState,
+                  mic: micLevel,
+                  bot: botLevel,
+                  size: 36,
+                  onClick: () => bus.setUi({ expanded: true }),
+                  label: t("callExpand")
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+                "span",
+                {
+                  "data-dshvm": "status-text",
+                  role: "status",
+                  "aria-live": "polite",
+                  "aria-atomic": "true",
+                  style: { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" },
+                  children: b.ui.error || (b.ui.sseDown ? t("sseReconnect") : "") || b.ui.notice || (b.ui.idleWarn ? t("idleWarn30s") : "") || (b.ui.micMuted ? t("callMicMuted") : "") || (b.ui.state === "transcribing" ? t("recognizing") : stateText2)
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+                "span",
+                {
+                  "aria-hidden": "true",
+                  className: "dshvm-statusbar-text",
+                  title: captionText || stateText2,
+                  style: {
+                    flex: "0 1 auto",
+                    maxWidth: 360,
+                    color: b.ui.error ? "var(--dsw-alias-state-error-primary, #cf222e)" : "var(--dsw-alias-label-secondary, #424a53)",
+                    fontWeight: b.ui.error ? 500 : 400,
+                    fontSize: 12.5
+                  },
+                  children: captionText || stateText2
+                }
+              ),
+              elapsedSec > 0 && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+                "span",
+                {
+                  "aria-hidden": "true",
+                  title: t("elapsedHint"),
+                  style: {
+                    flexShrink: 0,
+                    fontSize: 11,
+                    color: "var(--dsw-alias-label-tertiary, #57606a)",
+                    fontVariantNumeric: "tabular-nums"
+                  },
+                  children: elapsedText
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(CallControls, { ...callControls })
+            ]
+          }
+        ),
         (showAecBadge || showVadBadge) && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }, children: [
           showVadBadge && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { "aria-hidden": "true", title: t("vadDetected"), style: badgeStyle, children: t("vadDetected") }),
           showAecBadge && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
@@ -15134,7 +15234,7 @@ function VoiceOverlay({ bus }) {
   (0, import_react10.useEffect)(() => {
     return bus.subscribe(setB);
   }, [bus]);
-  const visible = (b.ui.playing || b.ui.captionLinger === true) && b.ui.boot?.showCaptions !== false;
+  const visible = (b.ui.playing || b.ui.captionLinger === true) && b.ui.boot?.showCaptions !== false && b.ui.boot?.showStatusBar === false && b.ui.captionsHidden !== true;
   (0, import_react10.useEffect)(() => {
     if (!visible && expanded) {
       setExpanded(false);
