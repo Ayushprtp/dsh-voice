@@ -1,0 +1,59 @@
+name: Maya release
+
+# Maya fork release: push a tag `v<upstream>-maya.<n>` (e.g. v0.7.55-maya.1) that points at a commit whose
+# plugin package.json version is `<upstream>-maya.<n>`. Builds, tests, packs the tarball and publishes a
+# GitHub Release with the tarball and its SHA-256. Never publishes to npm (release.yml ignores -maya tags).
+# Who: a human creates the tag (spec §4: releases are human decisions).
+
+on:
+  push:
+    tags: ['v*-maya.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TAG: ${{ github.ref_name }}
+    defaults:
+      run:
+        working-directory: plugin/dsh-voice-mode
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Check tag matches package.json
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          [ "v$VER" = "$TAG" ] || { echo "::error::tag $TAG != package.json v$VER"; exit 1; }
+          case "$VER" in *-maya.*) ;; *) echo "::error::version $VER is not <upstream>-maya.<n>"; exit 1 ;; esac
+      - name: Install
+        run: npm install -g pnpm@11 && pnpm install --frozen-lockfile
+      - name: Check committed lib drift
+        run: npm run check:lib-drift
+      - name: Build and test
+        run: npm run build && node scripts/run-tests.mjs
+      - name: Pack tarball and checksum
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          npm pack --pack-destination "$RUNNER_TEMP/out"
+          cd "$RUNNER_TEMP/out" && sha256sum *.tgz > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Release notes
+        run: |
+          {
+            echo "dsh-voice-mode $TAG (Maya patch). Install this tarball or pin this tag; never a moving branch."
+            echo
+            echo 'Verify: `sha256sum -c SHA256SUMS.txt`'
+            echo
+            awk '/^### Maya patch/{f=1} f&&/^## \[/{exit} f' ../../CHANGELOG.md
+          } > "$RUNNER_TEMP/notes.md"
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "release exists"; exit 0; fi
+          gh release create "$TAG" --title "dsh-voice-mode $TAG" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag "$RUNNER_TEMP"/out/*

@@ -1,0 +1,59 @@
+name: Maya CI
+
+# Maya fork checks on top of ci.yml: the full suite on Node 24 (the target runtime) and Node 22,
+# the offline ASR eval gate (stub), the short soak run, and a dependency audit.
+# eval-asr (stub) and the short soak are also in scripts/test-files.txt; they are run here by name
+# so a failure is visible as its own step.
+
+on:
+  push:
+    branches: [main, maya-patch]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  maya:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    defaults:
+      run:
+        working-directory: plugin/dsh-voice-mode
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install
+        run: npm install -g pnpm@11 && pnpm install --frozen-lockfile
+      - name: Check committed lib drift
+        run: npm run check:lib-drift
+      - name: Build
+        run: npm run build
+      - name: Full test suite
+        run: node scripts/run-tests.mjs
+      - name: ASR eval gate (stub, offline)
+        run: node test/eval-asr.test.mjs
+      - name: Soak (short)
+        run: node --expose-gc scripts/soak.mjs --minutes 0.75
+      - name: Doc anchors
+        run: npm run check:doc-anchors
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: plugin/dsh-voice-mode
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Dependency audit (production dependencies, high and above)
+        run: npm install -g pnpm@11 && pnpm audit --prod --audit-level high

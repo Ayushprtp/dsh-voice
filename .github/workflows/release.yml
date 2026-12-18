@@ -7,7 +7,8 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    # Maya fork: v*-maya.* tags are released by maya-release.yml (GitHub Release only, never npm).
+    tags: ['v*', '!v*-maya.*']
   workflow_dispatch:
     inputs:
       tag:
@@ -20,6 +21,8 @@ permissions:
 
 jobs:
   release:
+    # Maya fork: never publish a -maya tag to npm, also via workflow_dispatch.
+    if: ${{ !contains(inputs.tag || github.ref_name, '-maya.') }}
     runs-on: ubuntu-latest
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
