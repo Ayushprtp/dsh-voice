@@ -484,6 +484,18 @@ export interface Config {
   talker: TalkerConfig
   turnSummary: TurnSummaryConfig
 }
+
+/** Maya patch D4: speech normalisation before TTS (auto = only with remoteAsr). */
+export interface SpeechNormalizeConfig {
+  enabled: boolean | 'auto'
+  language: 'auto' | 'hinglish' | 'en'
+}
+
+export declare const SpeechNormalizeSchema: z<SpeechNormalizeConfig>
+
+export interface Config {
+  speechNormalize: SpeechNormalizeConfig
+}
 `
 {
   const dtsOut = join(outdir, 'index.d.ts')

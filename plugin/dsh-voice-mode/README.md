@@ -339,6 +339,32 @@ Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.
 
 行为：引擎启动时建立一条连接，所有会话共用（每句新建连接首音约慢 300 ms）。连接建不起来、服务端报错或首音超时，本句改走 `/audio/speech`，流式暂停 30 s。已开始出声后断流，该句就此结束（不会重读）。打断立即取消服务端上下文，并丢弃其余所有帧（队列 epoch + 客户端拒绝线）。每段以 24 kHz 单声道 16 位 WAV 下发给浏览器并首尾相接调度；客户端也接受裸 `audio/pcm` 分段。设置卡片「试听」仍走 `/audio/speech`。需要 Node 22+（全局 `WebSocket`），更老的运行时走 `/audio/speech`。
 
+### 数字、日期与代码的读法（`speechNormalize`）
+
+Maya 补丁 D4。每句合成之前，把数字、金额、日期、时间、网址和代码名改写成人说话的读法；字幕仍显示原文。代码块和表格永远不读：一个回答里第一次出现时补一句「Code screen pe hai.」/「The code is on screen.」（表格则为「Table …」）。
+
+```yaml
+    speechNormalize:
+      enabled: auto      # auto = 仅在配置了 remoteAsr 时；true = 总是；false = 关
+      language: auto     # auto = 按每句自身的语言（判断不了时用你最后一条消息的语言）；或 hinglish / en
+```
+
+| 原文 | 英语 | Hinglish |
+|---|---|---|
+| `₹1,50,000` | one lakh fifty thousand rupees | ek lakh pachaas hazaar rupaye |
+| `$1,200,000` | one million two hundred thousand dollars | baarah lakh dollar |
+| `₹2.5 lakh` · `12.5%` | two point five lakh rupees · twelve point five percent | dhaai lakh rupaye · saadhe baarah percent |
+| `18/12/2026` · `2026-12-18` · `18 Dec` | eighteenth December twenty twenty-six | athaarah December do hazaar chhabbees |
+| `14:30` · `2:30 PM` · `9:15` | two thirty PM · nine fifteen | dopahar dhaai baje · sava nau baje |
+| `+91 98765 43210` · `OTP 482913` | 逐位读（英语数字） | 同左 |
+| `10-20` · `21st` | ten to twenty · twenty-first | das se bees · ikkeesvaan |
+| `https://zappian.com/pricing` · `a@zappian.com` | zappian dot com（只读域名） | 同左 |
+| `src/index.ts` · `remoteAsrOn` · `MAX_BREAK_MS` | index dot ts · remote asr on · max break ms | 同左 |
+| `500ms` · `16GB` · `63 tok/s` | five hundred milliseconds · sixteen gigabytes · sixty-three tokens per second | paanch sau millisecond · solah GB · … |
+| `zp2trk` · `ClickGo` | Z P two T R K · Click Go | 同左 |
+
+规则：英语按印度计数法（lakh、crore），除非数字按西式分组书写（`150,000`、`1,500,000`）或以美元计。含中文字符的句子原样不动。情感标签（`<laugh>`、`<break 300ms>`）原样透传。`remoteAsr` 为空且 `enabled: auto` 时行为不变（不改写、不加句）。每句约 30 µs。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

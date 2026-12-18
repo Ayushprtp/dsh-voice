@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "3d2da96";
+globalThis.__DSHVM_BUILD_TAG__ = "0945050";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -4193,6 +4193,735 @@ function createAsrReplacer2(rules, onHit) {
   return createAsrReplacer(rules, onHit);
 }
 
+// src/speech-normalize.ts
+var SPEECH_NORMALIZE_DEFAULTS = Object.freeze({ enabled: "auto", language: "auto" });
+function speechNormalizeActive(cfg, remoteAsrOn) {
+  const e = cfg?.enabled ?? SPEECH_NORMALIZE_DEFAULTS.enabled;
+  return e === true || e === "auto" && remoteAsrOn;
+}
+var CODE_ON_SCREEN = {
+  hinglish: { codeLine: "Code screen pe hai.", tableLine: "Table screen pe hai." },
+  en: { codeLine: "The code is on screen.", tableLine: "The table is on screen." }
+};
+var EN_ONES = [
+  "zero",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+  "thirteen",
+  "fourteen",
+  "fifteen",
+  "sixteen",
+  "seventeen",
+  "eighteen",
+  "nineteen"
+];
+var EN_TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+var HI_0_99 = [
+  "zero",
+  "ek",
+  "do",
+  "teen",
+  "chaar",
+  "paanch",
+  "chhah",
+  "saat",
+  "aath",
+  "nau",
+  "das",
+  "gyaarah",
+  "baarah",
+  "terah",
+  "chaudah",
+  "pandrah",
+  "solah",
+  "satrah",
+  "athaarah",
+  "unnees",
+  "bees",
+  "ikkees",
+  "baaees",
+  "teyees",
+  "chaubees",
+  "pachchees",
+  "chhabbees",
+  "sattaaees",
+  "atthaaees",
+  "untees",
+  "tees",
+  "ikattees",
+  "battees",
+  "taintees",
+  "chauntees",
+  "paintees",
+  "chhattees",
+  "saintees",
+  "adtees",
+  "untaalees",
+  "chaalees",
+  "iktaalees",
+  "bayaalees",
+  "taintaalees",
+  "chavaalees",
+  "paintaalees",
+  "chhiyaalees",
+  "saintaalees",
+  "adtaalees",
+  "unchaas",
+  "pachaas",
+  "ikyaavan",
+  "baavan",
+  "tirpan",
+  "chauvan",
+  "pachpan",
+  "chhappan",
+  "sattaavan",
+  "atthaavan",
+  "unsath",
+  "saath",
+  "iksath",
+  "baasath",
+  "tirsath",
+  "chausath",
+  "painsath",
+  "chhiyaasath",
+  "sadsath",
+  "adsath",
+  "unhattar",
+  "sattar",
+  "ikhattar",
+  "bahattar",
+  "tihattar",
+  "chauhattar",
+  "pachhattar",
+  "chhihattar",
+  "satattar",
+  "athhattar",
+  "unyaasi",
+  "assi",
+  "ikyaasi",
+  "bayaasi",
+  "tiraasi",
+  "chauraasi",
+  "pachaasi",
+  "chhiyaasi",
+  "sattaasi",
+  "atthaasi",
+  "navaasi",
+  "nabbe",
+  "ikyaanve",
+  "baanve",
+  "tiraanve",
+  "chauraanve",
+  "pachaanve",
+  "chhiyaanve",
+  "sattaanve",
+  "atthaanve",
+  "ninyaanve"
+];
+var MAX_WORD_NUMBER = 999999999999999;
+function en99(n) {
+  if (n < 20) return EN_ONES[n];
+  const t = EN_TENS[Math.floor(n / 10)];
+  return n % 10 ? `${t}-${EN_ONES[n % 10]}` : t;
+}
+function en999(n) {
+  const h = Math.floor(n / 100);
+  const r = n % 100;
+  const parts = [];
+  if (h) parts.push(`${EN_ONES[h]} hundred`);
+  if (r) parts.push(en99(r));
+  return parts.join(" ");
+}
+function enIndian(n) {
+  if (n < 1e3) return en999(n);
+  const parts = [];
+  const crore = Math.floor(n / 1e7);
+  const lakh = Math.floor(n % 1e7 / 1e5);
+  const thousand = Math.floor(n % 1e5 / 1e3);
+  const rest = n % 1e3;
+  if (crore) parts.push(`${enIndian(crore)} crore`);
+  if (lakh) parts.push(`${en99(lakh)} lakh`);
+  if (thousand) parts.push(`${en99(thousand)} thousand`);
+  if (rest) parts.push(en999(rest));
+  return parts.join(" ");
+}
+function enWestern(n) {
+  if (n < 1e3) return en999(n);
+  const scales = [[1e12, "trillion"], [1e9, "billion"], [1e6, "million"], [1e3, "thousand"]];
+  const parts = [];
+  let rest = n;
+  for (const [v, w] of scales) {
+    const q = Math.floor(rest / v);
+    if (q) parts.push(`${en999(q)} ${w}`);
+    rest -= q * v;
+  }
+  if (rest) parts.push(en999(rest));
+  return parts.join(" ");
+}
+function hi999(n) {
+  const h = Math.floor(n / 100);
+  const r = n % 100;
+  const parts = [];
+  if (h) parts.push(`${HI_0_99[h]} sau`);
+  if (r) parts.push(HI_0_99[r]);
+  return parts.join(" ");
+}
+function hiIndian(n) {
+  if (n < 1e3) return n === 0 ? "zero" : hi999(n);
+  const parts = [];
+  const crore = Math.floor(n / 1e7);
+  const lakh = Math.floor(n % 1e7 / 1e5);
+  const thousand = Math.floor(n % 1e5 / 1e3);
+  const rest = n % 1e3;
+  if (crore) parts.push(`${hiIndian(crore)} crore`);
+  if (lakh) parts.push(`${HI_0_99[lakh]} lakh`);
+  if (thousand) parts.push(`${HI_0_99[thousand]} hazaar`);
+  if (rest) parts.push(hi999(rest));
+  return parts.join(" ");
+}
+var EN_DIGITS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+var HI_DIGITS = ["zero", "ek", "do", "teen", "chaar", "paanch", "chhah", "saat", "aath", "nau"];
+function readDigits(digits) {
+  const out = [];
+  for (const ch of digits) if (ch >= "0" && ch <= "9") out.push(EN_DIGITS[ch.charCodeAt(0) - 48]);
+  return out.join(" ");
+}
+function integerToWords(n, lang, system = "indian") {
+  if (!Number.isInteger(n) || Math.abs(n) > MAX_WORD_NUMBER) return readDigits(String(n));
+  if (n < 0) return `minus ${integerToWords(-n, lang, system)}`;
+  if (lang === "hinglish") return hiIndian(n);
+  if (n === 0) return "zero";
+  return system === "western" ? enWestern(n) : enIndian(n);
+}
+function fractionDigits(frac, lang) {
+  const names = lang === "hinglish" ? HI_DIGITS : EN_DIGITS;
+  return [...frac].map((d) => names[d.charCodeAt(0) - 48] ?? "").filter(Boolean).join(" ");
+}
+function numberToWords(raw, lang, opts = {}) {
+  const s = raw.trim();
+  const neg = s.startsWith("-") || s.startsWith("\u2212");
+  const body = neg ? s.slice(1) : s;
+  const [intRaw, frac = ""] = body.split(".");
+  const digits = intRaw.replace(/,/g, "");
+  if (!/^\d+$/.test(digits) || frac && !/^\d+$/.test(frac)) return raw;
+  if (digits.length > 15) return readDigits(digits + frac);
+  const system = opts.system ?? groupingSystem(intRaw);
+  const n = Number(digits);
+  let words;
+  if (lang === "hinglish" && opts.amount && frac === "5" && n >= 1 && n <= 99) {
+    words = n === 1 ? "dedh" : n === 2 ? "dhaai" : `saadhe ${HI_0_99[n]}`;
+  } else {
+    words = integerToWords(n, lang, system);
+    if (frac) words += ` point ${fractionDigits(frac, lang)}`;
+  }
+  return neg ? `minus ${words}` : words;
+}
+function groupingSystem(intRaw) {
+  if (!intRaw.includes(",")) return "indian";
+  const groups = intRaw.split(",");
+  const allThree = groups.slice(1).every((g) => g.length === 3);
+  return allThree && intRaw.replace(/,/g, "").length >= 6 ? "western" : "indian";
+}
+var EN_ORDINAL_IRREGULAR = {
+  one: "first",
+  two: "second",
+  three: "third",
+  five: "fifth",
+  eight: "eighth",
+  nine: "ninth",
+  twelve: "twelfth"
+};
+function ordinalWords(n, lang) {
+  if (lang === "hinglish") {
+    const special = { 1: "pehla", 2: "doosra", 3: "teesra", 4: "chautha", 6: "chhatha" };
+    return special[n] ?? `${integerToWords(n, "hinglish")}vaan`;
+  }
+  const words = integerToWords(n, "en");
+  const m = /^(.*?)([a-z]+)$/.exec(words);
+  if (!m) return words;
+  const [, head, last] = m;
+  if (EN_ORDINAL_IRREGULAR[last]) return head + EN_ORDINAL_IRREGULAR[last];
+  if (last.endsWith("y")) return `${head}${last.slice(0, -1)}ieth`;
+  return `${head}${last}th`;
+}
+function yearWords(y, lang) {
+  if (lang === "hinglish" || y < 1100 || y > 2099) return integerToWords(y, lang);
+  if (y >= 2e3 && y < 2010) return integerToWords(y, "en", "western");
+  const hi = Math.floor(y / 100);
+  const lo = y % 100;
+  if (lo === 0) return `${en99(hi)} hundred`;
+  return `${en99(hi)} ${lo < 10 ? `oh ${EN_ONES[lo]}` : en99(lo)}`;
+}
+var L = "(?<![\\p{L}\\p{N}_])";
+var R = "(?![\\p{L}\\p{N}_])";
+var NUM = "\\d{1,3}(?:,\\d{2,3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?";
+var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+var MONTH_RE = "(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\.?";
+function monthIndex(name2) {
+  const k = name2.slice(0, 3).toLowerCase();
+  return ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(k);
+}
+function dateWords(d, m, y, lang) {
+  if (m < 0 || m > 11 || d < 1 || d > 31) return null;
+  const day = lang === "hinglish" ? integerToWords(d, "hinglish") : ordinalWords(d, "en");
+  const parts = [day, MONTHS[m]];
+  if (y !== null) parts.push(yearWords(y, lang));
+  return parts.join(" ");
+}
+var HI_HOURS = ["baarah", "ek", "do", "teen", "chaar", "paanch", "chhah", "saat", "aath", "nau", "das", "gyaarah", "baarah"];
+function hiDayPart(h24) {
+  if (h24 >= 4 && h24 < 12) return "subah";
+  if (h24 >= 12 && h24 < 16) return "dopahar";
+  if (h24 >= 16 && h24 < 20) return "shaam";
+  return "raat";
+}
+function timeWords(h, min, ampm, lang) {
+  if (h > 23 || min > 59 || ampm && (h < 1 || h > 12)) return null;
+  let h24 = null;
+  if (ampm) h24 = h % 12 + (/^p/i.test(ampm) ? 12 : 0);
+  else if (h >= 13 || h === 0) h24 = h;
+  const h12 = h24 !== null ? h24 % 12 === 0 ? 12 : h24 % 12 : h;
+  if (lang === "en") {
+    const hw2 = EN_ONES[h12] ?? en99(h12);
+    const mw = min === 0 ? "" : min < 10 ? ` oh ${EN_ONES[min]}` : ` ${en99(min)}`;
+    const suffix = h24 !== null ? h24 >= 12 ? " PM" : " AM" : min === 0 ? " o'clock" : "";
+    return `${hw2}${mw}${suffix}`;
+  }
+  const part = h24 !== null ? `${hiDayPart(h24)} ` : "";
+  const hw = HI_HOURS[h12];
+  const next = HI_HOURS[h12 % 12 + 1];
+  let core;
+  if (min === 0) core = `${hw} baje`;
+  else if (min === 30) core = h12 === 1 ? "dedh baje" : h12 === 2 ? "dhaai baje" : `saadhe ${hw} baje`;
+  else if (min === 15) core = `sava ${hw} baje`;
+  else if (min === 45) core = `paune ${next} baje`;
+  else core = `${hw} baj ke ${integerToWords(min, "hinglish")} minute`;
+  return part + core;
+}
+var UNITS = {
+  ms: { en: ["millisecond", "milliseconds"], hi: "millisecond" },
+  s: { en: ["second", "seconds"], hi: "second" },
+  sec: { en: ["second", "seconds"], hi: "second" },
+  secs: { en: ["second", "seconds"], hi: "second" },
+  min: { en: ["minute", "minutes"], hi: "minute" },
+  mins: { en: ["minute", "minutes"], hi: "minute" },
+  hr: { en: ["hour", "hours"], hi: "ghante" },
+  hrs: { en: ["hour", "hours"], hi: "ghante" },
+  kb: { en: ["kilobyte", "kilobytes"], hi: "KB" },
+  mb: { en: ["megabyte", "megabytes"], hi: "MB" },
+  gb: { en: ["gigabyte", "gigabytes"], hi: "GB" },
+  tb: { en: ["terabyte", "terabytes"], hi: "TB" },
+  gib: { en: ["gigabyte", "gigabytes"], hi: "GB" },
+  mib: { en: ["megabyte", "megabytes"], hi: "MB" },
+  kbps: { en: ["kilobit per second", "kilobits per second"], hi: "kbps" },
+  mbps: { en: ["megabit per second", "megabits per second"], hi: "Mbps" },
+  gbps: { en: ["gigabit per second", "gigabits per second"], hi: "Gbps" },
+  hz: { en: ["hertz", "hertz"], hi: "hertz" },
+  khz: { en: ["kilohertz", "kilohertz"], hi: "kilohertz" },
+  mhz: { en: ["megahertz", "megahertz"], hi: "megahertz" },
+  ghz: { en: ["gigahertz", "gigahertz"], hi: "gigahertz" },
+  km: { en: ["kilometre", "kilometres"], hi: "kilometre" },
+  kg: { en: ["kilogram", "kilograms"], hi: "kilo" },
+  cm: { en: ["centimetre", "centimetres"], hi: "centimetre" },
+  mm: { en: ["millimetre", "millimetres"], hi: "millimetre" },
+  px: { en: ["pixel", "pixels"], hi: "pixel" },
+  fps: { en: ["frame per second", "frames per second"], hi: "frames per second" },
+  "tok/s": { en: ["token per second", "tokens per second"], hi: "tokens per second" },
+  "tokens/s": { en: ["token per second", "tokens per second"], hi: "tokens per second" },
+  "km/h": { en: ["kilometre per hour", "kilometres per hour"], hi: "kilometre per ghanta" },
+  "\xB0c": { en: ["degree Celsius", "degrees Celsius"], hi: "degree" },
+  x: { en: ["times", "times"], hi: "guna" }
+};
+var UNIT_RE = "(tok/s|tokens/s|km/h|\xB0C|ms|secs?|s|mins?|hrs?|KB|MB|GB|TB|GiB|MiB|kbps|Mbps|Gbps|kHz|MHz|GHz|Hz|km|kg|cm|mm|px|fps|x)";
+var SCALE_WORDS = {
+  k: { en: "thousand", hi: "hazaar", mult: "k" },
+  thousand: { en: "thousand", hi: "hazaar", mult: "k" },
+  hazaar: { en: "thousand", hi: "hazaar", mult: "k" },
+  l: { en: "lakh", hi: "lakh", mult: "l" },
+  lakh: { en: "lakh", hi: "lakh", mult: "l" },
+  lakhs: { en: "lakh", hi: "lakh", mult: "l" },
+  lac: { en: "lakh", hi: "lakh", mult: "l" },
+  lacs: { en: "lakh", hi: "lakh", mult: "l" },
+  cr: { en: "crore", hi: "crore", mult: "c" },
+  crore: { en: "crore", hi: "crore", mult: "c" },
+  crores: { en: "crore", hi: "crore", mult: "c" },
+  m: { en: "million", hi: "million", mult: "m" },
+  mn: { en: "million", hi: "million", mult: "m" },
+  million: { en: "million", hi: "million", mult: "m" },
+  b: { en: "billion", hi: "billion", mult: "b" },
+  bn: { en: "billion", hi: "billion", mult: "b" },
+  billion: { en: "billion", hi: "billion", mult: "b" }
+};
+var SCALE_RE = "(k|K|L|lakhs?|lacs?|Cr|cr|crores?|M|mn|million|B|bn|billion|thousand|hazaar)";
+function currencyOf(sym) {
+  return /^(\$|usd|us\$)/i.test(sym) ? "usd" : "inr";
+}
+function moneyWords(num, scale, cur, lang) {
+  const system = cur === "usd" && lang === "en" && !scale ? "western" : void 0;
+  const [intRaw, frac = ""] = num.split(".");
+  const sc = scale ? SCALE_WORDS[scale.toLowerCase()] ?? SCALE_WORDS[scale] : void 0;
+  if (sc) {
+    const amount = numberToWords(num, lang, { amount: true, system });
+    const unit2 = cur === "usd" ? lang === "en" ? "dollars" : "dollar" : lang === "en" ? "rupees" : "rupaye";
+    return `${amount} ${lang === "en" ? sc.en : sc.hi} ${unit2}`;
+  }
+  const n = Number(intRaw.replace(/,/g, ""));
+  const fracOk = /^\d{1,2}$/.test(frac);
+  const sub = fracOk ? Number(frac.length === 1 ? `${frac}0` : frac) : 0;
+  if (frac && !fracOk) {
+    const unit2 = cur === "usd" ? lang === "en" ? "dollars" : "dollar" : lang === "en" ? "rupees" : "rupaye";
+    return `${numberToWords(num, lang, { system })} ${unit2}`;
+  }
+  const main = integerToWords(n, lang, system ?? groupingSystem(intRaw));
+  let unit;
+  if (cur === "usd") unit = lang === "en" ? n === 1 ? "dollar" : "dollars" : "dollar";
+  else unit = lang === "en" ? n === 1 ? "rupee" : "rupees" : n === 1 ? "rupaya" : "rupaye";
+  let out = n === 0 && sub > 0 ? "" : `${main} ${unit}`;
+  if (sub > 0) {
+    const subWords = integerToWords(sub, lang);
+    const subUnit = cur === "usd" ? lang === "en" && sub === 1 ? "cent" : "cents" : sub === 1 && lang === "en" ? "paisa" : "paise";
+    const joiner = out ? lang === "en" ? " and " : " " : "";
+    out = `${out}${joiner}${subWords} ${lang === "hinglish" && cur === "usd" ? "cent" : subUnit}`;
+  }
+  return out;
+}
+var TLDS = "com|in|org|net|io|ai|co|dev|app|xyz|me|us|uk|info|biz|tech|cloud|gov|edu|tv|online|site|store|live|so";
+var FILE_EXTS = "ts|tsx|js|jsx|mjs|cjs|json|md|mdx|py|rb|go|rs|java|kt|cpp|hpp|cs|php|sh|bash|yml|yaml|toml|ini|cfg|conf|txt|csv|log|html|css|scss|sql|lock|xml|svg|png|jpe?g|gif|pdf|wav|mp3|mp4|onnx|gguf|env|d\\.ts";
+var VOCAB = [
+  [/(?<![\p{L}\p{N}_])zp2trk(?![\p{L}\p{N}_])/giu, "Z P two T R K"],
+  [/(?<![\p{L}\p{N}_])ClickGo(?![\p{L}\p{N}_])/gu, "Click Go"],
+  [/(?<![\p{L}\p{N}_])LiveKit(?![\p{L}\p{N}_])/gu, "Live Kit"],
+  [/(?<![\p{L}\p{N}_])dsh(?![\p{L}\p{N}_])/gu, "D S H"]
+];
+function applyVocab(s) {
+  for (const [re, to] of VOCAB) s = s.replace(re, to);
+  return s;
+}
+function speakDomain(host) {
+  const labels = host.toLowerCase().replace(/^www\./, "").split(".").filter(Boolean);
+  return applyVocab(labels.join(" dot "));
+}
+function splitIdentifier(id) {
+  let s = id.replace(/\(\)$/, "");
+  s = s.replace(/[_]+/g, " ").replace(/-+/g, " ");
+  s = s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
+  return s.split(/\s+/).filter(Boolean).map((w) => /^[A-Z][a-z0-9]*$/.test(w) ? w.toLowerCase() : /^[A-Z0-9]+$/.test(w) && /_/.test(id) ? w.toLowerCase() : w).join(" ");
+}
+function speakFileName(name2) {
+  const m = new RegExp(`^(.*?)\\.(${FILE_EXTS})$`, "i").exec(name2);
+  if (!m) return splitIdentifier(name2);
+  const base = m[1].replace(/\./g, " dot ");
+  const ext = m[2].toLowerCase().replace(".", " dot ");
+  return `${splitIdentifier(base)} dot ${ext}`;
+}
+var ABBREV = [
+  [/(?<![\p{L}])e\.g\.(?=\s|,|$)/giu, { en: "for example", hinglish: "jaise" }],
+  [/(?<![\p{L}])i\.e\.(?=\s|,|$)/giu, { en: "that is", hinglish: "yaani" }],
+  [/(?<![\p{L}])etc\./giu, { en: "et cetera.", hinglish: "vagairah." }],
+  [/(?<![\p{L}])vs\.?(?=\s)/giu, { en: "versus", hinglish: "versus" }],
+  [/(?<![\p{L}])approx\.(?=\s)/giu, { en: "approximately", hinglish: "lagbhag" }],
+  [/(?<![\p{L}])w\.r\.t\.?(?=\s)/giu, { en: "with respect to", hinglish: "ke hisaab se" }]
+];
+var HINT_DIGIT_WORDS = "(OTP|PIN|pin|code|Code|ID|id|Id|no\\.|No\\.|number|Number|account|Account|a/c|A/C|ticket|Ticket|order|Order|ref|Ref)";
+var RX = {
+  cjk: /[\u3400-\u9fff\u3040-\u30ff]/,
+  emotionTag: /(<\s*\/?\s*[a-z]+(?:\s+\d+\s*ms)?\s*>)/gi,
+  email: /(?<![\w.+-])[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})(?![\w-])/g,
+  url: new RegExp(`(?<![\\w@.-])(?:https?://)?((?:www\\.)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${TLDS}))(?::\\d+)?(?:/[^\\s<>()"']*[^\\s<>()"'.,;:!?])?(?![\\w-])`, "gi"),
+  ip: /(?<![\w.])(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?(?![\w.]\d)/g,
+  path: new RegExp(`(?<![\\w/~.])(?:~|\\.{1,2})?/?(?:[\\w@.-]+/)+([\\w@-]+(?:\\.[\\w-]+)*)(?![\\w/])`, "g"),
+  fileName: new RegExp(`(?<![\\w/.-])([A-Za-z_][\\w-]*(?:\\.[A-Za-z_][\\w-]*)*\\.(?:${FILE_EXTS}))(?![\\w-])`, "g"),
+  isoDate: new RegExp(`${L}(\\d{4})-(\\d{2})-(\\d{2})${R}`, "gu"),
+  dmyDate: new RegExp(`${L}(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4}|\\d{2})${R}`, "gu"),
+  dMonY: new RegExp(`${L}(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH_RE}(?:,?\\s+(\\d{4}))?(?![\\p{L}\\p{N}])`, "giu"),
+  monDY: new RegExp(`(?<![\\p{L}])${MONTH_RE}\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?${R}`, "giu"),
+  time: new RegExp(`${L}(\\d{1,2}):(\\d{2})(?!:\\d)(?:\\s?(?:([AaPp])[Mm]|([AaPp])\\.[Mm]\\.)(?![\\p{L}]))?${R}`, "gu"),
+  hourAmPm: new RegExp(`${L}(\\d{1,2})\\s?(?:([AaPp])[Mm]|([AaPp])\\.[Mm]\\.)(?![\\p{L}\\p{N}])`, "gu"),
+  bajeTwice: /\bbaje(\s+)baje\b/g,
+  dayPartTwice: /\b(subah|dopahar|shaam|raat)\s+(?:subah|dopahar|shaam|raat)\b/gi,
+  version: new RegExp(`${L}v?(\\d+(?:\\.\\d+){2,})${R}`, "gu"),
+  twentyFourSeven: new RegExp(`${L}24\\s?[/x\xD7]\\s?7${R}`, "gu"),
+  hintedDigits: new RegExp(`${HINT_DIGIT_WORDS}(\\s*(?:[:#]|is|hai)?\\s*)(\\d{4,})${R}`, "gu"),
+  phonePlus: /(?<![\w+])\+(\d{1,3})[\s-]?(\d{2,5}(?:[\s-]?\d{2,5}){1,3})(?![\w])/g,
+  phoneGroups: new RegExp(`${L}(\\d{3,5}(?:[\\s-]\\d{3,5}){1,3})${R}`, "gu"),
+  longDigits: new RegExp(`${L}(0\\d{5,}|\\d{11,})${R}`, "gu"),
+  money: new RegExp(`(\u20B9|Rs\\.?|INR|US\\$|\\$|USD)\\s?(${NUM})(?:\\s?${SCALE_RE}(?![\\p{L}]))?${R}`, "gu"),
+  moneyAfter: new RegExp(`${L}(${NUM})(?:\\s?${SCALE_RE})?\\s?(rupees?|rs\\.?|INR|USD|dollars?)(?![\\p{L}])`, "giu"),
+  scaled: new RegExp(`${L}(${NUM})\\s?(k|K|lakhs?|lacs?|Cr|cr|crores?|mn|million|bn|billion)(?![\\p{L}\\p{N}])`, "gu"),
+  range: new RegExp(`${L}(${NUM})\\s?[-\u2013\u2014]\\s?(${NUM})(?=\\s?(?:%|${UNIT_RE}(?![\\p{L}])|${SCALE_RE}(?![\\p{L}])|[^\\p{L}\\p{N}_]|$))`, "gu"),
+  percent: new RegExp(`${L}(-?(?:${NUM}))\\s?%`, "gu"),
+  unit: new RegExp(`${L}(${NUM})\\s?${UNIT_RE}(?![\\p{L}\\p{N}])`, "gu"),
+  ordinal: new RegExp(`${L}(\\d{1,4})(st|nd|rd|th)${R}`, "gu"),
+  year: new RegExp(`(?<![\\p{L}])(in|In|since|Since|year|Year|from|From|till|until|by|of)\\s+((?:19|20)\\d{2})${R}`, "gu"),
+  negative: new RegExp(`(^|[\\s(])[-\u2212](${NUM})${R}`, "gu"),
+  number: new RegExp(`${L}(${NUM})${R}`, "gu"),
+  camel: /(?<![\p{L}\p{N}_.])([a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)+|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*){2,})(?:\(\))?(?![\p{L}\p{N}_])/gu,
+  snake: /(?<![\p{L}\p{N}_])([A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+)(?:\(\))?(?![\p{L}\p{N}_])/gu,
+  kebab: /(?<![\p{L}\p{N}_-])([a-z][a-z0-9]*(?:-[a-z0-9]+){2,})(?![\p{L}\p{N}_-])/gu,
+  member: /(?<![\p{L}\p{N}_.])([a-z_][\w]*)\.([a-z_][\w]*(?:\.[a-z_][\w]*)*)(?:\(\))?(?![\p{L}\p{N}_.])/gu,
+  callParens: /(?<=[\p{L}\p{N}_])\(\)/gu,
+  amp: /\s&\s/g,
+  arrow: /\s(?:->|→|=>)\s/g,
+  spaces: /\s{2,}/g
+};
+function hasSixLong(s) {
+  return s.replace(/\D/g, "").length >= 10;
+}
+function normalizeChunk(input, lang) {
+  let s = input;
+  s = s.replace(RX.email, (_m, host) => speakDomain(host));
+  s = s.replace(RX.url, (m, host) => {
+    if (/^[\d.]+$/.test(host)) return m;
+    return speakDomain(host);
+  });
+  s = s.replace(RX.ip, (_m, ip, port) => {
+    const parts = ip.split(".").map((p2) => integerToWords(Number(p2), "en"));
+    return parts.join(" dot ") + (port ? ` port ${integerToWords(Number(port), lang, "western")}` : "");
+  });
+  s = s.replace(RX.version, (_m, v) => v.split(".").map((p2) => integerToWords(Number(p2), lang)).join(" point "));
+  s = s.replace(RX.twentyFourSeven, lang === "en" ? "twenty-four by seven" : "chaubees ghante");
+  s = s.replace(RX.isoDate, (m, y, mo, d) => dateWords(Number(d), Number(mo) - 1, Number(y), lang) ?? m);
+  s = s.replace(RX.dmyDate, (m, d, mo, y) => {
+    const yy = y.length === 2 ? 2e3 + Number(y) : Number(y);
+    return dateWords(Number(d), Number(mo) - 1, yy, lang) ?? m;
+  });
+  s = s.replace(RX.dMonY, (m, d, mon, y) => dateWords(Number(d), monthIndex(mon), y ? Number(y) : null, lang) ?? m);
+  s = s.replace(RX.monDY, (m, mon, d, y) => dateWords(Number(d), monthIndex(mon), y ? Number(y) : null, lang) ?? m);
+  s = s.replace(RX.path, (m, last) => {
+    const slashes = (m.match(/\//g) ?? []).length;
+    const hasExt = new RegExp(`\\.(${FILE_EXTS})$`, "i").test(last);
+    if (!/[A-Za-z]/.test(m) || !hasExt && slashes < 2 && !/^[~./]/.test(m)) return m;
+    return speakFileName(last);
+  });
+  s = s.replace(RX.fileName, (_m, name2) => speakFileName(name2));
+  const stop = (m, off, all) => m.endsWith(".") && off + m.length === all.length ? "." : "";
+  s = s.replace(RX.time, (m, h, mi, a1, a2, off, all) => {
+    const ap = a1 ?? a2;
+    const w = timeWords(Number(h), Number(mi), ap ? `${ap}m` : null, lang);
+    return w === null ? m : w + stop(m, off, all);
+  });
+  s = s.replace(RX.hourAmPm, (m, h, a1, a2, off, all) => {
+    const w = timeWords(Number(h), 0, `${a1 ?? a2}m`, lang);
+    return w === null ? m : w + stop(m, off, all);
+  });
+  s = s.replace(RX.bajeTwice, "baje");
+  s = s.replace(RX.dayPartTwice, "$1");
+  s = s.replace(RX.hintedDigits, (_m, word, sep, digits) => `${word}${sep}${readDigits(digits)}`);
+  s = s.replace(RX.phonePlus, (_m, cc, rest) => `plus ${readDigits(cc)}, ${rest.split(/[\s-]+/).map(readDigits).join(", ")}`);
+  s = s.replace(RX.phoneGroups, (m, g) => {
+    const groups = g.split(/[\s-]+/);
+    if (groups.length < 3 && !hasSixLong(g)) return m;
+    return groups.map(readDigits).join(", ");
+  });
+  s = s.replace(RX.longDigits, (_m, d) => readDigits(d));
+  s = s.replace(RX.money, (_m, sym, num, scale) => moneyWords(num, scale, currencyOf(sym), lang));
+  s = s.replace(
+    RX.moneyAfter,
+    (_m, num, scale, cur) => moneyWords(num, scale, /^(usd|dollar)/i.test(cur) ? "usd" : "inr", lang)
+  );
+  s = s.replace(RX.range, (_m, a, b) => `${a} ${lang === "en" ? "to" : "se"} ${b}`);
+  s = s.replace(RX.scaled, (_m, num, scale) => {
+    const sc = SCALE_WORDS[scale.toLowerCase()] ?? SCALE_WORDS[scale];
+    return `${numberToWords(num, lang, { amount: true })} ${lang === "en" ? sc.en : sc.hi}`;
+  });
+  s = s.replace(RX.percent, (_m, num) => `${numberToWords(num, lang, { amount: true })} percent`);
+  s = s.replace(RX.unit, (_m, num, unit) => {
+    const u = UNITS[unit.toLowerCase()];
+    if (!u) return _m;
+    const one = num === "1" || num === "1.0";
+    return `${numberToWords(num, lang, { amount: true })} ${lang === "en" ? u.en[one ? 0 : 1] : u.hi}`;
+  });
+  s = s.replace(RX.ordinal, (_m, n) => ordinalWords(Number(n), lang));
+  s = s.replace(RX.year, (_m, w, y) => `${w} ${yearWords(Number(y), lang)}`);
+  s = s.replace(RX.snake, (_m, id) => splitIdentifier(id));
+  s = s.replace(RX.camel, (_m, id) => splitIdentifier(id));
+  s = s.replace(RX.kebab, (_m, id) => splitIdentifier(id));
+  s = s.replace(RX.member, (m, a, b) => {
+    if (!/[A-Z_]/.test(a + b) && !m.endsWith("()") && !b.includes(".")) return m;
+    return `${splitIdentifier(a)} dot ${b.split(".").map(splitIdentifier).join(" dot ")}`;
+  });
+  s = s.replace(RX.callParens, "");
+  s = s.replace(RX.negative, (_m, pre, num) => `${pre}minus ${numberToWords(num, lang)}`);
+  s = s.replace(RX.number, (_m, num) => numberToWords(num, lang));
+  for (const [re, words] of ABBREV) s = s.replace(re, words[lang]);
+  s = s.replace(RX.amp, lang === "en" ? " and " : " aur ");
+  s = s.replace(RX.arrow, lang === "en" ? " to " : " se ");
+  s = applyVocab(s);
+  return s;
+}
+function normalizeForSpeech(text, lang) {
+  if (typeof text !== "string" || !text) return text;
+  if (RX.cjk.test(text)) return text;
+  if (!/[\d@/_.%₹$&:A-Z>-]/.test(text)) return text;
+  try {
+    const parts = text.split(RX.emotionTag);
+    for (let i = 0; i < parts.length; i += 2) parts[i] = normalizeChunk(parts[i], lang);
+    return parts.join("").replace(RX.spaces, " ").trim();
+  } catch {
+    return text;
+  }
+}
+var HINGLISH_HINT = /* @__PURE__ */ new Set([
+  "hai",
+  "hain",
+  "haan",
+  "nahi",
+  "nahin",
+  "kya",
+  "kyun",
+  "kaise",
+  "kitna",
+  "kitne",
+  "kitni",
+  "kahan",
+  "mujhe",
+  "mera",
+  "meri",
+  "aap",
+  "aapka",
+  "karo",
+  "karna",
+  "kar",
+  "raha",
+  "rahi",
+  "rahe",
+  "hoon",
+  "tha",
+  "thi",
+  "gaya",
+  "gayi",
+  "chahiye",
+  "abhi",
+  "thoda",
+  "bahut",
+  "accha",
+  "acha",
+  "theek",
+  "yaar",
+  "matlab",
+  "kuch",
+  "sab",
+  "wala",
+  "wali",
+  "aur",
+  "lekin",
+  "phir",
+  "bhi",
+  "kal",
+  "aaj",
+  "kaam",
+  "ko",
+  "ka",
+  "ki",
+  "ke",
+  "mein",
+  "pe",
+  "par",
+  "se",
+  "ho",
+  "hua",
+  "hui",
+  "diya",
+  "liya",
+  "dekho"
+]);
+function resolveNormalizeLang(setting, sentence, sessionLang) {
+  if (setting === "hinglish" || setting === "en") return setting;
+  if (/[\u0900-\u097F]/.test(sentence)) return "hinglish";
+  const words = sentence.toLowerCase().match(/[a-z]+/g) ?? [];
+  let hits = 0;
+  for (const w of words) if (HINGLISH_HINT.has(w)) hits++;
+  if (hits >= 1 && (hits >= 2 || words.length <= 8)) return "hinglish";
+  if (words.length >= 4 && hits === 0) return "en";
+  return sessionLang ?? "en";
+}
+var TABLE_DELIM = /^\s*\|\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$|^\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/;
+var CodeBlockWatcher = class {
+  hang = "";
+  line = "";
+  seen = null;
+  /** Returns 'code' / 'table' the FIRST time one appears in the stream, else null. */
+  feed(delta) {
+    if (this.seen || typeof delta !== "string" || !delta) return null;
+    const s = this.hang + delta;
+    if (/`{3,}|~{3,}/.test(s)) return this.seen = "code";
+    const tail = /[`~]{1,2}$/.exec(s);
+    this.hang = tail ? tail[0] : "";
+    const lines = (this.line + delta).split("\n");
+    this.line = (lines.pop() ?? "").slice(-400);
+    for (const l of lines) if (TABLE_DELIM.test(l)) return this.seen = "table";
+    return null;
+  }
+  /** End of stream: a table delimiter on the last (unterminated) line also counts. */
+  end() {
+    if (this.seen) return null;
+    if (TABLE_DELIM.test(this.line)) return this.seen = "table";
+    return null;
+  }
+};
+var CodeNoticeTracker = class {
+  said = /* @__PURE__ */ new Map();
+  /** Watcher for one stream. `say(kind)` must enqueue the notice; it is called at most once per answer. */
+  begin(sessionId, turn) {
+    const watcher = new CodeBlockWatcher();
+    const already = () => turn !== void 0 && this.said.get(sessionId) === turn;
+    const mark = (kind) => {
+      if (!kind || already()) return null;
+      this.said.set(sessionId, turn ?? "stream");
+      if (this.said.size > 256) {
+        const oldest = this.said.keys().next().value;
+        if (oldest !== void 0) this.said.delete(oldest);
+      }
+      return kind;
+    };
+    return { feed: (d) => mark(watcher.feed(d)), end: () => mark(watcher.end()) };
+  }
+  forget(sessionId) {
+    this.said.delete(sessionId);
+  }
+};
+var SpeechNormalizer = class {
+  cfg;
+  remoteAsrOn;
+  sessionLang;
+  notices = new CodeNoticeTracker();
+  constructor(deps) {
+    this.cfg = deps.config;
+    this.remoteAsrOn = deps.remoteAsrOn;
+    this.sessionLang = deps.sessionLang;
+  }
+  active() {
+    return speechNormalizeActive(this.cfg(), this.remoteAsrOn());
+  }
+  speechText(sessionId, text) {
+    if (!this.active()) return text;
+    const lang = resolveNormalizeLang(this.cfg()?.language, text, this.sessionLang(sessionId));
+    return normalizeForSpeech(text, lang);
+  }
+  /** Notice language: the explicit setting, else the session language (en when unknown). */
+  noticeLang(sessionId) {
+    const l = this.cfg()?.language;
+    return l === "hinglish" || l === "en" ? l : this.sessionLang(sessionId) ?? "en";
+  }
+  /** Per-stream watcher: feed/end return the notice line to speak (once per answer), else null. */
+  beginStream(sessionId, turn) {
+    if (!this.active()) return void 0;
+    const w = this.notices.begin(sessionId, turn);
+    const line = (kind) => kind ? CODE_ON_SCREEN[this.noticeLang(sessionId)][kind === "code" ? "codeLine" : "tableLine"] : null;
+    return { feed: (d) => line(w.feed(d)), end: () => line(w.end()) };
+  }
+};
+
 // src/tts-queue.ts
 import { MsEdgeTTS, OUTPUT_FORMAT } from "./msedge-tts.cjs";
 var MP3_MAGIC = 255;
@@ -4346,6 +5075,8 @@ var TtsQueue = class {
   seq = 0;
   listeners = /* @__PURE__ */ new Set();
   engine;
+  /** Maya patch D4: optional speech-text hook (see constructor option `speechText`). */
+  speechText;
   /** TTS 全体不可达通知（每会话去重，成功后复位）。 */
   onError;
   /** 单句合成重试耗尽被跳过通知；onRetry 为单句重试进度通知，synthBudgetMs 为单句重试总预算。 */
@@ -4421,6 +5152,7 @@ var TtsQueue = class {
     });
   }
   constructor(options) {
+    this.speechText = options.speechText;
     this.engine = options.engine;
     this.onError = options.onError;
     this.onSkip = options.onSkip;
@@ -4550,6 +5282,16 @@ var TtsQueue = class {
     if (withMime) return withMime.call(this.engine, text, options);
     return { buf: await this.engine.synthesize(text, options), mime: this.engine.mime };
   }
+  /** Maya patch D4: the hook's text, or the sentence unchanged when there is no hook / it fails. */
+  toSpeech(sessionId, text) {
+    if (!this.speechText) return text;
+    try {
+      const out = this.speechText(sessionId, text);
+      return typeof out === "string" ? out : text;
+    } catch {
+      return text;
+    }
+  }
   /** Maya patch P1-6: send one frame to every listener (a listener error never kills the pump). */
   broadcast(frame) {
     for (const fn of this.listeners) {
@@ -4626,6 +5368,7 @@ var TtsQueue = class {
       while (q.pending.length > 0) {
         if (this.closed) break;
         const item = q.pending.shift();
+        const synthText = this.toSpeech(sessionId, item.text);
         const MAX_SYNTH_ATTEMPTS = 3;
         const startedAt = Date.now();
         let buf = null;
@@ -4640,7 +5383,7 @@ var TtsQueue = class {
           try {
             const streaming = this.engine.synthesizeStreaming;
             if (streaming) {
-              const r = await streaming.call(this.engine, item.text, (chunk) => {
+              const r = await streaming.call(this.engine, synthText, (chunk) => {
                 if (this.closed || item.epoch !== q.epoch) return false;
                 if (chunk.buf.length === 0) return true;
                 if (streamId === null) streamId = this.seq++;
@@ -4665,11 +5408,11 @@ var TtsQueue = class {
             }
             const withMime = this.engine.synthesizeWithMime;
             if (withMime) {
-              const r = await withMime.call(this.engine, item.text);
+              const r = await withMime.call(this.engine, synthText);
               buf = r.buf;
               frameMime = r.mime;
             } else {
-              buf = await this.engine.synthesize(item.text);
+              buf = await this.engine.synthesize(synthText);
             }
             break;
           } catch (e) {
@@ -7440,6 +8183,10 @@ var TurnSummarySchema = z2.object({
   english: SummaryTemplatesSchema(TURN_SUMMARY_DEFAULTS.english),
   useTalker: z2.boolean().default(false).description("One-sentence talker summary instead of the template (template on timeout).")
 });
+var SpeechNormalizeSchema = z2.object({
+  enabled: z2.union([z2.boolean(), z2.const("auto")]).default(SPEECH_NORMALIZE_DEFAULTS.enabled).description("Read numbers, money (lakh/crore), dates, times, URLs and code names naturally; say once that code or a table is on screen. 'auto' = only when remoteAsr is configured."),
+  language: z2.union([z2.const("auto"), z2.const("hinglish"), z2.const("en")]).default(SPEECH_NORMALIZE_DEFAULTS.language).description("'auto' = language of each sentence (fallback: your last message).")
+});
 var TalkerSchema = z2.object({
   baseUrl: z2.string().default(TALKER_DEFAULTS.baseUrl).description("OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model)."),
   model: z2.string().default(TALKER_DEFAULTS.model).description("Model name for the OpenAI-compatible endpoint, e.g. qwen4-35b-a3b."),
@@ -7521,6 +8268,7 @@ var Config = z2.object({
   statusSpeech: StatusSpeechSchema,
   talker: TalkerSchema,
   turnSummary: TurnSummarySchema,
+  speechNormalize: SpeechNormalizeSchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -7951,11 +8699,14 @@ function apply(ctx, config) {
     // 「回合结束」。带工具调用的回合会在工具执行期间把队列排空一次，据此发 tts-idle 会让
     // mode:once 在空档里提前 exitMode（麦克风熄灭、后半段回复永不朗读）。置 true 后 tts-idle
     // 只在 host 经 `agent/turn-stopping` 确认回合真正结束后才发（见下方钩子）。
-    awaitTurnEnd: true
+    awaitTurnEnd: true,
+    speechText: (sid, text) => speechNorm.speechText(sid, text)
+    // Maya patch D4 (identity when off)
   });
   const remoteAsrOn = () => effectiveRemoteAsr(vset, config.remoteAsr) !== null;
   const spokenLang = (sid) => resolveSpokenLang(config.progressSpeech?.language, spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice));
   const progress = new ProgressSpeaker(queue, () => config.progressSpeech, Date.now, remoteAsrOn, spokenLang);
+  const speechNorm = new SpeechNormalizer({ config: () => config.speechNormalize, remoteAsrOn, sessionLang: (sid) => resolveSpokenLang("auto", spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice)) });
   const attention = new AttentionAnnouncer(queue, progress, () => config.attentionSpeech, remoteAsrOn, spokenLang);
   const narrator = combineNarrators(attention, progress);
   const tracker = new TurnTracker();
@@ -8153,7 +8904,8 @@ function apply(ctx, config) {
       vset.readAloud !== "off",
       () => readMuted.has(sessionId) || turnGen.get(sessionId) !== gen,
       narrator,
-      observer
+      observer,
+      speechNorm.beginStream(sessionId, turnOfSession.get(sessionId)?.turn)
     );
   });
   ctx.on("agent/turn-stopping", ({ agent }) => {
@@ -9074,7 +9826,7 @@ function collectBody(req, res, maxBytes, onBody) {
   req.on("error", () => {
   });
 }
-async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, speak = true, muted = () => false, progress, observer) {
+async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, speak = true, muted = () => false, progress, observer, codeNotice) {
   progress?.onStepStart(sessionId);
   const segmenter = new SentenceSegmenter();
   let firstTokenBroadcast = false;
@@ -9091,6 +9843,8 @@ async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, spea
     for (const s of segmenter.flush()) {
       if (speak && !muted()) say(s);
     }
+    const notice = codeNotice?.end();
+    if (notice && speak && !muted()) say(notice);
   };
   try {
     for await (const chunk of inner) {
@@ -9108,6 +9862,8 @@ async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, spea
           }
           if (speak && !muted()) say(s);
         }
+        const notice = codeNotice?.feed(chunk.text);
+        if (notice && speak && !muted()) say(notice);
       }
       if (chunk.type === "tool-call-delta" && chunk.name) {
         broadcast("tool", { sessionId, name: chunk.name });
@@ -9138,6 +9894,7 @@ export {
   OpenAiTtsConfig,
   ProgressSpeechSchema,
   RemoteAsrConfig,
+  SpeechNormalizeSchema,
   SpokenStyleSchema,
   StatusSpeechSchema,
   TalkerSchema,

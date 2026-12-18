@@ -340,6 +340,32 @@ Maya patch P1-6. With `ttsEngine: openai` pointed at a Maya TTS server, set `may
 
 Behaviour: one socket is opened when the engine starts and reused by all sessions (a new connection per sentence costs ~300 ms more). If the socket cannot open, the server sends an error, or no audio arrives in time, the sentence is synthesized through `/audio/speech` and the stream rests for 30 s. If the stream breaks after audio started, that sentence ends early (it is not read twice). Barge-in cancels the server context at once and drops every remaining frame (queue epoch + client reject line). Each segment is sent to the browser as a 24 kHz mono 16-bit WAV and scheduled back to back; the client also accepts raw `audio/pcm` chunks. The settings-card preview still uses `/audio/speech`. Needs Node 22+ (global `WebSocket`); older runtimes use `/audio/speech`.
 
+### Spoken numbers, dates and code (`speechNormalize`)
+
+Maya patch D4. Just before a sentence is synthesized, numbers, money, dates, times, URLs and code names are rewritten the way people say them. The caption still shows the original text. Code blocks and tables are never read: the first one in an answer adds one line, "Code screen pe hai." / "The code is on screen." (or "Table …").
+
+```yaml
+    speechNormalize:
+      enabled: auto      # auto = only when remoteAsr is set; true = always; false = off
+      language: auto     # auto = language of each sentence (fallback: your last message); or hinglish / en
+```
+
+| Written | English | Hinglish |
+|---|---|---|
+| `₹1,50,000` | one lakh fifty thousand rupees | ek lakh pachaas hazaar rupaye |
+| `$1,200,000` | one million two hundred thousand dollars | baarah lakh dollar |
+| `₹2.5 lakh` · `12.5%` | two point five lakh rupees · twelve point five percent | dhaai lakh rupaye · saadhe baarah percent |
+| `18/12/2026` · `2026-12-18` · `18 Dec` | eighteenth December twenty twenty-six | athaarah December do hazaar chhabbees |
+| `14:30` · `2:30 PM` · `9:15` | two thirty PM · nine fifteen | dopahar dhaai baje · sava nau baje |
+| `+91 98765 43210` · `OTP 482913` | plus nine one, nine eight seven six five, … (digit by digit) | same (English digits) |
+| `10-20` · `21st` | ten to twenty · twenty-first | das se bees · ikkeesvaan |
+| `https://zappian.com/pricing` · `a@zappian.com` | zappian dot com (domain only) | same |
+| `src/index.ts` · `remoteAsrOn` · `MAX_BREAK_MS` | index dot ts · remote asr on · max break ms | same |
+| `500ms` · `16GB` · `63 tok/s` | five hundred milliseconds · sixteen gigabytes · sixty-three tokens per second | paanch sau millisecond · solah GB · … |
+| `zp2trk` · `ClickGo` | Z P two T R K · Click Go | same |
+
+Rules: English uses the Indian system (lakh, crore) unless the number is written the Western way (`150,000`, `1,500,000`) or is in dollars. Sentences with Chinese characters are left alone. Emotion tags (`<laugh>`, `<break 300ms>`) pass through. With `remoteAsr` empty and `enabled: auto`, nothing changes (no rewrite, no extra line). Each sentence takes about 30 µs.
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:

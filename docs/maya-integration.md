@@ -105,6 +105,40 @@ Real turns include VAD silence, the endpoint wait and the auto-send wait, so the
 baseline. Turn on the telemetry flag (`localStorage.setItem('dsh-voice-mode.telemetry','1')`) and read
 `GET /voice-mode/latency` after the session.
 
+## 6a. Speech normalisation (D4, `speechNormalize`)
+
+Where: `TtsQueue` option `speechText` (called in the pump right before synthesis, after the segmenter's
+Markdown cleaning). The frame text (captions) stays the original sentence. Code / table notice: the raw
+stream deltas in `tapActiveStream` go through `CodeBlockWatcher` (the segmenter drops fences and tables
+before sentences exist, so the raw stream is the only place to see them). Logic: `src/speech-normalize.ts`.
+
+On when: `enabled: true`, or `auto` (default) with remote ASR effectively configured. Off = identity hook,
+no watcher, no new spoken line (rule 2).
+
+Decisions:
+
+| Topic | Decision |
+|---|---|
+| Number system | Hinglish: always Indian (lakh, crore) with Hindi number words. English: Indian (en-IN) unless written with Western grouping (`150,000`, `1,500,000`) or in dollars. |
+| x.5 amounts | Hinglish "dedh / dhaai / saadhe x" only in amount context (money, lakh/crore, percent, unit); otherwise "point". |
+| Phone / OTP / IDs | Digit by digit in English digits in both languages (how numbers are dictated in Indian offices). Triggers: `+cc …`, 3+ digit groups, 10+ digits in groups, 11+ digits or a leading 0, or after OTP / PIN / ID / order / account / ticket / number. |
+| Dates | Day-month order (Indian): `18/12/2026` = 18 December. English uses ordinals and spoken years ("twenty twenty-six"); Hinglish uses cardinals ("athaarah December do hazaar chhabbees"). |
+| Times | English 12 h with AM/PM when known ("two thirty PM"), "nine oh five" when not. Hinglish part of day + "sava / saadhe / paune / baje". |
+| URLs / e-mail | Domain only ("zappian dot com"). Scheme-URLs inside Markdown are already removed by the upstream segmenter. |
+| Code | camelCase, PascalCase (3+ humps), snake_case, kebab-case (3+ parts) split into words; paths → file name; `()` dropped. Code blocks and tables never read; one notice per answer (per session + host turn number). |
+| Units | English words; in Hinglish singular words or letters ("do ghante", "solah GB"). |
+| Vocabulary | `zp2trk` → "Z P two T R K", `ClickGo` → "Click Go", `LiveKit` → "Live Kit", `dsh` → "D S H". Picked by a Maya TTS → Maya STT round trip (2026-12-18): "Z P 2 T R K" came back as "zee p 2 trk", "zee pee two track" as "zp 2 track". `Qwen`, `Zappian`, `CPA` were left as written (no spelling transcribed better). |
+| Safety | CJK text untouched; emotion tags untouched; any internal error returns the input; ~30 µs per sentence. |
+
+Maya's own server also normalises text (`normalize` is a request field, on by default per `/health`), and it
+already reads `₹1,50,000` and `18/12/2026` correctly in English. The plugin's pass still matters for
+Hinglish number words, other TTS engines, URLs, code names and the code-block notice. Round trip of the
+Hinglish output through Maya STT (2026-12-18): "do crore pachaas lakh", "chhabbees", "pachhattar",
+"ninyaanve", "dopahar dhaai baje", "sava nau baje" all transcribed back as the intended Hindi words.
+
+Known gaps: currency ranges (`₹10-20 lakh` → "ten rupees to twenty lakh"); `hh:mm:ss` read as numbers;
+Hinglish ordinal gender ("teesra baar"); a date without a year in `dd/mm` form is not converted.
+
 ## 7. Human checkpoints
 
 | Step | Owner |

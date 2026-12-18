@@ -60,6 +60,7 @@ import { TurnSummarizer, TURN_SUMMARY_DEFAULTS, type TurnSummaryConfig } from '.
 import { createTalker, TALKER_DEFAULTS, type TalkerConfig } from './talker.ts'
 import { AsrReplacementSchema, createAsrReplacer, type AsrReplacement } from './asr-replacements.ts'
 import { SentenceSegmenter } from './segmenter.ts'
+import { SpeechNormalizer, SPEECH_NORMALIZE_DEFAULTS, type SpeechNormalizeConfig } from './speech-normalize.ts'
 import { EdgeTtsEngine, TtsQueue, listEdgeVoices, type TtsEngine } from './tts-queue.ts'
 import { redactSecrets } from './redact.ts'
 import { createSherpaVitsEngine, createSherpaKokoroEngine, TTS_MODEL_REPO, kokoroModelDir, type KokoroModel } from './tts-local.ts'
@@ -640,6 +641,8 @@ export interface Config {
   talker: TalkerConfig
   /** Maya patch P2-10: one spoken outcome line before the answer of a long turn. */
   turnSummary: TurnSummaryConfig
+  /** Maya patch D4: numbers, money, dates, URLs and code identifiers spoken naturally (auto = only with remoteAsr). */
+  speechNormalize: SpeechNormalizeConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -765,6 +768,12 @@ export const TurnSummarySchema: z<TurnSummaryConfig> = z.object({
   useTalker: z.boolean().default(false).description('One-sentence talker summary instead of the template (template on timeout).'),
 })
 
+/** Maya patch D4: speech normalisation before TTS. */
+export const SpeechNormalizeSchema: z<SpeechNormalizeConfig> = z.object({
+  enabled: z.union([z.boolean(), z.const('auto')]).default(SPEECH_NORMALIZE_DEFAULTS.enabled).description("Read numbers, money (lakh/crore), dates, times, URLs and code names naturally; say once that code or a table is on screen. 'auto' = only when remoteAsr is configured."),
+  language: z.union([z.const('auto'), z.const('hinglish'), z.const('en')]).default(SPEECH_NORMALIZE_DEFAULTS.language).description("'auto' = language of each sentence (fallback: your last message)."),
+})
+
 /** Maya patch P2-9/P2-10: optional talker LLM (empty baseUrl = dsh llm service with the default model). */
 export const TalkerSchema: z<TalkerConfig> = z.object({
   baseUrl: z.string().default(TALKER_DEFAULTS.baseUrl).description('OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model).'),
@@ -887,6 +896,7 @@ export const Config: z<Config> = z.object({
   statusSpeech: StatusSpeechSchema,
   talker: TalkerSchema,
   turnSummary: TurnSummarySchema,
+  speechNormalize: SpeechNormalizeSchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -1478,6 +1488,7 @@ export function apply(ctx: Context, config: Config): void {
     // mode:once 在空档里提前 exitMode（麦克风熄灭、后半段回复永不朗读）。置 true 后 tts-idle
     // 只在 host 经 `agent/turn-stopping` 确认回合真正结束后才发（见下方钩子）。
     awaitTurnEnd: true,
+    speechText: (sid, text) => speechNorm.speechText(sid, text), // Maya patch D4 (identity when off)
   })
   // Maya patch: spoken tool progress through the same TTS queue (barge-in / epochs apply).
   const remoteAsrOn = (): boolean => effectiveRemoteAsr(vset, config.remoteAsr) !== null
@@ -1485,6 +1496,8 @@ export function apply(ctx: Context, config: Config): void {
   const spokenLang = (sid: string) =>
     resolveSpokenLang(config.progressSpeech?.language, spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice))
   const progress = new ProgressSpeaker(queue, () => config.progressSpeech, Date.now, remoteAsrOn, spokenLang)
+  // Maya patch D4: speech normalisation (queue hook above) + "code is on screen" once per answer.
+  const speechNorm = new SpeechNormalizer({ config: () => config.speechNormalize, remoteAsrOn, sessionLang: (sid) => resolveSpokenLang('auto', spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice)) })
   // Maya patch P0-2: announce (never decide) on-screen approvals/questions; pauses the still-working timer.
   const attention = new AttentionAnnouncer(queue, progress, () => config.attentionSpeech, remoteAsrOn, spokenLang)
   const narrator = combineNarrators(attention, progress)
@@ -1765,6 +1778,7 @@ export function apply(ctx: Context, config: Config): void {
       () => readMuted.has(sessionId) || turnGen.get(sessionId) !== gen,
       narrator,
       observer,
+      speechNorm.beginStream(sessionId, turnOfSession.get(sessionId)?.turn),
     )
   })
 
@@ -2996,6 +3010,7 @@ async function* tapActiveStream(
   muted: () => boolean = () => false,
   progress?: ToolNarrator,
   observer?: StreamObserver,
+  codeNotice?: { feed(delta: string): string | null; end(): string | null },
 ): AsyncIterable<StreamChunk> {
   // Maya patch: a new model step = the previous tool returned → drop its still-working timer.
   progress?.onStepStart(sessionId)
@@ -3016,6 +3031,8 @@ async function* tapActiveStream(
     for (const s of segmenter.flush()) {
       if (speak && !muted()) say(s)
     }
+    const notice = codeNotice?.end() // Maya patch D4: table on the last, unterminated line
+    if (notice && speak && !muted()) say(notice)
   }
   try {
     for await (const chunk of inner) {
@@ -3036,6 +3053,9 @@ async function* tapActiveStream(
           }
           if (speak && !muted()) say(s)
         }
+        // Maya patch D4: a code block / table was dropped → say once that it is on screen.
+        const notice = codeNotice?.feed(chunk.text)
+        if (notice && speak && !muted()) say(notice)
       }
       // 工具调用事件：提示音（toolBeep 设置项控制播放；默认关）。
       if (chunk.type === 'tool-call-delta' && chunk.name) {
