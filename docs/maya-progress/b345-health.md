@@ -45,3 +45,30 @@ home dir), markdown, route guards + rule 2, providers (incl. a throwing one), re
 - No provider is registered yet: the integrator pushes A2/A5/C `snapshot()` providers into `diagnosticsProviders`.
 
 **Needs a human**: look at the section in dsh Web once (layout on narrow screens / phone).
+
+## B5 — Soak test
+
+**What changed**
+- New `scripts/soak.mjs` (`--minutes`, `--turns`, `--seed`, `--json`, `--verbose`) and
+  `test/soak-short.test.mjs` (45 s, 40 turns; in `scripts/test-files.txt`).
+- Real pieces: `apply()`, `TtsQueue`, `OpenAiTtsEngine` + `MayaStreamTtsEngine` (ws stub from
+  `test/helpers/ws-stub.mjs`), local fallback, progress / attention / status / turn-summary speech, talker,
+  `ServiceHealth` with probes, plugin routes. Remote ASR: real `RemoteAsrGate` + `timedRemoteRun` with the
+  asr-host option hooks; zipformer/VAD replaced (native models).
+- Timers instrumented (`setTimeout` / `setInterval` wrappers), open handles via
+  `process.getActiveResourcesInfo()` compared with the start of the run, heap after forced GC.
+
+**Results**
+- 4.5-minute run, Node 24.24.0: 40 turns, 2 STT + 1 TTS outage (101 s), breaker trips stt 2 / tts-http 1 /
+  tts-ws 1, 119 sentences via local fallback, 2 barge-ins, 2 socket drops, heap +1.3 MB, 0 stuck turns,
+  0 pending plugin timers (718 created), 0 open handles, 0 unhandled rejections — pass.
+- Short CI run (Node 22): 40 turns in 46 s, heap +0.8 MB — pass.
+- Full 2-hour run: FULL_RUN_RESULT
+
+**Open risks**
+- zipformer/VAD and the browser are not in the soak (native models / no browser); the asr-host glue is
+  mirrored in the script, so a change to the asr-host remote branch needs the same change there.
+- Timer check counts timers created via the global `setTimeout`/`setInterval`; `AbortSignal.timeout` timers are
+  internal and only covered by the open-handle check.
+
+**Needs a human**: nothing for the soak itself; the real-voice 20+ turn sessions remain human-run.

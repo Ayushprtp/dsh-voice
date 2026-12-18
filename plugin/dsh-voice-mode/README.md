@@ -366,6 +366,10 @@ Maya 补丁 B4。远程语音服务连续失败 `failuresToTrip` 次（默认 3�
 
 **设置 → 语音模式 → 高级 → 诊断**（仅在配置了远程识别时显示）列出各服务健康（`maya-stt`、`maya-tts-http`、`maya-tts-ws`、`talker`：状态、连续失败、熔断次数、最近错误）、各阶段延迟 p50/p95（P1-5）、本地模型下载情况（zipformer2、Silero VAD、SenseVoice、VITS、Kokoro）、可选统计提供方（如安装了策略功能时的判定计数）以及插件版本/构建、Node 与 dsh 版本。**复制诊断**把 markdown 摘要与 JSON 复制到剪贴板，便于报告问题。宿主与浏览器各脱敏一次：密钥与令牌、URL 凭据与查询串、任何转写文本（从不包含用户说的话）。数据来自 `GET /voice-mode/diagnostics`（除非 `allowLan` 否则仅回环、同源、每分钟 30 次）；该路由自身不发起任何网络请求。
 
+### 浸泡测试（Maya B5）
+
+`node --expose-gc scripts/soak.mjs --minutes 120` 在单进程内对本地桩服务（STT、TTS HTTP、TTS WebSocket、talker LLM）模拟 2 小时语音会话：≥ 200 个回合，含工具调用、状态提问、审批播报、随机打断、句中 WebSocket 断开，以及触发熔断的 STT/TTS 故障。通过条件：无崩溃、无未处理的 Promise 拒绝、强制 GC 后堆增长 < 50 MB、每个回合朗读队列都排空、卸载后无遗留插件定时器与套接字。`test/soak-short.test.mjs` 在测试套件中跑 45 秒版本。运行的是真实宿主组件（`apply()`、朗读队列、OpenAI 兼容 + Maya 流式引擎、本地回退、进度/审批/状态/总结播报、熔断、路由）；仅 zipformer/VAD（原生模型）被替换为 asr-host 同款的远程识别定稿路径。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

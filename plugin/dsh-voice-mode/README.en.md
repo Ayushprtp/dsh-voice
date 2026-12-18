@@ -367,6 +367,10 @@ Services tracked: `maya-stt`, `maya-tts-http`, `maya-tts-ws`, `talker` (the talk
 
 **Settings → Voice Mode → Advanced → Diagnostics** (shown only when remote ASR is configured) lists the health of each service (`maya-stt`, `maya-tts-http`, `maya-tts-ws`, `talker`: state, failures in a row, trips, last error), latency p50/p95 per stage (P1-5), which local models are downloaded (zipformer2, Silero VAD, SenseVoice, VITS, Kokoro), stats from optional providers (e.g. policy decision counts, when such a feature is installed), and the plugin version/build, Node and dsh versions. **Copy diagnostics** puts a markdown summary and the JSON on the clipboard for bug reports. Everything is redacted twice (host and browser): keys and tokens, URL credentials and query strings, and any transcript text (what the user said is never included). The data comes from `GET /voice-mode/diagnostics` (loopback unless `allowLan`, same origin, 30 requests/min); the route makes no network call of its own.
 
+### Soak test (Maya B5)
+
+`node --expose-gc scripts/soak.mjs --minutes 120` runs a simulated 2-hour voice session in one process against local stub servers (STT, TTS HTTP, TTS WebSocket, talker LLM): ≥ 200 turns with tool calls, status questions, approval announcements, random barge-ins, WebSocket drops mid-sentence and STT/TTS outages that trip the circuit breaker. It passes when nothing crashes, no promise rejection is unhandled, heap growth after forced GC stays under 50 MB, every turn's speech queue drains, and after dispose no plugin timer or socket is left. `test/soak-short.test.mjs` runs a 45-second version in the test suite. The real host pieces run (`apply()`, TTS queue, OpenAI-compatible + Maya stream engines, local fallback, progress/attention/status/summary speech, breaker, routes); only zipformer/VAD is replaced (native models), by the same remote-ASR final path asr-host uses.
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:

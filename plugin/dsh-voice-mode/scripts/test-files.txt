@@ -135,3 +135,4 @@ test/turn-summary.test.mjs
 test/maya-tts-speed.test.mjs
 test/service-health.test.mjs
 test/diagnostics.test.mjs
+test/soak-short.test.mjs

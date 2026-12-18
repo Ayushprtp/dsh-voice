@@ -119,6 +119,19 @@ plugin/Node/dsh versions. Other features add stats by pushing `{ name, snapshot(
 `redactSecrets`, URL credentials / query strings / fragments stripped, secret-like keys and transcript-like
 keys (`…text`, `…heard`, `…sent`, `…transcript`, `…prompt`, …) replaced by `[redacted]`, home dir → `~`.
 
+### 4.3 Soak test (B5)
+
+`node --expose-gc plugin/dsh-voice-mode/scripts/soak.mjs --minutes 120` (CI: `test/soak-short.test.mjs`,
+45 s). In-process, local stubs only (never the shared Maya services). Real pieces: `apply()`, `TtsQueue`,
+`OpenAiTtsEngine` wrapped in `MayaStreamTtsEngine`, the local fallback chain, progress / attention / status /
+turn-summary speech, the talker, `ServiceHealth` with probes, `/toggle`, `/cancel`, `/status-query`,
+`/diagnostics`. Remote ASR uses the real `RemoteAsrGate` + `timedRemoteRun` with the asr-host option hooks;
+zipformer/VAD is not run (native models). Outages: STT 6 of every 25 turns; the whole TTS server for 100 s per
+cycle (runs ≥ 3 min; the engines rest 30 s after a failure, so 3 real failures take about a minute);
+WebSocket-only errors and talker errors now and then; 4 % of streamed sentences lose the socket mid-sentence.
+Pass: no crash or unhandled rejection, heap growth (forced GC) < 50 MB, no stuck turn (`tts-idle` after every
+turn end), no plugin timer and no socket left after dispose. Result of the full run: Full 2-hour run (Node 24): see docs/maya-progress/b345-health.md.
+
 ## 5. Privacy and trust boundary
 
 - Audio and transcripts go only to the URLs you configure. Nothing is sent off-machine by default.
