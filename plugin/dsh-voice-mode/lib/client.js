@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "4c2f3c0";
+globalThis.__DSHVM_BUILD_TAG__ = "8ff206d";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -12795,7 +12795,8 @@ html.dshvm-holding, html.dshvm-holding * {
   font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .dshvm-mic-group { display: inline-flex; align-items: center; gap: 2px; position: relative; flex: none; }
 .dshvm-mic-more {
-  display: none; width: 26px; height: 34px; padding: 0; border: none; border-radius: 999px;
+  /* Call UI: the More (\u22EF) menu is visible on every device, not only touch screens. */
+  display: inline-grid; width: 26px; height: 34px; padding: 0; border: none; border-radius: 999px;
   background: transparent; color: var(--dsw-alias-label-tertiary, #8b949e); cursor: pointer;
   place-items: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   transition: background-color 0.15s ease, color 0.15s ease;
