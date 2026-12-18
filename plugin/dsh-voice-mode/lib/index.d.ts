@@ -253,3 +253,8 @@ export interface Config {
   talker: TalkerConfig
   turnSummary: TurnSummaryConfig
 }
+
+/** Maya patch A1: host-only allowlist for outbound Maya/remote URLs (empty = loopback only). */
+export interface Config {
+  allowedHosts: string[]
+}

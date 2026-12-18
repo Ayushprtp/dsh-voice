@@ -41,6 +41,7 @@ with `enabled: 'auto'` is on **only** when remote ASR is configured.
     statusSpeech:     { enabled: auto }
     turnSummary:      { enabled: auto }
     talker:           { baseUrl: '', model: '' }   # empty = dsh's own llm service
+    allowedHosts:     [<maya-host>]               # A1: hosts the plugin may call (empty = loopback only)
 ```
 
 The remote ASR fields can also be set in **Settings → Voice Mode → Advanced → Remote speech recognition
@@ -62,7 +63,38 @@ ASR **off**, even if the profile sets one, so the panel always shows what is in 
 | Status question (P2-9) | browser → own host | `POST /voice-mode/status-query` | only when the feature is on and a turn runs |
 
 All outbound requests are made by the **host** process with `redirect: 'error'`, so the browser never talks
-to Maya directly and keys never reach the browser.
+to Maya directly and keys never reach the browser. Every host-made request in this table passes the
+`allowedHosts` check first (see "Outbound host allowlist" below).
+
+### Outbound host allowlist (A1)
+
+`allowedHosts` (bundle config only; never in the Settings panel, never returned to the browser) lists the
+hosts the plugin may call. Default `[]` = this machine only. Entries: hostname (exact), `*.suffix`
+(subdomains only), IPv4/IPv6 address, or CIDR (e.g. a Tailscale subnet route `100.64.0.0/10`).
+
+| Call | Checked |
+|---|---|
+| Remote ASR final, live caption, Test connection | always |
+| Maya streaming TTS WebSocket | always (when `mayaTts.stream` is on) |
+| Talker `POST /chat/completions` | always (when `talker.baseUrl` is set) |
+| OpenAI-compatible `POST /audio/speech` | only when remote ASR is configured **or** `allowedHosts` is non-empty |
+
+The last row keeps rule 1: an upstream user of a cloud TTS preset with no Maya config sees no change.
+
+How a check works (`checkOutboundUrl` in `src/host-allowlist.ts`): scheme http/https/ws/wss, no
+credentials; IP literals must be loopback or listed; a hostname is resolved once, and a listed name may
+resolve anywhere except the always-blocked ranges (169.254.0.0/16, fe80::/10, 0.0.0.0/8, `::`,
+fd00:ec2::254, 100.100.100.200), while an unlisted name is allowed only if all its addresses are loopback or
+listed. The request then connects to the checked IP through an undici `Agent` whose `connect.lookup` returns
+that IP (`pinnedDispatcher`), so a second DNS answer cannot redirect it, and the Host header and TLS SNI keep
+the hostname. Tested on Node 22 and 24 with global `fetch` and global `WebSocket`.
+
+A refused host fails closed before any request: remote ASR counts it as a failure (`onFailure: drop` sends
+nothing to the agent), the stream falls back to HTTP (also refused), the talker returns its template.
+Settings shows `host_not_allowed` under the remote ASR URL (`GET /voice-mode/remote-asr/host-check`, no input,
+checks the saved URL) and **Test connection** reports `host_not_allowed` without sending audio.
+
+**Upgrade:** a remote ASR / Maya TTS URL that is not on this machine needs its host in `allowedHosts`.
 
 ## 4. Failure modes
 
@@ -76,6 +108,7 @@ to Maya directly and keys never reach the browser.
 | Maya rejects `speed` (default rate 1.1) | engine retries without `speed` once, then never sends it | n/a |
 | Talker slow or down | template line is spoken instead | n/a |
 | Approval or question on screen | spoken announcement | **voice never approves or denies** |
+| Host not in `allowedHosts` | `host_not_allowed` in Settings / Test connection; remote ASR notice | **nothing** (no request is made) |
 
 ## 5. Privacy and trust boundary
 

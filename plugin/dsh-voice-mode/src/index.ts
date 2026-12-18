@@ -80,6 +80,8 @@ import { normalizePromptLang, previewSample, spokenPrompt, type PromptLang } fro
 import { pickKnownKeys, readLegacyVoiceSettings, readOverrides, settingsFilePath, unknownKeys, writeOverrides } from './settings-store.ts'
 import { effectiveRemoteAsr, REMOTE_ASR_SETTING_DEFAULTS, REMOTE_ASR_URL_PATTERN, remoteAsrSettingsFromConfig, type RemoteAsrSettings } from './remote-asr-settings.ts'
 import { REMOTE_ASR_TEST_PATH, remoteAsrTestHandler } from './remote-asr-route.ts'
+import { closePinnedAgents, createAllowlistedFetch, guardOutbound, openAiTtsGuardActive, parseAllowedHosts } from './host-allowlist.ts'
+import { REMOTE_ASR_HOST_CHECK_PATH, remoteAsrHostCheckHandler } from './remote-asr-host-check.ts'
 
 export const name = 'voice-mode'
 
@@ -638,6 +640,8 @@ export interface Config {
   statusSpeech: StatusSpeechConfig
   /** Maya patch P2-9/P2-10: optional one-sentence LLM "talker" (used only when a feature sets useTalker). */
   talker: TalkerConfig
+  /** Maya patch A1: host-only allowlist for outbound Maya/remote URLs (empty = loopback only). host-allowlist.ts. */
+  allowedHosts: string[]
   /** Maya patch P2-10: one spoken outcome line before the answer of a long turn. */
   turnSummary: TurnSummaryConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
@@ -886,6 +890,7 @@ export const Config: z<Config> = z.object({
   mayaTts: MayaTtsSchema,
   statusSpeech: StatusSpeechSchema,
   talker: TalkerSchema,
+  allowedHosts: z.array(z.string()).default([]).description('Maya patch A1 (host config only): hosts the plugin may call for remote ASR, Maya TTS (HTTP + WebSocket), the talker and — when remote ASR is on or this list is non-empty — the OpenAI-compatible TTS. Hostnames, *.suffix wildcards, IPs or CIDRs (e.g. 100.64.0.0/10). Empty = this machine (loopback) only. Link-local/metadata addresses are always blocked.'),
   turnSummary: TurnSummarySchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
@@ -1297,13 +1302,25 @@ export function apply(ctx: Context, config: Config): void {
   // modelHost 用 getter：下载期读取最新设置（国内可切 hf-mirror，无需改 YAML）。
   // Maya patch P1-5: rolling latency window (passive; filled by remote ASR timing and opt-in browser reports).
   const latency = new LatencyRecorder()
+  // Maya patch A1: effective remote ASR + the host-only allowedHosts (every remote ASR request is checked).
+  const remoteAsrWithAllowlist = () => {
+    const o = effectiveRemoteAsr(vset, config.remoteAsr)
+    return o ? { ...o, allowedHosts: config.allowedHosts ?? [] } : null
+  }
+  {
+    const bad = parseAllowedHosts(config.allowedHosts ?? []).invalid
+    if (bad.length > 0) console.warn(`[dsh-voice-mode] allowedHosts: ignoring invalid entries: ${redactSecrets(bad.slice(0, 5).map((e) => JSON.stringify(e)).join(', '))}`)
+  }
+  ctx.effect(() => () => {
+    void closePinnedAgents()
+  })
   const asr = createAsrRuntime({
     cacheDir: config.cacheDir,
     modelHost: () => vset.modelHost,
     // P4：SenseVoice 定稿重译开关（实时读取，关闭则不下载/不创建模型）。
     senseVoice: () => vset.senseVoice,
     // Maya patch: remote ASR (P0-3: settings > bundle config; empty baseUrl keeps the original behaviour).
-    remoteAsr: () => effectiveRemoteAsr(vset, config.remoteAsr),
+    remoteAsr: () => remoteAsrWithAllowlist(),
     // P0-1: tell the voice user once per failure streak (never auto-send a dropped segment).
     onRemoteAsrFailure: (sid, streakStart) => {
       const notice = effectiveRemoteAsr(vset, config.remoteAsr)?.failureNotice?.trim()
@@ -1379,6 +1396,8 @@ export function apply(ctx: Context, config: Config): void {
       firstAudioTimeoutMs: m.firstAudioTimeoutMs,
       idleTimeoutMs: m.idleTimeoutMs,
       prewarm: true,
+      // Maya patch A1: the WebSocket host must pass allowedHosts (connection pinned to the checked address).
+      guard: (url) => guardOutbound(url, config.allowedHosts ?? []),
     })
   }
 
@@ -1434,6 +1453,11 @@ export function apply(ctx: Context, config: Config): void {
         instructions: o.instructions || undefined,
         responseFormat: o.responseFormat,
         timeoutMs: o.timeoutMs,
+        // Maya patch A1: allowlist only when remote ASR is on or allowedHosts is set (cloud presets unchanged otherwise).
+        fetchImpl: createAllowlistedFetch(
+          () => config.allowedHosts,
+          () => openAiTtsGuardActive(effectiveRemoteAsr(vset, config.remoteAsr) !== null, config.allowedHosts),
+        ),
         fallback:
           fallbackKind === 'none'
             ? undefined
@@ -1490,7 +1514,7 @@ export function apply(ctx: Context, config: Config): void {
   const narrator = combineNarrators(attention, progress)
   // Maya patch P2-9: running-turn state (read-only) + spoken status answers; question never reaches the agent.
   const tracker = new TurnTracker()
-  const talk = createTalker(() => config.talker, ctx)
+  const talk = createTalker(() => config.talker, ctx, createAllowlistedFetch(() => config.allowedHosts)) // A1: talker baseUrl checked
   const status = new StatusResponder({
     tracker,
     config: () => config.statusSpeech,
@@ -1864,7 +1888,21 @@ export function apply(ctx: Context, config: Config): void {
         denyNonLoopback,
         denyCrossOrigin,
         allow: (req) => limiter.hit(`remote-asr-test:${clientKey(req)}`, 10, 60000),
-        options: () => effectiveRemoteAsr(vset, config.remoteAsr),
+        options: () => remoteAsrWithAllowlist(),
+        respond: respondJson,
+      }),
+    }),
+  )
+
+  // Maya patch A1: is the SAVED remote ASR host allowed by allowedHosts? (Settings shows host_not_allowed.)
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: `${base}${REMOTE_ASR_HOST_CHECK_PATH}`,
+      handler: remoteAsrHostCheckHandler({
+        denyNonLoopback,
+        allow: (req) => limiter.hit(`remote-asr-host-check:${clientKey(req)}`, 30, 60000),
+        options: () => remoteAsrWithAllowlist(),
         respond: respondJson,
       }),
     }),

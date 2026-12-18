@@ -455,7 +455,7 @@ export const zh = {
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: '远程语音识别（Maya）',
   remoteAsrBaseUrlLabel: '远程识别地址（Base URL）',
-  descRemoteAsrBaseUrl: 'OpenAI 兼容的语音识别端点，通常以 /v1 结尾（插件自动拼 /audio/transcriptions），如 http://192.168.0.10:8201/v1。仅 http(s)，地址里不能带用户名密码，不跟随重定向。由宿主进程发起请求，局域网地址无需打开 allowLan。留空 = 关闭远程识别，使用内置识别',
+  descRemoteAsrBaseUrl: 'OpenAI 兼容的语音识别端点，通常以 /v1 结尾（插件自动拼 /audio/transcriptions），如 http://192.168.0.10:8201/v1。仅 http(s)，地址里不能带用户名密码，不跟随重定向。由宿主进程发起请求，局域网地址无需打开 allowLan，但主机必须在宿主配置 allowedHosts 中（空 = 仅本机）。留空 = 关闭远程识别，使用内置识别',
   remoteAsrModelLabel: '远程识别模型',
   descRemoteAsrModel: '发给识别服务的模型名（默认 maya-transcribe）',
   remoteAsrLanguageLabel: '远程识别语言',
@@ -486,6 +486,8 @@ export const zh = {
   remoteAsrTestNetwork: '网络错误',
   remoteAsrTestBadResponse: '响应不是有效的 JSON',
   remoteAsrTestRateLimited: '测试太频繁，请一分钟后再试',
+  remoteAsrTestHostNotAllowed: '主机不在 allowedHosts 允许列表中（host_not_allowed），未发出请求',
+  remoteAsrHostNotAllowed: 'host_not_allowed：该地址的主机不在插件配置 allowedHosts 中，远程识别会被拒绝。请管理员在宿主配置文件中加入该主机（浏览器里不能修改）。',
 } as const
 
 export const en: Record<keyof typeof zh, string> = {
@@ -926,7 +928,7 @@ export const en: Record<keyof typeof zh, string> = {
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: 'Remote speech recognition (Maya)',
   remoteAsrBaseUrlLabel: 'Remote ASR endpoint (base URL)',
-  descRemoteAsrBaseUrl: 'OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.0.10:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan. Empty = remote ASR off, built-in recognition is used',
+  descRemoteAsrBaseUrl: 'OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.0.10:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan, but its host must be in the host config allowedHosts (empty = this machine only). Empty = remote ASR off, built-in recognition is used',
   remoteAsrModelLabel: 'Remote ASR model',
   descRemoteAsrModel: 'Model name sent to the ASR server (default maya-transcribe)',
   remoteAsrLanguageLabel: 'Remote ASR language',
@@ -957,6 +959,8 @@ export const en: Record<keyof typeof zh, string> = {
   remoteAsrTestNetwork: 'network error',
   remoteAsrTestBadResponse: 'the response is not valid JSON',
   remoteAsrTestRateLimited: 'too many tests, retry in a minute',
+  remoteAsrTestHostNotAllowed: 'host is not in allowedHosts (host_not_allowed); no request was sent',
+  remoteAsrHostNotAllowed: 'host_not_allowed: this host is not in the plugin config allowedHosts, so remote ASR requests are refused. Ask the admin to add it in the host config file (it cannot be changed from the browser).',
 }
 
 /**

@@ -339,6 +339,28 @@ Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.
 
 行为：引擎启动时建立一条连接，所有会话共用（每句新建连接首音约慢 300 ms）。连接建不起来、服务端报错或首音超时，本句改走 `/audio/speech`，流式暂停 30 s。已开始出声后断流，该句就此结束（不会重读）。打断立即取消服务端上下文，并丢弃其余所有帧（队列 epoch + 客户端拒绝线）。每段以 24 kHz 单声道 16 位 WAV 下发给浏览器并首尾相接调度；客户端也接受裸 `audio/pcm` 分段。设置卡片「试听」仍走 `/audio/speech`。需要 Node 22+（全局 `WebSocket`），更老的运行时走 `/audio/speech`。
 
+### 出站主机允许列表（`allowedHosts`）
+
+Maya patch A1。Maya 补丁的每个出站请求在发出前都要通过 `allowedHosts` 检查：远程识别（定稿、实时字幕、**测试连接**）、Maya 流式朗读 WebSocket、talker。OpenAI 兼容朗读引擎**仅在**已配置远程识别或 `allowedHosts` 非空时才检查，因此只用云端预设（OpenAI、OpenRouter、SiliconFlow、Groq 等）的上游用户行为不变。
+
+```yaml
+- id: voice-mode
+  name: dsh-voice-mode
+  config:
+    allowedHosts:
+      - <maya-host>              # 主机名，精确匹配（不区分大小写）
+      - '*.office.lan'           # office.lan 的任意子域名（不含 office.lan 本身）
+      - 100.64.0.0/10            # IPv4 / IPv6 地址或网段，例如 Tailscale 子网路由
+```
+
+| 配置项 | 默认 | 含义 |
+|---|---|---|
+| `allowedHosts`（仅配置文件） | `[]` | 插件可以访问的主机。空 = 仅本机（127.0.0.0/8、`::1`、只解析到回环的名字如 `localhost`）。不在设置面板中，也不会返回给浏览器。 |
+
+规则：仅 http/https/ws/wss，URL 中不能带 `user:password@`，拒绝重定向。主机名只解析**一次**；列表中的名字可解析到除"始终禁止"网段外的任何地址，不在列表中的名字只有在所有解析结果都是回环或落在列表中的 IP/网段时才放行。链路本地与云元数据地址（169.254.0.0/16、fe80::/10、0.0.0.0/8、`::`、fd00:ec2::254、100.100.100.200）始终禁止，即使写进列表。连接固定到检查过的 IP（防 DNS 重绑定），Host 头与 TLS SNI 仍使用主机名。
+
+**升级提示：** 不在本机的远程识别或 Maya 地址，现在需要把主机加入 `allowedHosts`。加入之前，**设置 → 语音模式 → 远程语音识别** 会在地址下显示 `host_not_allowed`，**测试连接**也会报告，远程识别按失败处理（`onFailure: drop` 时不会向智能体发送任何内容）。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：
