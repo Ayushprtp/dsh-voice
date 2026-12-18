@@ -132,3 +132,4 @@ test/latency-stats.test.mjs
 test/tts-maya-stream.test.mjs
 test/status-speech.test.mjs
 test/turn-summary.test.mjs
+test/maya-tts-speed.test.mjs

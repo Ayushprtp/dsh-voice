@@ -678,7 +678,7 @@ export interface RemoteAsrConfig {
 }
 
 export const RemoteAsrConfig: z<RemoteAsrConfig> = z.object({
-  baseUrl: z.string().default('').description('OpenAI-compatible ASR base URL, e.g. http://192.168.1.239:8201/v1 (Maya Transcribe). Empty = built-in SenseVoice.'),
+  baseUrl: z.string().default('').description('OpenAI-compatible ASR base URL, e.g. http://192.168.0.10:8201/v1 (Maya Transcribe). Empty = built-in SenseVoice.'),
   model: z.string().default('maya-transcribe').description('Model name sent to the ASR server.'),
   language: z.string().default('').description('Optional language hint (e.g. hi). Empty = server default.'),
   apiKey: z.string().role('secret').default('').description('Bearer key; leave empty for servers without auth.'),
@@ -727,7 +727,7 @@ export interface MayaTtsConfig {
 
 export const MayaTtsSchema: z<MayaTtsConfig> = z.object({
   stream: z.boolean().default(false).description('With ttsEngine=openai: stream each sentence over Maya\'s WebSocket (first audio in ~0.1 s); falls back to /audio/speech on failure. Off = unchanged.'),
-  wsUrl: z.string().default('').description('WebSocket URL, e.g. ws://192.168.1.239:8202/v1/tts/stream. Empty = derived from the openai baseUrl.'),
+  wsUrl: z.string().default('').description('WebSocket URL, e.g. ws://192.168.0.10:8202/v1/tts/stream. Empty = derived from the openai baseUrl.'),
   language: z.string().default('').description('Optional language hint (hi, en, ...). Empty = the server guesses from the script.'),
   firstAudioTimeoutMs: z.number().min(500).max(30000).default(3000).description('No audio within this time = use /audio/speech for this sentence.'),
   idleTimeoutMs: z.number().min(500).max(30000).default(3000).description('Longest gap between audio frames once a sentence started.'),
@@ -767,7 +767,7 @@ export const TurnSummarySchema: z<TurnSummaryConfig> = z.object({
 
 /** Maya patch P2-9/P2-10: optional talker LLM (empty baseUrl = dsh llm service with the default model). */
 export const TalkerSchema: z<TalkerConfig> = z.object({
-  baseUrl: z.string().default(TALKER_DEFAULTS.baseUrl).description('OpenAI-compatible base URL, e.g. http://192.168.1.239:8091/v1. Empty = dsh llm service (agent default model).'),
+  baseUrl: z.string().default(TALKER_DEFAULTS.baseUrl).description('OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model).'),
   model: z.string().default(TALKER_DEFAULTS.model).description('Model name for the OpenAI-compatible endpoint, e.g. qwen4-35b-a3b.'),
   apiKey: z.string().role('secret').default('').description('Bearer key; leave empty for servers without auth.'),
   maxTokens: z.number().min(8).max(200).default(TALKER_DEFAULTS.maxTokens),

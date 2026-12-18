@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "bf5813b";
+globalThis.__DSHVM_BUILD_TAG__ = "199b3c1";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -2836,7 +2836,7 @@ var zh = {
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: "\u8FDC\u7A0B\u8BED\u97F3\u8BC6\u522B\uFF08Maya\uFF09",
   remoteAsrBaseUrlLabel: "\u8FDC\u7A0B\u8BC6\u522B\u5730\u5740\uFF08Base URL\uFF09",
-  descRemoteAsrBaseUrl: "OpenAI \u517C\u5BB9\u7684\u8BED\u97F3\u8BC6\u522B\u7AEF\u70B9\uFF0C\u901A\u5E38\u4EE5 /v1 \u7ED3\u5C3E\uFF08\u63D2\u4EF6\u81EA\u52A8\u62FC /audio/transcriptions\uFF09\uFF0C\u5982 http://192.168.1.239:8201/v1\u3002\u4EC5 http(s)\uFF0C\u5730\u5740\u91CC\u4E0D\u80FD\u5E26\u7528\u6237\u540D\u5BC6\u7801\uFF0C\u4E0D\u8DDF\u968F\u91CD\u5B9A\u5411\u3002\u7531\u5BBF\u4E3B\u8FDB\u7A0B\u53D1\u8D77\u8BF7\u6C42\uFF0C\u5C40\u57DF\u7F51\u5730\u5740\u65E0\u9700\u6253\u5F00 allowLan\u3002\u7559\u7A7A = \u5173\u95ED\u8FDC\u7A0B\u8BC6\u522B\uFF0C\u4F7F\u7528\u5185\u7F6E\u8BC6\u522B",
+  descRemoteAsrBaseUrl: "OpenAI \u517C\u5BB9\u7684\u8BED\u97F3\u8BC6\u522B\u7AEF\u70B9\uFF0C\u901A\u5E38\u4EE5 /v1 \u7ED3\u5C3E\uFF08\u63D2\u4EF6\u81EA\u52A8\u62FC /audio/transcriptions\uFF09\uFF0C\u5982 http://192.168.0.10:8201/v1\u3002\u4EC5 http(s)\uFF0C\u5730\u5740\u91CC\u4E0D\u80FD\u5E26\u7528\u6237\u540D\u5BC6\u7801\uFF0C\u4E0D\u8DDF\u968F\u91CD\u5B9A\u5411\u3002\u7531\u5BBF\u4E3B\u8FDB\u7A0B\u53D1\u8D77\u8BF7\u6C42\uFF0C\u5C40\u57DF\u7F51\u5730\u5740\u65E0\u9700\u6253\u5F00 allowLan\u3002\u7559\u7A7A = \u5173\u95ED\u8FDC\u7A0B\u8BC6\u522B\uFF0C\u4F7F\u7528\u5185\u7F6E\u8BC6\u522B",
   remoteAsrModelLabel: "\u8FDC\u7A0B\u8BC6\u522B\u6A21\u578B",
   descRemoteAsrModel: "\u53D1\u7ED9\u8BC6\u522B\u670D\u52A1\u7684\u6A21\u578B\u540D\uFF08\u9ED8\u8BA4 maya-transcribe\uFF09",
   remoteAsrLanguageLabel: "\u8FDC\u7A0B\u8BC6\u522B\u8BED\u8A00",
@@ -3306,7 +3306,7 @@ var en = {
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: "Remote speech recognition (Maya)",
   remoteAsrBaseUrlLabel: "Remote ASR endpoint (base URL)",
-  descRemoteAsrBaseUrl: "OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.1.239:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan. Empty = remote ASR off, built-in recognition is used",
+  descRemoteAsrBaseUrl: "OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.0.10:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan. Empty = remote ASR off, built-in recognition is used",
   remoteAsrModelLabel: "Remote ASR model",
   descRemoteAsrModel: "Model name sent to the ASR server (default maya-transcribe)",
   remoteAsrLanguageLabel: "Remote ASR language",
@@ -7471,7 +7471,7 @@ function VoiceSettingsCard({
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Row, { name: "llmCorrect", desc: t("descLlmCorrect"), children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(CheckRow, { field: "llmCorrect", checked: value.llmCorrect === true, score: scope }) }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(GroupTitle, { children: t("secRemoteAsr") }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(Row, { name: "remoteAsrBaseUrl", desc: t("descRemoteAsrBaseUrl"), children: [
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(RemoteAsrUrlField, { score: scope, field: "remoteAsrBaseUrl", value: value.remoteAsrBaseUrl ?? "", inputStyle, placeholder: "http://192.168.1.239:8201/v1" }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(RemoteAsrUrlField, { score: scope, field: "remoteAsrBaseUrl", value: value.remoteAsrBaseUrl ?? "", inputStyle, placeholder: "http://192.168.0.10:8201/v1" }),
             /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(RemoteAsrTestButton, { disabled: !String(value.remoteAsrBaseUrl ?? "").trim() })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Row, { name: "remoteAsrModel", desc: t("descRemoteAsrModel"), children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(TextField, { score: scope, field: "remoteAsrModel", value: value.remoteAsrModel ?? "", placeholder: "maya-transcribe" }) }),

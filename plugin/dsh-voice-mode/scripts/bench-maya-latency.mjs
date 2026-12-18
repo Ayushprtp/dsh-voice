@@ -23,9 +23,9 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 
-const TTS_URL = process.env.MAYA_TTS_URL || 'http://192.168.1.239:8202/v1/audio/speech'
-const STT_URL = process.env.MAYA_STT_URL || 'http://192.168.1.239:8201/v1/audio/transcriptions'
-const LLM_URL = process.env.MAYA_LLM_URL || 'http://192.168.1.239:8091/v1/chat/completions'
+const TTS_URL = process.env.MAYA_TTS_URL || 'http://127.0.0.1:8202/v1/audio/speech'
+const STT_URL = process.env.MAYA_STT_URL || 'http://127.0.0.1:8201/v1/audio/transcriptions'
+const LLM_URL = process.env.MAYA_LLM_URL || 'http://127.0.0.1:8091/v1/chat/completions'
 const LLM_MODEL = process.env.MAYA_LLM_MODEL || 'qwen4-35b-a3b'
 const API_KEY = process.env.MAYA_API_KEY || ''
 

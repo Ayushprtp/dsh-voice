@@ -74,7 +74,7 @@ await t('precedence: settings value > bundle config > default; empty URL = null 
 })
 
 await t('URL validation: http(s) only, no credentials, empty allowed (= off)', () => {
-  for (const ok of ['', '  ', 'http://192.168.1.239:8201/v1', 'https://asr.example.com/v1/', 'http://h:1/v1/audio/transcriptions']) {
+  for (const ok of ['', '  ', 'http://192.168.0.10:8201/v1', 'https://asr.example.com/v1/', 'http://h:1/v1/audio/transcriptions']) {
     assert.equal(S.remoteAsrUrlProblem(ok), null, ok)
     assert.ok(S.REMOTE_ASR_URL_PATTERN.test(ok), ok)
   }

@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "bf5813b";
+globalThis.__DSHVM_BUILD_TAG__ = "199b3c1";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -5758,7 +5758,7 @@ var en = {
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: "Remote speech recognition (Maya)",
   remoteAsrBaseUrlLabel: "Remote ASR endpoint (base URL)",
-  descRemoteAsrBaseUrl: "OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.1.239:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan. Empty = remote ASR off, built-in recognition is used",
+  descRemoteAsrBaseUrl: "OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.0.10:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan. Empty = remote ASR off, built-in recognition is used",
   remoteAsrModelLabel: "Remote ASR model",
   descRemoteAsrModel: "Model name sent to the ASR server (default maya-transcribe)",
   remoteAsrLanguageLabel: "Remote ASR language",
@@ -5968,6 +5968,8 @@ var OpenAiTtsEngine = class {
   downUntil = 0;
   lastError;
   lastMime;
+  /** Maya patch: the server rejected `speed` (Maya: "speed must be 1.0") → stop sending it for this engine. */
+  speedUnsupported = false;
   options;
   constructor(options) {
     this.options = options;
@@ -6032,7 +6034,7 @@ var OpenAiTtsEngine = class {
     const voice = (options.voice || this.voice || "").trim();
     if (voice) body.voice = voice;
     const rate = options.rate ?? this.rate;
-    if (rate !== void 0 && rate > 0 && rate !== 1) body.speed = rate;
+    if (rate !== void 0 && rate > 0 && rate !== 1 && !this.speedUnsupported) body.speed = rate;
     if (this.options.instructions) body.instructions = this.options.instructions;
     const headers = { "content-type": "application/json" };
     if (this.options.apiKey) headers.authorization = `Bearer ${this.options.apiKey}`;
@@ -6053,6 +6055,11 @@ var OpenAiTtsEngine = class {
       });
       if (!res.ok) {
         const rawErr = await readResponseBytes(res, MAX_ERROR_BYTES2, true).then((b) => b.toString("utf8"), () => "");
+        if (res.status === 400 && body.speed !== void 0 && /speed/i.test(rawErr)) {
+          this.speedUnsupported = true;
+          console.warn("[dsh-voice-mode] remote TTS rejected `speed`; sending requests without it from now on");
+          return await this.remote(input, options);
+        }
         const detail = redactBodySnippet(rawErr);
         throw new OpenAiTtsError("openai_http_error", `HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
       }
@@ -7367,7 +7374,7 @@ function createVoiceSettingsSchema(defs) {
 }
 var VoiceSettingsSchema = createVoiceSettingsSchema();
 var RemoteAsrConfig = z2.object({
-  baseUrl: z2.string().default("").description("OpenAI-compatible ASR base URL, e.g. http://192.168.1.239:8201/v1 (Maya Transcribe). Empty = built-in SenseVoice."),
+  baseUrl: z2.string().default("").description("OpenAI-compatible ASR base URL, e.g. http://192.168.0.10:8201/v1 (Maya Transcribe). Empty = built-in SenseVoice."),
   model: z2.string().default("maya-transcribe").description("Model name sent to the ASR server."),
   language: z2.string().default("").description("Optional language hint (e.g. hi). Empty = server default."),
   apiKey: z2.string().role("secret").default("").description("Bearer key; leave empty for servers without auth."),
@@ -7400,7 +7407,7 @@ var SpokenStyleSchema = z2.object({
 });
 var MayaTtsSchema = z2.object({
   stream: z2.boolean().default(false).description("With ttsEngine=openai: stream each sentence over Maya's WebSocket (first audio in ~0.1 s); falls back to /audio/speech on failure. Off = unchanged."),
-  wsUrl: z2.string().default("").description("WebSocket URL, e.g. ws://192.168.1.239:8202/v1/tts/stream. Empty = derived from the openai baseUrl."),
+  wsUrl: z2.string().default("").description("WebSocket URL, e.g. ws://192.168.0.10:8202/v1/tts/stream. Empty = derived from the openai baseUrl."),
   language: z2.string().default("").description("Optional language hint (hi, en, ...). Empty = the server guesses from the script."),
   firstAudioTimeoutMs: z2.number().min(500).max(3e4).default(3e3).description("No audio within this time = use /audio/speech for this sentence."),
   idleTimeoutMs: z2.number().min(500).max(3e4).default(3e3).description("Longest gap between audio frames once a sentence started.")
@@ -7434,7 +7441,7 @@ var TurnSummarySchema = z2.object({
   useTalker: z2.boolean().default(false).description("One-sentence talker summary instead of the template (template on timeout).")
 });
 var TalkerSchema = z2.object({
-  baseUrl: z2.string().default(TALKER_DEFAULTS.baseUrl).description("OpenAI-compatible base URL, e.g. http://192.168.1.239:8091/v1. Empty = dsh llm service (agent default model)."),
+  baseUrl: z2.string().default(TALKER_DEFAULTS.baseUrl).description("OpenAI-compatible base URL, e.g. http://192.168.0.10:8091/v1. Empty = dsh llm service (agent default model)."),
   model: z2.string().default(TALKER_DEFAULTS.model).description("Model name for the OpenAI-compatible endpoint, e.g. qwen4-35b-a3b."),
   apiKey: z2.string().role("secret").default("").description("Bearer key; leave empty for servers without auth."),
   maxTokens: z2.number().min(8).max(200).default(TALKER_DEFAULTS.maxTokens),

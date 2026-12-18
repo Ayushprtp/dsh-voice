@@ -3220,7 +3220,7 @@ export function VoiceSettingsCard({
                 {/* Maya patch P0-3: remote ASR (settings > bundle remoteAsr; the key stays on the host). */}
                 <GroupTitle>{tr('secRemoteAsr')}</GroupTitle>
                 <Row name="remoteAsrBaseUrl" desc={tr('descRemoteAsrBaseUrl')}>
-                  <RemoteAsrUrlField score={scope} field="remoteAsrBaseUrl" value={value.remoteAsrBaseUrl ?? ''} inputStyle={inputStyle} placeholder="http://192.168.1.239:8201/v1" />
+                  <RemoteAsrUrlField score={scope} field="remoteAsrBaseUrl" value={value.remoteAsrBaseUrl ?? ''} inputStyle={inputStyle} placeholder="http://192.168.0.10:8201/v1" />
                   <RemoteAsrTestButton disabled={!String(value.remoteAsrBaseUrl ?? '').trim()} />
                 </Row>
                 <Row name="remoteAsrModel" desc={tr('descRemoteAsrModel')}>

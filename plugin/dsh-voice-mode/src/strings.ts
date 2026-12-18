@@ -455,7 +455,7 @@ export const zh = {
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: '远程语音识别（Maya）',
   remoteAsrBaseUrlLabel: '远程识别地址（Base URL）',
-  descRemoteAsrBaseUrl: 'OpenAI 兼容的语音识别端点，通常以 /v1 结尾（插件自动拼 /audio/transcriptions），如 http://192.168.1.239:8201/v1。仅 http(s)，地址里不能带用户名密码，不跟随重定向。由宿主进程发起请求，局域网地址无需打开 allowLan。留空 = 关闭远程识别，使用内置识别',
+  descRemoteAsrBaseUrl: 'OpenAI 兼容的语音识别端点，通常以 /v1 结尾（插件自动拼 /audio/transcriptions），如 http://192.168.0.10:8201/v1。仅 http(s)，地址里不能带用户名密码，不跟随重定向。由宿主进程发起请求，局域网地址无需打开 allowLan。留空 = 关闭远程识别，使用内置识别',
   remoteAsrModelLabel: '远程识别模型',
   descRemoteAsrModel: '发给识别服务的模型名（默认 maya-transcribe）',
   remoteAsrLanguageLabel: '远程识别语言',
@@ -926,7 +926,7 @@ export const en: Record<keyof typeof zh, string> = {
   // Maya patch P0-3: remote ASR in Settings → Voice Mode.
   secRemoteAsr: 'Remote speech recognition (Maya)',
   remoteAsrBaseUrlLabel: 'Remote ASR endpoint (base URL)',
-  descRemoteAsrBaseUrl: 'OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.1.239:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan. Empty = remote ASR off, built-in recognition is used',
+  descRemoteAsrBaseUrl: 'OpenAI-compatible speech-to-text endpoint, usually ending in /v1 (the plugin appends /audio/transcriptions), e.g. http://192.168.0.10:8201/v1. http(s) only, no user:password in the URL, redirects are refused. The host process makes the request, so a LAN address works without allowLan. Empty = remote ASR off, built-in recognition is used',
   remoteAsrModelLabel: 'Remote ASR model',
   descRemoteAsrModel: 'Model name sent to the ASR server (default maya-transcribe)',
   remoteAsrLanguageLabel: 'Remote ASR language',

@@ -106,7 +106,7 @@ const valuesOf = (pcm) => {
 console.log('P1-6 Maya streaming TTS')
 
 await t('mayaStreamUrl: http→ws, https→wss, appends /tts/stream, strips /audio/speech, refuses credentials', () => {
-  assert.equal(mayaStreamUrl('http://192.168.1.239:8202/v1'), 'ws://192.168.1.239:8202/v1/tts/stream')
+  assert.equal(mayaStreamUrl('http://192.168.0.10:8202/v1'), 'ws://192.168.0.10:8202/v1/tts/stream')
   assert.equal(mayaStreamUrl('https://maya.example/v1/'), 'wss://maya.example/v1/tts/stream')
   assert.equal(mayaStreamUrl('http://h:1/v1/audio/speech'), 'ws://h:1/v1/tts/stream')
   assert.equal(mayaStreamUrl('ws://h:1/v1/tts/stream'), 'ws://h:1/v1/tts/stream')

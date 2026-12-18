@@ -21,7 +21,7 @@
 
 ## Result (2026-12-18)
 
-Run: 2026-12-18T17:31:24.388Z · sequential, 300 ms pause · TTS http://192.168.1.239:8202/v1/audio/speech · STT http://192.168.1.239:8201/v1/audio/transcriptions · LLM http://192.168.1.239:8091/v1/chat/completions (qwen4-35b-a3b)
+Run: 2026-12-18T17:31:24.388Z · sequential, 300 ms pause · TTS http://<lan-host>:8202/v1/audio/speech · STT http://<lan-host>:8201/v1/audio/transcriptions · LLM http://<lan-host>:8091/v1/chat/completions (qwen4-35b-a3b)
 Turns: 40 (0 errors) · language tag matched the prompt set on 38/40 transcripts
 
 ### Hindi / Hinglish

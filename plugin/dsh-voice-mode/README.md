@@ -248,7 +248,7 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
 
 **测试连接。** 按钮调用 `POST /voice-mode/remote-asr/test`。宿主把 0.5 秒静音以 WAV 发到**已保存**的地址，返回 `{ ok, ms, status, error? }`（`error` 取值：`not_configured`、`invalid_url`、`http_error`、`timeout`、`refused`、`redirect`、`network`、`bad_response`）。该路由不接受浏览器传来的地址或密钥，永不返回密钥，拒绝重定向，并与其它 `/voice-mode/*` 路由使用相同的守卫（除非 `allowLan` 否则只允许回环、同源校验、每分钟 10 次限流）。
 
-**局域网与 `allowLan`。** 识别请求由宿主进程发出，所以在默认 `allowLan: false` 下也能使用 `http://192.168.1.239:8201/v1` 这样的局域网地址。`allowLan` 只控制哪些机器能访问插件自身的 HTTP 路由（语音界面），不限制宿主把音频发往哪里。即使 `allowLan: true`，写设置也只允许回环。
+**局域网与 `allowLan`。** 识别请求由宿主进程发出，所以在默认 `allowLan: false` 下也能使用 `http://192.168.0.10:8201/v1` 这样的局域网地址。`allowLan` 只控制哪些机器能访问插件自身的 HTTP 路由（语音界面），不限制宿主把音频发往哪里。即使 `allowLan: true`，写设置也只允许回环。
 
 **延迟测量（P1-5）。** 打开开发者埋点开关（浏览器控制台执行 `localStorage.setItem('dsh-voice-mode.telemetry', '1')` 后刷新）。之后每个语音回合测量三段：说完 → 定稿文本（再拆为说完 → 定稿上传，以及宿主测得的远程 ASR 请求耗时）、定稿 → 智能体首 token、首 token → 真实首音播放。每个回合按语言标记 `hi`（天城文或 Hinglish）或 `en`。状态条显示最近 200 个回合的滚动 p50/p95 与目标（定稿 < 0.6 s、首音 < 1.5 s）的对比；「复制诊断」附带按语言拆分的全部阶段。`GET /voice-mode/latency` 以 JSON 返回同一汇总（与其它路由同一守卫：除非 `allowLan` 否则仅回环、同源、限流）；宿主每个回合另记一行日志。只保存耗时与语言标记，从不保存转写文本。开关关闭时浏览器不发出任何新请求。针对 Maya 服务的合成基线见 `docs/maya-latency-baseline.md`（脚本 `scripts/bench-maya-latency.mjs`）。
 
@@ -332,6 +332,8 @@ Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.
 | `mayaTts.language` | `''` | 每句附带的语言提示。为空 = 服务端按文字脚本判断。 |
 | `mayaTts.firstAudioTimeoutMs` | `3000` | 超过此时间（含建连）仍无音频 = 本句改走 `/audio/speech`。 |
 | `mayaTts.idleTimeoutMs` | `3000` | 一句开始后两帧之间的最长间隔。 |
+
+**Maya 与语速。** Maya 的 `/audio/speech` 只接受 `speed` 1.0。服务端以 HTTP 400 拒绝 `speed` 时，引擎去掉该字段重试这一句，此后不再发送 `speed`，以正常语速朗读而不是失败。语速设置对 Maya 不起作用。
 
 **为什么是这个形状：** 流式是现有 OpenAI 兼容引擎的一个选项，而不是新的引擎种类。地址、音色、key（`openaiTts.apiKey` / `apiKeys`，作为握手头发送，仅在宿主侧）、预设、设置卡片与本地 `fallback` 链全部原样复用；流式失败时的回退就是该引擎自己的 `/audio/speech` 路径。
 

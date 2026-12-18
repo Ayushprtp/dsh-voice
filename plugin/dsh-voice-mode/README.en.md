@@ -249,7 +249,7 @@ An empty or whitespace-only result counts as "no speech", not an error. Barge-in
 
 **Test connection.** The button calls `POST /voice-mode/remote-asr/test`. The host sends 0.5 s of silence as WAV to the **saved** endpoint and answers `{ ok, ms, status, error? }` (`error` is one of `not_configured`, `invalid_url`, `http_error`, `timeout`, `refused`, `redirect`, `network`, `bad_response`). The route takes no URL or key from the browser, never returns the key, refuses redirects, and has the same guards as the other `/voice-mode/*` routes (loopback unless `allowLan`, same-origin, 10 tests per minute).
 
-**LAN use and `allowLan`.** The ASR request is made by the host process, so a LAN endpoint such as `http://192.168.1.239:8201/v1` works with the default `allowLan: false`. `allowLan` only controls which machines may open the plugin's own HTTP routes (the voice UI); it does not limit where the host sends audio. Settings writes stay loopback-only even with `allowLan: true`.
+**LAN use and `allowLan`.** The ASR request is made by the host process, so a LAN endpoint such as `http://192.168.0.10:8201/v1` works with the default `allowLan: false`. `allowLan` only controls which machines may open the plugin's own HTTP routes (the voice UI); it does not limit where the host sends audio. Settings writes stay loopback-only even with `allowLan: true`.
 
 **Latency measurement (P1-5).** Turn on the developer telemetry flag (browser console: `localStorage.setItem('dsh-voice-mode.telemetry', '1')`, then reload). For every voice turn the plugin then measures: end of speech → final transcript (split into end of speech → final upload, and the remote ASR request time measured on the host), final transcript → first agent token, and first token → first audio actually played. Each turn is tagged `hi` (Devanagari or Hinglish) or `en`. The status bar shows the rolling p50/p95 of the last 200 turns against the targets (final transcript under 0.6 s, first audio under 1.5 s); "Copy diagnostics" adds every stage split by language. `GET /voice-mode/latency` returns the same summary as JSON (same guards as the other routes: loopback unless `allowLan`, same origin, rate limit); the host also logs one line per turn. Only durations and the language tag are stored, never the transcript. With the flag off the browser sends nothing new. Synthetic baseline against the Maya services: `docs/maya-latency-baseline.md` (script `scripts/bench-maya-latency.mjs`).
 
@@ -333,6 +333,8 @@ Maya patch P1-6. With `ttsEngine: openai` pointed at a Maya TTS server, set `may
 | `mayaTts.language` | `''` | Language hint sent with each sentence. Empty = the server guesses from the script. |
 | `mayaTts.firstAudioTimeoutMs` | `3000` | No audio within this time (connection included) = this sentence uses `/audio/speech`. |
 | `mayaTts.idleTimeoutMs` | `3000` | Longest gap between frames once a sentence started. |
+
+**Speed on Maya.** Maya's `/audio/speech` only accepts `speed` 1.0. When the server rejects `speed` with HTTP 400, the engine retries that sentence without it and stops sending `speed`, so the voice plays at normal speed instead of failing. The rate setting has no effect on Maya.
 
 **Why this shape:** streaming is an option of the existing OpenAI-compatible engine, not a new engine kind. The URL, voice, key (`openaiTts.apiKey` / `apiKeys`, sent as a handshake header, host-only), presets, settings card and the local `fallback` chain are reused as they are, and the fallback for a failed stream is simply that engine's `/audio/speech` path.
 

@@ -128,6 +128,8 @@ export class OpenAiTtsEngine implements TtsEngine {
   private downUntil = 0
   private lastError?: OpenAiTtsError
   private lastMime: string
+  /** Maya patch: the server rejected `speed` (Maya: "speed must be 1.0") → stop sending it for this engine. */
+  private speedUnsupported = false
 
   private readonly options: OpenAiTtsOptions
 
@@ -203,7 +205,7 @@ export class OpenAiTtsEngine implements TtsEngine {
     const voice = (options.voice || this.voice || '').trim()
     if (voice) body.voice = voice
     const rate = options.rate ?? this.rate
-    if (rate !== undefined && rate > 0 && rate !== 1) body.speed = rate
+    if (rate !== undefined && rate > 0 && rate !== 1 && !this.speedUnsupported) body.speed = rate
     if (this.options.instructions) body.instructions = this.options.instructions
     const headers: Record<string, string> = { 'content-type': 'application/json' }
     if (this.options.apiKey) headers.authorization = `Bearer ${this.options.apiKey}`
@@ -227,6 +229,12 @@ export class OpenAiTtsEngine implements TtsEngine {
       if (!res.ok) {
         // R5 复核：401 时厂商可能回显 key 片段，而这条消息会进日志 → 限流读取并先脱敏再拼（ADR-0013）。
         const rawErr = await readResponseBytes(res, MAX_ERROR_BYTES, true).then((b) => b.toString('utf8'), () => '')
+        // Maya patch: a 400 that names `speed` (Maya only takes 1.0) → retry once without it, then never send it again.
+        if (res.status === 400 && body.speed !== undefined && /speed/i.test(rawErr)) {
+          this.speedUnsupported = true
+          console.warn('[dsh-voice-mode] remote TTS rejected `speed`; sending requests without it from now on')
+          return await this.remote(input, options)
+        }
         const detail = redactBodySnippet(rawErr)
         throw new OpenAiTtsError('openai_http_error', `HTTP ${res.status}${detail ? `: ${detail}` : ''}`)
       }

@@ -154,11 +154,11 @@ await t('talker: timeout falls back to the template; a reply replaces it; talker
 await t('talker endpoint: strict max_tokens, reasoning off, key in header only, secrets redacted, failure → null', async () => {
   const calls = []
   const fakeFetch = async (url, init) => { calls.push([url, init]); return { ok: true, json: async () => ({ choices: [{ message: { content: '"Abhi teen files padh li hain.\nExtra line"' } }] }) } }
-  const talk = createTalker(() => ({ baseUrl: 'http://192.168.1.239:8091/v1/', model: 'qwen4-35b-a3b', apiKey: 'k-secret', maxTokens: 60, timeoutMs: 2500, reasoningOff: true }), undefined, fakeFetch)
+  const talk = createTalker(() => ({ baseUrl: 'http://192.168.0.10:8091/v1/', model: 'qwen4-35b-a3b', apiKey: 'k-secret', maxTokens: 60, timeoutMs: 2500, reasoningOff: true }), undefined, fakeFetch)
   const line = await talk('sys', 'token sk-abcdefghijklmnopqrstuvwxyz123456 found')
   assert.equal(line, 'Abhi teen files padh li hain.')
   const [url, init] = calls[0]
-  assert.equal(url, 'http://192.168.1.239:8091/v1/chat/completions')
+  assert.equal(url, 'http://192.168.0.10:8091/v1/chat/completions')
   const body = JSON.parse(init.body)
   assert.equal(body.max_tokens, 60)
   assert.equal(body.reasoning_effort, 'off')
