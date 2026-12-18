@@ -340,6 +340,10 @@ Maya patch P1-6. With `ttsEngine: openai` pointed at a Maya TTS server, set `may
 
 Behaviour: one socket is opened when the engine starts and reused by all sessions (a new connection per sentence costs ~300 ms more). If the socket cannot open, the server sends an error, or no audio arrives in time, the sentence is synthesized through `/audio/speech` and the stream rests for 30 s. If the stream breaks after audio started, that sentence ends early (it is not read twice). Barge-in cancels the server context at once and drops every remaining frame (queue epoch + client reject line). Each segment is sent to the browser as a 24 kHz mono 16-bit WAV and scheduled back to back; the client also accepts raw `audio/pcm` chunks. The settings-card preview still uses `/audio/speech`. Needs Node 22+ (global `WebSocket`); older runtimes use `/audio/speech`.
 
+### Hinglish ASR evaluation (Maya B1/B2)
+
+Developer tooling only; the plugin's runtime behaviour does not change. `test/fixtures/hinglish/` holds 66 short Maya-TTS clips (22 Hindi, 22 Hinglish, 22 English) with Zappian vocabulary and reference text. `node scripts/eval-asr.mjs --base-url http://<maya-host>:8201/v1 --model maya-transcribe --presets team-zappian` sends them through the same request the plugin makes and prints strict WER, transliteration-insensitive WER and CER per language, plus which team words were heard. `--baseline test/fixtures/hinglish/baseline.json` fails (exit 1) when WER gets worse by more than 2 points; `--stub identity|corrupt` runs offline for CI; `--rescore result.json` re-scores after a preset change without calling the server. The clips are TTS-generated: a real-voice set still has to be recorded (format in `test/fixtures/hinglish/real/README.md`). Baseline and normalisation rules: `docs/maya-asr-baseline.md` and `docs/maya-integration.md` in the repository.
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:

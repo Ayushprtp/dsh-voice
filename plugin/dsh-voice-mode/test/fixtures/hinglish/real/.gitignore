@@ -1,0 +1,3 @@
+# Real voices are personal data: WAV files here are not committed by default.
+# Commit them only with the speaker's written consent: git add -f <file>.
+*.wav

@@ -339,6 +339,10 @@ Maya 补丁 P1-6。`ttsEngine: openai` 指向 Maya TTS 服务时，设 `mayaTts.
 
 行为：引擎启动时建立一条连接，所有会话共用（每句新建连接首音约慢 300 ms）。连接建不起来、服务端报错或首音超时，本句改走 `/audio/speech`，流式暂停 30 s。已开始出声后断流，该句就此结束（不会重读）。打断立即取消服务端上下文，并丢弃其余所有帧（队列 epoch + 客户端拒绝线）。每段以 24 kHz 单声道 16 位 WAV 下发给浏览器并首尾相接调度；客户端也接受裸 `audio/pcm` 分段。设置卡片「试听」仍走 `/audio/speech`。需要 Node 22+（全局 `WebSocket`），更老的运行时走 `/audio/speech`。
 
+### Hinglish 识别评测（Maya B1/B2）
+
+仅为开发工具，插件运行时行为不变。`test/fixtures/hinglish/` 收录 66 条 Maya TTS 生成的短句（印地语、Hinglish、英语各 22 条），含 Zappian 业务词与参考文本。`node scripts/eval-asr.mjs --base-url http://<maya-host>:8201/v1 --model maya-transcribe --presets team-zappian` 以插件同款请求逐条识别，按语言输出严格 WER、转写无关 WER、CER 与团队词命中情况。`--baseline test/fixtures/hinglish/baseline.json` 在 WER 变差超过 2 个百分点时失败（退出码 1）；`--stub identity|corrupt` 离线运行（CI 用）；`--rescore result.json` 改词表后不联网重算。音频为 TTS 生成，真人录音集仍待采集（格式见 `test/fixtures/hinglish/real/README.md`）。基线与归一化规则见仓库内 `docs/maya-asr-baseline.md`、`docs/maya-integration.md`。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

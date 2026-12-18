@@ -1,0 +1,609 @@
+{
+  "schema": "dsh-voice-mode/asr-eval-manifest@1",
+  "description": "Maya patch B1: Hinglish/Hindi/English ASR evaluation set with Zappian vocabulary.",
+  "source": "tts-generated",
+  "note": "All audio in this folder is TTS-generated (Maya 2 TTS, model \"maya\", several named voices), not human speech. WER on it is a regression signal only; a real-voice set is still required (see real/README.md).",
+  "audio": {
+    "format": "wav",
+    "sampleRate": 16000,
+    "channels": 1,
+    "bits": 16
+  },
+  "generator": "node scripts/gen-hinglish-fixtures.mjs --tts-url http://<maya-host>:8202/v1",
+  "utterances": [
+    {
+      "id": "hi01",
+      "language": "hi",
+      "voice": "Siddhant",
+      "text": "कल शाम तक सारे लीड्स की रिपोर्ट भेज दो।",
+      "file": "hi01.wav",
+      "durationMs": 2480,
+      "sha256": "a570ab3ff685e925e87f3c5cdea41fb77b4a9298731bf60c8793d65b3d6bc4e3"
+    },
+    {
+      "id": "hi02",
+      "language": "hi",
+      "voice": "Vaidehi",
+      "text": "campaign 15 का payout कितना है?",
+      "file": "hi02.wav",
+      "durationMs": 2280,
+      "sha256": "ce47664407a78777f61be4f5d773c748370d46e746a56212cb9a933fa6323572"
+    },
+    {
+      "id": "hi03",
+      "language": "hi",
+      "voice": "Nakul",
+      "text": "ClickGo पर आज कितने postback आए?",
+      "file": "hi03.wav",
+      "durationMs": 1840,
+      "sha256": "cbf451957ecf1040d8c0df2c95f189202b9d70a98fef6a0744522446c2259514"
+    },
+    {
+      "id": "hi04",
+      "language": "hi",
+      "voice": "Malini",
+      "text": "जो लीड PENDING में हैं उनको दोबारा चेक करो।",
+      "file": "hi04.wav",
+      "durationMs": 2880,
+      "sha256": "55923a0f4475220ef008ade42581c5965665d4df7f75b79b7a207a4df7555e6c"
+    },
+    {
+      "id": "hi05",
+      "language": "hi",
+      "voice": "Anirban",
+      "text": "पिछले हफ्ते के REVOKED लीड्स की लिस्ट निकालो।",
+      "file": "hi05.wav",
+      "durationMs": 2560,
+      "sha256": "7a08346776329df944db4b8e2eb2f16a6422b53d7da05b24e72fd0f5683ae6ea"
+    },
+    {
+      "id": "hi06",
+      "language": "hi",
+      "voice": "Charvi",
+      "text": "इस महीने की कमाई दो लाख रुपये से ऊपर गई।",
+      "file": "hi06.wav",
+      "durationMs": 2800,
+      "sha256": "f404c085669dad5cb2f9cd5f5cafc9d157d4f10cfa4840456904b9a9b44ee764"
+    },
+    {
+      "id": "hi07",
+      "language": "hi",
+      "voice": "Siddhant",
+      "text": "EBC campaign का बजट पचास हज़ार रुपये कर दो।",
+      "file": "hi07.wav",
+      "durationMs": 3120,
+      "sha256": "95801e2d11753e9ce950d52d3621b792fe4c80e61160fa430cc72a212b4974a8"
+    },
+    {
+      "id": "hi08",
+      "language": "hi",
+      "voice": "Vaidehi",
+      "text": "सब आईडी s3 में कौन सा पब्लिशर है?",
+      "file": "hi08.wav",
+      "durationMs": 3040,
+      "sha256": "f1538b5f678d25452770e34cad6d65340bf895cc4a9c41b5c2b0750fe733b4c5"
+    },
+    {
+      "id": "hi09",
+      "language": "hi",
+      "voice": "Nakul",
+      "text": "कल सुबह दस बजे मीटिंग है, सबको बता देना।",
+      "file": "hi09.wav",
+      "durationMs": 2690,
+      "sha256": "7e3ec6c8cc5acc8474f93625cdb56d1907bdd5994be0545524acd4785a75d6e0"
+    },
+    {
+      "id": "hi10",
+      "language": "hi",
+      "voice": "Malini",
+      "text": "zp2trk का ट्रैकिंग लिंक काम नहीं कर रहा।",
+      "file": "hi10.wav",
+      "durationMs": 3280,
+      "sha256": "596c9e9f58f103258112f49fee53f5506cda0c9009903a22600b91fb8a429cac"
+    },
+    {
+      "id": "hi11",
+      "language": "hi",
+      "voice": "Anirban",
+      "text": "आज की कुल कमाई कितनी हुई?",
+      "file": "hi11.wav",
+      "durationMs": 1680,
+      "sha256": "b4cdb851a80827f629cc3d7ff6480709edc289baf70855f61b56a2bf1525ef6a"
+    },
+    {
+      "id": "hi12",
+      "language": "hi",
+      "voice": "Charvi",
+      "text": "सारे PAYABLE लीड्स को अलग शीट में डालो।",
+      "file": "hi12.wav",
+      "durationMs": 2850,
+      "sha256": "54f37233290a2032bcf5cb1335a3d7537c8ede8ea213db31bc7c2db0f399acba"
+    },
+    {
+      "id": "hi13",
+      "language": "hi",
+      "voice": "Siddhant",
+      "text": "पंद्रह दिसंबर से पहले इनवॉइस भेजना है।",
+      "file": "hi13.wav",
+      "durationMs": 2650,
+      "sha256": "4c22558a6b1ced90da462412a0e59a954faf3a9e9a411a762441334f277c8125"
+    },
+    {
+      "id": "hi14",
+      "language": "hi",
+      "voice": "Vaidehi",
+      "text": "एक करोड़ का टारगेट इस साल पूरा करना है।",
+      "file": "hi14.wav",
+      "durationMs": 2560,
+      "sha256": "ad6603096cfa91506cf72fd09d589f45dbd2ab6494731f05a65abfcb32fdd193"
+    },
+    {
+      "id": "hi15",
+      "language": "hi",
+      "voice": "Nakul",
+      "text": "नया ऑफर ClickGo पर लाइव कर दो।",
+      "file": "hi15.wav",
+      "durationMs": 2200,
+      "sha256": "2471ba73e594e81f5d7573b74a9ad369575939851879574ddb2cdcc63c6cb255"
+    },
+    {
+      "id": "hi16",
+      "language": "hi",
+      "voice": "Malini",
+      "text": "डुप्लिकेट लीड्स हटाकर फाइनल नंबर बताओ।",
+      "file": "hi16.wav",
+      "durationMs": 2880,
+      "sha256": "89f6e708155b29f4c1f9c7b7b9406b86e81c74c958d99ffb734115d06b10d0cc"
+    },
+    {
+      "id": "hi17",
+      "language": "hi",
+      "voice": "Anirban",
+      "text": "कॉल सेंटर से कितनी क्वालिफाइड कॉल आईं?",
+      "file": "hi17.wav",
+      "durationMs": 2320,
+      "sha256": "37d541b15e3b98d2ce288b7756a7b2439742ed622b9cb9afdb4a8f53fe7c5fc2"
+    },
+    {
+      "id": "hi18",
+      "language": "hi",
+      "voice": "Charvi",
+      "text": "ईमेल कैंपेन का ओपन रेट बहुत कम है।",
+      "file": "hi18.wav",
+      "durationMs": 2440,
+      "sha256": "b7c08c2a478bd8f22d5ea202a8094750b8c9800e39197600edc0927d57d6a9be"
+    },
+    {
+      "id": "hi19",
+      "language": "hi",
+      "voice": "Siddhant",
+      "text": "पब्लिशर को उसका पेमेंट शुक्रवार तक मिल जाएगा।",
+      "file": "hi19.wav",
+      "durationMs": 2960,
+      "sha256": "0ea6ccbc7a28e476227d41b805a58c64a666e64dcc7a8ade10b07bd0aa2cca2e"
+    },
+    {
+      "id": "hi20",
+      "language": "hi",
+      "voice": "Vaidehi",
+      "text": "postback URL में s1 और s2 दोनों भेजो।",
+      "file": "hi20.wav",
+      "durationMs": 4320,
+      "sha256": "803e1301755444d231f727b55430acbe756cb89f4d6ab122e8e25330e3581192"
+    },
+    {
+      "id": "hi21",
+      "language": "hi",
+      "voice": "Nakul",
+      "text": "रात को सर्वर धीमा क्यों हो गया था?",
+      "file": "hi21.wav",
+      "durationMs": 1960,
+      "sha256": "69f75b4dca62628bcfa991da717ce65e7e21804db74689eacce9d8e32dc8aa4e"
+    },
+    {
+      "id": "hi22",
+      "language": "hi",
+      "voice": "Malini",
+      "text": "यह काम आज ही ख़त्म करना ज़रूरी है।",
+      "file": "hi22.wav",
+      "durationMs": 2320,
+      "sha256": "be2ca19a0ddee2db0564b0ecbe07b721ca3a191af7429a1c5811d5b3f4067fa1"
+    },
+    {
+      "id": "hg01",
+      "language": "hinglish",
+      "voice": "Anirban",
+      "text": "Matlab campaign 15 ka payout kitna hai?",
+      "file": "hg01.wav",
+      "durationMs": 3000,
+      "sha256": "d66781e6751c88a299cdf6a72b6a63912c0506f7b02cda2ddd522f3aea231198"
+    },
+    {
+      "id": "hg02",
+      "language": "hinglish",
+      "voice": "Charvi",
+      "text": "ClickGo pe aaj kitne postback aaye?",
+      "file": "hg02.wav",
+      "durationMs": 2160,
+      "sha256": "be6c589afea584598b0326b9c5bfcee542021ef413488f502eeb46a9636bee66"
+    },
+    {
+      "id": "hg03",
+      "language": "hinglish",
+      "voice": "Siddhant",
+      "text": "PENDING wale leads ko dobara check karo.",
+      "file": "hg03.wav",
+      "durationMs": 2360,
+      "sha256": "a0d1587366973579b8e06aeacedab1f389c016adaf9ea59b645318d57f49355b"
+    },
+    {
+      "id": "hg04",
+      "language": "hinglish",
+      "voice": "Vaidehi",
+      "text": "zp2trk ka link open nahi ho raha.",
+      "file": "hg04.wav",
+      "durationMs": 2080,
+      "sha256": "cc51e82d6e50596f25ee083efc2e75d04d0e24323a26bf9d6ef44fe5919db2ff"
+    },
+    {
+      "id": "hg05",
+      "language": "hinglish",
+      "voice": "Nakul",
+      "text": "EBC campaign ka budget badha do.",
+      "file": "hg05.wav",
+      "durationMs": 1920,
+      "sha256": "0e01e673e66f072b2b734cb409f507ee42bcd380000ba3c6a366551b846b9819"
+    },
+    {
+      "id": "hg06",
+      "language": "hinglish",
+      "voice": "Malini",
+      "text": "s1 aur s2 dono postback mein bhejo.",
+      "file": "hg06.wav",
+      "durationMs": 3360,
+      "sha256": "8d01d354116ef60065c36211852f52d8936df8e45de1d7e16eb8a70eb91434cd"
+    },
+    {
+      "id": "hg07",
+      "language": "hinglish",
+      "voice": "Anirban",
+      "text": "Kal subah 10 baje tak report bhej dena.",
+      "file": "hg07.wav",
+      "durationMs": 2390,
+      "sha256": "dd6d67312e3f60be51d8480517190aa40113b1cc801d5c999f9cb832341360ff"
+    },
+    {
+      "id": "hg08",
+      "language": "hinglish",
+      "voice": "Charvi",
+      "text": "REVOKED leads ki list nikal ke share karo.",
+      "file": "hg08.wav",
+      "durationMs": 2600,
+      "sha256": "6ee271eb5fc2441dde7d323b877393ed6bec47235b17e535a9df26a3b5a65640"
+    },
+    {
+      "id": "hg09",
+      "language": "hinglish",
+      "voice": "Siddhant",
+      "text": "Is mahine ka revenue 2 lakh cross ho gaya.",
+      "file": "hg09.wav",
+      "durationMs": 3120,
+      "sha256": "0aab7e578174c6f01aeed882248127fca4c93482472e80ace670807be99eb43d"
+    },
+    {
+      "id": "hg10",
+      "language": "hinglish",
+      "voice": "Vaidehi",
+      "text": "Payout ko PAYABLE mark kar do.",
+      "file": "hg10.wav",
+      "durationMs": 1930,
+      "sha256": "b133ae16e9f89f071d89309a58fa9418200585d8a80f1bb936c28dd3b84ba244"
+    },
+    {
+      "id": "hg11",
+      "language": "hinglish",
+      "voice": "Nakul",
+      "text": "Yaar ye offer abhi live karna hai.",
+      "file": "hg11.wav",
+      "durationMs": 2400,
+      "sha256": "9f6951f9c0de321228aaa7f7d79bf23721e38eabc30e7755159b300e266737ec"
+    },
+    {
+      "id": "hg12",
+      "language": "hinglish",
+      "voice": "Malini",
+      "text": "Sub ID s4 mein kaunsa publisher hai?",
+      "file": "hg12.wav",
+      "durationMs": 2720,
+      "sha256": "f1a24f37be426e686931de27e874cf5ee3b80a8d7efab82fd848e10ff10563bc"
+    },
+    {
+      "id": "hg13",
+      "language": "hinglish",
+      "voice": "Anirban",
+      "text": "15 December se pehle invoice bhejna hai.",
+      "file": "hg13.wav",
+      "durationMs": 2640,
+      "sha256": "ad7cc186d6dcd9970e7853c7ac0827c67bbf5f793ff13b10edc2ed968adf1f14"
+    },
+    {
+      "id": "hg14",
+      "language": "hinglish",
+      "voice": "Charvi",
+      "text": "Accha theek hai, kal baat karte hain.",
+      "file": "hg14.wav",
+      "durationMs": 2150,
+      "sha256": "3cd2dcd4decfcc2320c3afa200ac5e5907aeed603d45ff3bc8e898ec2dc24714"
+    },
+    {
+      "id": "hg15",
+      "language": "hinglish",
+      "voice": "Siddhant",
+      "text": "Ek crore ka target is saal poora karna hai.",
+      "file": "hg15.wav",
+      "durationMs": 2600,
+      "sha256": "f4e8534f2da954adb26ee04899b73931111b9761397cc88a3dc4fb60d791637e"
+    },
+    {
+      "id": "hg16",
+      "language": "hinglish",
+      "voice": "Vaidehi",
+      "text": "Duplicate leads hata ke final number batao.",
+      "file": "hg16.wav",
+      "durationMs": 3040,
+      "sha256": "cab0624cca607fb516795800c84674e114a74833a512d7a0421c9496c95f0699"
+    },
+    {
+      "id": "hg17",
+      "language": "hinglish",
+      "voice": "Nakul",
+      "text": "Call center se kitni qualified calls aayi?",
+      "file": "hg17.wav",
+      "durationMs": 2360,
+      "sha256": "5af4ad07abd48d0af785af995fc296647fbad457dc8d449401cf0a4f9130fbff"
+    },
+    {
+      "id": "hg18",
+      "language": "hinglish",
+      "voice": "Malini",
+      "text": "Email campaign ka open rate bahut low hai.",
+      "file": "hg18.wav",
+      "durationMs": 2640,
+      "sha256": "3db15045e170afc941f0e5bdc9bc17dc47aa0a65175e99db985a5bd1dfa440d5"
+    },
+    {
+      "id": "hg19",
+      "language": "hinglish",
+      "voice": "Anirban",
+      "text": "Publisher ko payment Friday tak mil jayega.",
+      "file": "hg19.wav",
+      "durationMs": 2480,
+      "sha256": "e87ce48af1b2a0ba437946d073eecb3de876c92da1a6bc0faad4eacb1a4cede1"
+    },
+    {
+      "id": "hg20",
+      "language": "hinglish",
+      "voice": "Charvi",
+      "text": "Tracking link mein s5 parameter missing hai.",
+      "file": "hg20.wav",
+      "durationMs": 2880,
+      "sha256": "78742ed67129a03e1e784c083d1cd2b554eed2b8fd6be178abc5d6b6f75c5136"
+    },
+    {
+      "id": "hg21",
+      "language": "hinglish",
+      "voice": "Siddhant",
+      "text": "Server raat ko slow kyun ho gaya tha?",
+      "file": "hg21.wav",
+      "durationMs": 1920,
+      "sha256": "e97a4373c6b1c0a975736bea7ba722f5b548504e4f1ab98b244caf0407157bb9"
+    },
+    {
+      "id": "hg22",
+      "language": "hinglish",
+      "voice": "Vaidehi",
+      "text": "Haan bhai, campaign 22 ko pause kar do.",
+      "file": "hg22.wav",
+      "durationMs": 2660,
+      "sha256": "918ca2dd09a0c8bdbc923df48e3568f74bd0a85ee091ae1cd2594ebea79133a8"
+    },
+    {
+      "id": "en01",
+      "language": "en",
+      "voice": "Nakul",
+      "text": "Check the payout for campaign 15.",
+      "file": "en01.wav",
+      "durationMs": 2480,
+      "sha256": "f8454a024960213d4c7c51ddbc3a6cd7be7742b24d9cbebdf48812cacfdada30"
+    },
+    {
+      "id": "en02",
+      "language": "en",
+      "voice": "Malini",
+      "text": "How many postbacks did ClickGo receive today?",
+      "file": "en02.wav",
+      "durationMs": 2760,
+      "sha256": "9ec582230a0f88cbc821882e59c76cc30c8d16791db9a5f8b7427c7e12e00b95"
+    },
+    {
+      "id": "en03",
+      "language": "en",
+      "voice": "Anirban",
+      "text": "Move all PENDING leads to review.",
+      "file": "en03.wav",
+      "durationMs": 2160,
+      "sha256": "847d2a8591d7a4e5a1558a911a149916606c0fec303e1c718e47b6e6bdc99a7d"
+    },
+    {
+      "id": "en04",
+      "language": "en",
+      "voice": "Charvi",
+      "text": "The zp2trk tracking link is returning an error.",
+      "file": "en04.wav",
+      "durationMs": 3280,
+      "sha256": "110878a76bba59aefdcff0573c346440cf4d8cfbb945a915597b8cefbdc56c16"
+    },
+    {
+      "id": "en05",
+      "language": "en",
+      "voice": "Siddhant",
+      "text": "Increase the EBC campaign budget by 20 percent.",
+      "file": "en05.wav",
+      "durationMs": 3030,
+      "sha256": "f451e03ae4119443f6e7c6292b9d1793cb8618eded20aa254bf384ac3e84af3c"
+    },
+    {
+      "id": "en06",
+      "language": "en",
+      "voice": "Vaidehi",
+      "text": "Send s1 and s2 in the postback URL.",
+      "file": "en06.wav",
+      "durationMs": 3520,
+      "sha256": "2e6aeb228e37b8af04f89016620a915714db909048ed0b7aaed4688ee87d34d9"
+    },
+    {
+      "id": "en07",
+      "language": "en",
+      "voice": "Nakul",
+      "text": "Schedule the report for 10 AM tomorrow.",
+      "file": "en07.wav",
+      "durationMs": 2320,
+      "sha256": "4d836e4dd66655769dfcab4643888d55696231c1356502b737213da55b7d1b52"
+    },
+    {
+      "id": "en08",
+      "language": "en",
+      "voice": "Malini",
+      "text": "List every REVOKED lead from last week.",
+      "file": "en08.wav",
+      "durationMs": 2960,
+      "sha256": "74808502b47acf1feb0a56c6dbfa6df2cb43d1b09374ebeeed31abf68ffc3991"
+    },
+    {
+      "id": "en09",
+      "language": "en",
+      "voice": "Anirban",
+      "text": "Revenue crossed 2 lakh rupees this month.",
+      "file": "en09.wav",
+      "durationMs": 2800,
+      "sha256": "acbb8ebe38e3979f33f9c7359ca3a9bd29cdb98cb276d5390d1db85fb880400a"
+    },
+    {
+      "id": "en10",
+      "language": "en",
+      "voice": "Charvi",
+      "text": "Mark the approved leads as PAYABLE.",
+      "file": "en10.wav",
+      "durationMs": 2320,
+      "sha256": "6702bf124db4012ae2fe40710ef6a9e749d268d698bcfa54d6722e06f5ef9272"
+    },
+    {
+      "id": "en11",
+      "language": "en",
+      "voice": "Siddhant",
+      "text": "Which publisher is mapped to sub ID s3?",
+      "file": "en11.wav",
+      "durationMs": 3410,
+      "sha256": "a22ce29c0346f7a0c6dc8ced0ff313f589f66035ffc95ea277221a824e3477cc"
+    },
+    {
+      "id": "en12",
+      "language": "en",
+      "voice": "Vaidehi",
+      "text": "Send the invoice before December 15.",
+      "file": "en12.wav",
+      "durationMs": 2520,
+      "sha256": "d8bc4f6b59b98084806ff90f90a7bfeb6886b556ed698583d55f54e70b5c8d07"
+    },
+    {
+      "id": "en13",
+      "language": "en",
+      "voice": "Nakul",
+      "text": "Pause campaign 22 until Monday.",
+      "file": "en13.wav",
+      "durationMs": 2800,
+      "sha256": "23a74228ce1ae32f48b90657ce78efdd74b5d0ebff9a403dddc84ac2c4fc8cd5"
+    },
+    {
+      "id": "en14",
+      "language": "en",
+      "voice": "Malini",
+      "text": "Remove duplicate leads and give me the final count.",
+      "file": "en14.wav",
+      "durationMs": 3200,
+      "sha256": "7368f4feb2962eb3ca2dc98204fcabd11f84d68089a4990027d5ff30d998620e"
+    },
+    {
+      "id": "en15",
+      "language": "en",
+      "voice": "Anirban",
+      "text": "How many qualified calls came from the call center?",
+      "file": "en15.wav",
+      "durationMs": 2880,
+      "sha256": "20e20ccf5154812b519bd717b73f2dc7c9993b706a464ca72de01f866a8b5bc9"
+    },
+    {
+      "id": "en16",
+      "language": "en",
+      "voice": "Charvi",
+      "text": "The email open rate is too low this week.",
+      "file": "en16.wav",
+      "durationMs": 2270,
+      "sha256": "345e08f2d337ba7e9a0a831611563a2fb0f8cc6ffa02f4a73d4a294a30db6316"
+    },
+    {
+      "id": "en17",
+      "language": "en",
+      "voice": "Siddhant",
+      "text": "The publisher will be paid by Friday.",
+      "file": "en17.wav",
+      "durationMs": 2080,
+      "sha256": "6bca78d494e1d9c6097cc9de2422c0f156980928775655cf9261251411327468"
+    },
+    {
+      "id": "en18",
+      "language": "en",
+      "voice": "Vaidehi",
+      "text": "Add the s7 parameter to the tracking link.",
+      "file": "en18.wav",
+      "durationMs": 2670,
+      "sha256": "22dc261c6d35b41fc620a73e3395fa599cb7219ec4cfee3252383d77f9c69165"
+    },
+    {
+      "id": "en19",
+      "language": "en",
+      "voice": "Nakul",
+      "text": "Why was the server slow last night?",
+      "file": "en19.wav",
+      "durationMs": 2000,
+      "sha256": "96783c135c0101aecaeb6f3bda78a81080d97dffddff55d4c24f28d012d46527"
+    },
+    {
+      "id": "en20",
+      "language": "en",
+      "voice": "Malini",
+      "text": "Our target this year is 1 crore rupees.",
+      "file": "en20.wav",
+      "durationMs": 2640,
+      "sha256": "a49154ace1783f44bfea31d003a415b9a090fc4a83101b99057002f9b912da2a"
+    },
+    {
+      "id": "en21",
+      "language": "en",
+      "voice": "Anirban",
+      "text": "Set the payout to ₹450 per lead.",
+      "file": "en21.wav",
+      "durationMs": 3760,
+      "sha256": "8ad8eee578c388309285a028a60a51779506458eadf021f1f4bf25a28a56a0be"
+    },
+    {
+      "id": "en22",
+      "language": "en",
+      "voice": "Charvi",
+      "text": "Okay, go ahead and ship the new offer on ClickGo.",
+      "file": "en22.wav",
+      "durationMs": 2720,
+      "sha256": "67b6409c8341b17290cb387c1374d171d29613ce9f27cd8a573c74c0bbc9066a"
+    }
+  ]
+}

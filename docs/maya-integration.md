@@ -114,3 +114,48 @@ baseline. Turn on the telemetry flag (`localStorage.setItem('dsh-voice-mode.tele
 | 10-minute real voice session (Hindi + English) with telemetry on | human |
 | Approve the merge and push | human |
 | Any default that sends data off-machine | human |
+| Record the real-voice ASR set (consent, `test/fixtures/hinglish/real/`) and run `eval-asr.mjs` on it | human |
+
+## 8. Hinglish ASR evaluation (B1)
+
+Fixture set `plugin/dsh-voice-mode/test/fixtures/hinglish/`: 66 short clips (22 Hindi, 22 Hinglish, 22 English)
+with Zappian vocabulary, made with Maya 2 TTS (6 voices, 16 kHz mono, 5.5 MB). The manifest file lists id,
+language, voice, reference text, file, duration and SHA-256 per clip, and marks the source as TTS-generated. Real voices go
+in `real/` (format and consent rules in its README; `*.wav` is git-ignored there).
+
+`scripts/eval-asr.mjs` sends every clip through `remoteTranscribe` (`src/remote-asr.ts`), so the request is the
+plugin's own (16 kHz PCM16 WAV, multipart, no redirects, optional key from `$EVAL_ASR_API_KEY`, never printed).
+It reports, per language and overall: strict WER, transliteration-insensitive WER, CER, S/D/I counts, exact
+matches, request latency p50/p95, and how often each vocabulary term (ClickGo, zp2trk, s1–s7 …) was heard.
+With `--presets team-zappian` (and/or `--replacements rules.json`) it also scores the text after the plugin's
+replacement rules ("replaced" variant).
+
+| Mode | Command | Network |
+|---|---|---|
+| Real ASR (manual) | `node scripts/eval-asr.mjs --base-url http://<maya-host>:8201/v1 --model maya-transcribe --presets team-zappian --out-json r.json --out-md r.md` | Maya STT, sequential |
+| Stub (CI) | `node scripts/eval-asr.mjs --stub identity` or `--stub corrupt` | local 127.0.0.1 stub only |
+| Re-score | `node scripts/eval-asr.mjs --rescore r.json --presets team-zappian` | none |
+| Gate | add `--baseline test/fixtures/hinglish/baseline.json [--tolerance 0.02]` | — |
+
+The gate compares every variant × scope × metric (WER, WER translit, CER) present in both runs and exits 1 when
+one rose by more than the tolerance (absolute, default 2 points). Exit 3 = some requests failed
+(`--allow-failures` to score them as empty).
+
+**Normalisation** (same for reference and hypothesis; code and full list in `scripts/asr-eval-core.mjs`):
+NFC, zero-width characters removed; Devanagari nukta removed, chandrabindu → anusvara, Devanagari digits → ASCII;
+lowercase; `₹N`/`Rs N` → `N rupees`, rupee words → `rupees`, `%` → `percent`, `a.m.` → `am`; thousands separators
+removed; ordinals `15th` → `15`; `10:30` → `10 30`; English number words → digits (`fifty thousand` → `50000`);
+`hazaar/हज़ार` → thousand; unambiguous Hindi number words → digits (`do/दो` only before lakh/crore/thousand,
+because it also means "give"); `N lakh` / `N crore` → digits; punctuation (incl. `।`) and symbols removed.
+**Translit mode** maps each Devanagari word to Latin and both sides to a loose consonant key (`karo` = `करो`,
+`payout` = `पेआउट`). It is lenient on purpose (it can merge `hai` and `ho`), so it is reported next to strict
+WER, never instead of it. **CER** is over code points of the normalised text without spaces.
+
+**Baseline** (2026-12-19, TTS audio, real-voice WER still required): `docs/maya-asr-baseline.md`,
+`test/fixtures/hinglish/baseline.json`. Headline: WER translit 16.0% Hindi / 15.2% Hinglish / 16.7% English;
+strict WER on Hinglish is 72.8% because Maya writes Hindi words in Devanagari. Main misses: ClickGo, zp2trk,
+sub IDs (`s one`, `s 2`), `post back`.
+
+CI: `test/eval-asr.test.mjs` checks the WER maths on hand-computed cases, the normalisation rules, the fixture
+set (count, languages, voices, format, hashes, size), and runs the script end to end against the stub
+(identity = 0, corrupt = 5/13 by hand, gate exit codes, re-score).
