@@ -4,7 +4,7 @@
 
 **What changed**
 - New `src/service-health.ts` (`ServiceHealth`: `report` / `isDown` / `snapshot` / `claimNotice` / `port`,
-  `healthTalker`, `httpGetProbe`), `src/service-health-host.ts` (probes + spoken lines), `src/health-lines.ts`
+  `healthTalker`, `httpGetProbe`), `src/service-health-host.ts` (probes + spoken lines), `src/health-lines.ts` (`HEALTH_NOTICES`)
   (Hinglish / English / Chinese lines).
 - Hooks (small): `asr-host.ts` (`remoteAsrDown`, `onRemoteAsrOutcome`; the gate gets an `isDown` check),
   `remote-asr.ts` (`RemoteAsrGate` optional `isDown` → `failed` + `skipped`), `tts-openai.ts` and
@@ -31,7 +31,7 @@ as default is wanted in the open office.
 **What changed**
 - New `src/diagnostics.ts` (payload type, `redactDiagnostics`, `diagnosticsMarkdown`, `DiagnosticsProvider`),
   `src/diagnostics-host.ts` (`GET /voice-mode/diagnostics`, plugin/dsh version lookup, model-dir check),
-  `src/diagnostics-view.tsx` (section in Settings → Advanced). Hooks: route + `diagnosticsProviders` array in
+  `src/diagnostics-view.tsx` (`DiagnosticsSection`, in Settings → Advanced). Hooks: route + `diagnosticsProviders` array in
   `index.ts`; one section line in `settings-form.tsx`; zh/en strings.
 - Shown only when remote ASR is configured (rule 2). The route itself makes no network call.
 
