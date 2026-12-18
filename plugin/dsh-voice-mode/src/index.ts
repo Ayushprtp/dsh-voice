@@ -58,6 +58,7 @@ import { StatusResponder, STATUS_DEFAULTS, type StatusSpeechConfig } from './sta
 import { TurnTracker, type StreamObserver } from './turn-tracker.ts'
 import { TurnSummarizer, TURN_SUMMARY_DEFAULTS, type TurnSummaryConfig } from './turn-summary.ts'
 import { createTalker, TALKER_DEFAULTS, type TalkerConfig } from './talker.ts'
+import { WsVoiceTransportHost, hostSupportsUpgrade, wsTransportOn, type RouteHandler, type VoiceTransport } from './ws-transport-host.ts'
 import { AsrReplacementSchema, createAsrReplacer, type AsrReplacement } from './asr-replacements.ts'
 import { SentenceSegmenter } from './segmenter.ts'
 import { EdgeTtsEngine, TtsQueue, listEdgeVoices, type TtsEngine } from './tts-queue.ts'
@@ -640,6 +641,8 @@ export interface Config {
   talker: TalkerConfig
   /** Maya patch P2-10: one spoken outcome line before the answer of a long turn. */
   turnSummary: TurnSummaryConfig
+  /** Maya patch D1: realtime transport ('auto' = WebSocket only with the Maya patch active; 'http' = upstream). */
+  transport: VoiceTransport
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -887,6 +890,7 @@ export const Config: z<Config> = z.object({
   statusSpeech: StatusSpeechSchema,
   talker: TalkerSchema,
   turnSummary: TurnSummarySchema,
+  transport: z.union([z.const('auto'), z.const('http'), z.const('ws')]).default('auto').description('Realtime transport: auto = one WebSocket per voice session when the Maya patch is active (remote ASR set) and dsh supports upgrade, else HTTP+SSE; http = always HTTP+SSE (upstream); ws = WebSocket whenever dsh supports it. HTTP+SSE stays the automatic fallback.'),
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -1481,6 +1485,16 @@ export function apply(ctx: Context, config: Config): void {
   })
   // Maya patch: spoken tool progress through the same TTS queue (barge-in / epochs apply).
   const remoteAsrOn = (): boolean => effectiveRemoteAsr(vset, config.remoteAsr) !== null
+  // Maya patch D1: effective WebSocket transport (rule 2: 'auto' is on only with remote ASR set).
+  const wsOn = (): boolean => wsTransportOn(config.transport, remoteAsrOn(), hostSupportsUpgrade(ctx.webServer))
+  let wsStreamRoute: RouteHandler | undefined
+  let wsAsrRoute: RouteHandler | undefined
+  /** Keeps a reference to the /stream and /asr handlers for the WebSocket carrier (route unchanged). */
+  const wsCapture = <R extends { path: string; handler: (req: IncomingMessage, res: ServerResponse) => void }>(r: R): R => {
+    if (r.path.endsWith('/stream')) wsStreamRoute = r.handler
+    else if (r.path.endsWith('/asr')) wsAsrRoute = r.handler
+    return r
+  }
   // P0-4: one template language for progress + attention lines (progressSpeech.language).
   const spokenLang = (sid: string) =>
     resolveSpokenLang(config.progressSpeech?.language, spokenLangs.get(sid), isChineseEdgeOrKokoroVoice(vset.ttsEngine, vset.voice))
@@ -1921,6 +1935,8 @@ export function apply(ctx: Context, config: Config): void {
             buildTag: BUILD_TAG,
             // Maya patch P2-9: present only when on (payload unchanged when off).
             ...(status.enabled() ? { statusSpeech: true } : {}),
+            // Maya patch D1: present only when the WebSocket transport is on (payload unchanged when off).
+            ...(wsOn() ? { transport: 'ws' } : {}),
           })
       },
     }),
@@ -2493,7 +2509,7 @@ export function apply(ctx: Context, config: Config): void {
   )
 
   ctx.effect(() =>
-    ctx.webServer.register({
+    ctx.webServer.register(wsCapture({
       kind: 'exact',
       path: `${base}/asr`,
       handler: (req: IncomingMessage, res: ServerResponse) => {
@@ -2544,7 +2560,7 @@ export function apply(ctx: Context, config: Config): void {
         }
         handleAsrRequest(asr, activeVoiceSession, req, res)
       },
-    }),
+    })),
   )
 
   ctx.effect(() =>
@@ -2796,7 +2812,7 @@ export function apply(ctx: Context, config: Config): void {
   )
 
   ctx.effect(() =>
-    ctx.webServer.register({
+    ctx.webServer.register(wsCapture({
       kind: 'exact',
       path: `${base}/stream`,
       handler: (req, res: ServerResponse) => {
@@ -2923,8 +2939,31 @@ export function apply(ctx: Context, config: Config): void {
         req.on('close', cleanup)
         res.on('close', cleanup)
       },
-    }),
+    })),
   )
+
+  // Maya patch D1 (ADR-0004): one WebSocket per voice session that carries the /stream and /asr
+  // routes above unchanged. Registered only when not forced to 'http' and dsh has registerUpgrade
+  // (feature-detected); each upgrade re-checks the effective switch, so with the Maya fields empty
+  // (transport 'auto') an upgrade is destroyed exactly as dsh does for an unknown path.
+  if (config.transport !== 'http' && hostSupportsUpgrade(ctx.webServer)) {
+    const wsHost = new WsVoiceTransportHost({
+      basePath: base,
+      enabled: () => config.enabled && wsOn(),
+      allowLan: () => config.allowLan,
+      clientKey,
+      allowConnect: (key) => limiter.hit(`ws:${key}`, 30, 60000),
+      streamHandler: () => wsStreamRoute,
+      asrHandler: () => wsAsrRoute,
+    })
+    ctx.effect(() => {
+      const off = ctx.webServer.registerUpgrade({ path: wsHost.path, handler: (req, socket, head) => wsHost.handleUpgrade(req, socket, head) })
+      return () => {
+        wsHost.dispose()
+        off()
+      }
+    })
+  }
 }
 
 /**

@@ -123,6 +123,8 @@ export interface AsrConfig {
    *  缺省视为 true（I10 有意豁免：默认体验破损=本 issue 存在原因，见 ADR-0012）；
    *  false = 关，回退丢句现状（外放+无原生 AEC 等回声劣化环境的逃生口）。 */
   bargeInSalvage?: boolean
+  /** Maya patch D1: fetch-compatible carrier for the /asr uplink (the voice WebSocket); absent = fetch. */
+  fetchAsr?: typeof fetch
 }
 
 export interface SegmentMeta {
@@ -352,6 +354,8 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
    *  防残留「嗯」段最终作为消息/草稿发出。随段清理复位（同 salvagedSegment）。 */
   let yieldedSegment = false
 
+  // Maya patch D1: same URL / status / JSON on both carriers; read per call (absent = upstream fetch).
+  const asrFetch: typeof fetch = (input, init) => (config.fetchAsr ?? fetch)(input, init)
   const asrUrl = (final: boolean, offset?: number, epoch?: number): string =>
     `${location.origin}${config.basePath.replace(/\/+$/, '')}/asr?sessionId=${encodeURIComponent(sessionId)}&final=${final ? 1 : 0}` +
     (offset !== undefined ? `&offset=${offset}` : '') +
@@ -477,7 +481,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
       // I1：partial 是唯一无 AbortSignal.timeout 的上行通道（对照 detect/reset 5s、
       // final 25s）——host 挂起时 fetch 永不 settle，partialInFlight 永真 → 实时字幕与
       // host VAD 端点静默死亡，且挂起不 reject 使连败提示也不触发（无头故障）。
-      let res = await fetch(asrUrl(false, from, epoch), {
+      let res = await asrFetch(asrUrl(false, from, epoch), {
         method: 'POST',
         headers: { 'content-type': 'application/octet-stream' },
         body: samples.buffer as ArrayBuffer,
@@ -500,7 +504,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
               return
             }
             try {
-              const r2 = await fetch(asrUrl(false, from, epoch), {
+              const r2 = await asrFetch(asrUrl(false, from, epoch), {
                 method: 'POST',
                 headers: { 'content-type': 'application/octet-stream' },
                 body: samples.buffer as ArrayBuffer,
@@ -539,7 +543,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
           // 从 0 全量重发本段（段仍在本地内存），否则 host 只收到尾巴、定稿缺前半句。
           uploadedSamples = 0
           try {
-            res = await fetch(asrUrl(false, 0, epoch), {
+            res = await asrFetch(asrUrl(false, 0, epoch), {
               method: 'POST',
               headers: { 'content-type': 'application/octet-stream' },
               body: sliceSince(0).buffer as ArrayBuffer,
@@ -672,7 +676,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
     const reqBodyStartWall = sentAt - (samples.length / SAMPLE_RATE) * 1000
     let rttMs = -1
     try {
-      const res = await fetch(asrUrl(false, detectSent, epoch) + '&vadOnly=1', {
+      const res = await asrFetch(asrUrl(false, detectSent, epoch) + '&vadOnly=1', {
         method: 'POST',
         headers: { 'content-type': 'application/octet-stream' },
         body: samples.buffer as ArrayBuffer,
@@ -736,7 +740,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
       await prev // 多次 reset FIFO 串行
       try {
         // 超时防挂起：reset 是 fire-and-forget 语义，挂起不得阻塞 discardSegment/hardBreak。
-        await fetch(`${asrUrl(false)}&reset=1`, { method: 'POST', signal: AbortSignal.timeout(5000) })
+        await asrFetch(`${asrUrl(false)}&reset=1`, { method: 'POST', signal: AbortSignal.timeout(5000) })
       } catch {
         // 重置失败：下次 partial 走增量仍可续（host 流健壮）
       }
@@ -880,7 +884,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
         const body = useFull ? (sliceChunks(recoverySegment, 0).buffer as ArrayBuffer) : (samples.buffer as ArrayBuffer)
         let res: Response
         try {
-          res = await fetch(asrUrl(true, off, epochSnapshot), { signal: AbortSignal.timeout(25000), // Issue #15 批 4：对齐 host SenseVoice race 上限 20s（asr-host.ts:598-606）——原 10s 必触发一次空转重试
+          res = await asrFetch(asrUrl(true, off, epochSnapshot), { signal: AbortSignal.timeout(25000), // Issue #15 批 4：对齐 host SenseVoice race 上限 20s（asr-host.ts:598-606）——原 10s 必触发一次空转重试
             method: 'POST',
             headers: { 'content-type': 'application/octet-stream' },
             body,
@@ -905,7 +909,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
               }
               try {
                 resolve(
-                  await fetch(asrUrl(true, off, epochSnapshot), { signal: AbortSignal.timeout(25000), // Issue #15 批 4：对齐 host SenseVoice race 上限 20s（asr-host.ts:598-606）——原 10s 必触发一次空转重试
+                  await asrFetch(asrUrl(true, off, epochSnapshot), { signal: AbortSignal.timeout(25000), // Issue #15 批 4：对齐 host SenseVoice race 上限 20s（asr-host.ts:598-606）——原 10s 必触发一次空转重试
                     method: 'POST',
                     headers: { 'content-type': 'application/octet-stream' },
                     body,
@@ -960,7 +964,7 @@ export function createAsrEngine(config: AsrConfig, sessionId: string): AsrEngine
             // I2 修复：re-enter 已 asr.reset 清空 host 流，从 0 全量重发（恢复段引用），
             // 否则 host 只收到尾巴、定稿缺前半句（确定性丢首段）。
             try {
-              res = await fetch(asrUrl(true, 0, epochSnapshot), { signal: AbortSignal.timeout(25000), // Issue #15 批 4：对齐 host SenseVoice race 上限 20s（asr-host.ts:598-606）——原 10s 必触发一次空转重试
+              res = await asrFetch(asrUrl(true, 0, epochSnapshot), { signal: AbortSignal.timeout(25000), // Issue #15 批 4：对齐 host SenseVoice race 上限 20s（asr-host.ts:598-606）——原 10s 必触发一次空转重试
                 method: 'POST',
                 headers: { 'content-type': 'application/octet-stream' },
                 body: sliceChunks(recoverySegment, 0).buffer as ArrayBuffer,

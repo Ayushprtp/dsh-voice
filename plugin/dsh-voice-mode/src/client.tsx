@@ -92,6 +92,7 @@ import { takeOnceHint } from './once-hint.ts'
 import { redactSecrets } from './redact.ts'
 import { LatencyWindow, detectLatencyLang, formatLatencyLine, turnFromMarks, type LatencyLang, type LatencySummary } from './latency-stats.ts'
 import { concatPcm16Wavs, pcm16ToWav, rawPcmRate } from './pcm-wav.ts'
+import { WsVoiceStream, newWsTransportState } from './ws-transport-client.ts'
 
 /** /presets 缓存（模块级，一次拉取；失败返回 null 且不缓存，下次重试）。 */
 let presetVoiceCache: Record<string, string> | null = null
@@ -396,6 +397,10 @@ interface VoiceBus {
   /** Maya patch P2-9: ask the host whether this running-turn final is a status question it answered by voice.
    *  true = answered on the host; the caller must not steer or queue the text. */
   statusQuery?(sessionId: string, text: string): Promise<boolean>
+  /** Maya patch D1: carry /stream + /asr over the voice WebSocket (true) or HTTP+SSE (false, upstream). */
+  setWsTransport?(on: boolean): void
+  /** Maya patch D1: fetch-compatible /asr uplink (socket when up, else fetch). */
+  asrFetch?: typeof fetch
   /** Issue #15 批 7：瞬态提示（5s 自动清除；仅当 notice 仍是本次文案才清，防冲掉用户新提示）。 */
   setNotice(hint: string): void
   /** P1-5 开发埋点：ASR 引擎事件（utterance-end/endpoint-fired/submitted）入链。 */
@@ -1538,10 +1543,28 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
     }
   }
 
+  // Maya patch D1: the stream source is an EventSource (upstream) unless the host announced the
+  // voice WebSocket in /config; WsVoiceStream has the same listener API and falls back by itself.
+  let wsWanted = false
+  let wsStream: WsVoiceStream | null = null
+  const wsState = newWsTransportState()
+  const openStreamSource = (): EventSource => {
+    if (!wsWanted || wsState.httpOnly) {
+      wsStream = null
+      return new EventSource(`${location.origin}${basePath}/stream?tabId=${encodeURIComponent(TAB_ID)}`)
+    }
+    wsStream = new WsVoiceStream({
+      base: `${location.origin}${basePath}`,
+      tabId: TAB_ID,
+      state: wsState,
+      onFallback: (reason) => debugLog('ws-fallback', { reason }),
+    })
+    return wsStream as unknown as EventSource
+  }
   // 页面加载即订阅广播（EventSource 自带断线重连，Q16）。
   const connect = (): void => {
     if (source) return
-    source = new EventSource(`${location.origin}${basePath}/stream?tabId=${encodeURIComponent(TAB_ID)}`)
+    source = openStreamSource()
     // host 重启/断线重连时清拒绝线：拒绝线基于 host 的 sentenceId 单调递增，但 host
     // 重启后 TtsQueue 重新实例化、seq 归零——客户端残留的旧线会让「新句 seq=0 ≤ 旧线」
     // 全被拒（静音）。SSE 断开 = 在途帧已随 TCP 断开丢失，此时清线安全；exit→enter
@@ -2429,6 +2452,18 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
         .then((j) => j?.handled === true)
         .catch(() => false)
     },
+    setWsTransport(on) {
+      if (on === wsWanted) return
+      wsWanted = on
+      if (!source || (on && wsState.httpOnly)) return
+      // Switch carrier = one reconnect (the page sees 'open' like an EventSource reconnect).
+      source.close()
+      source = null
+      wsStream = null
+      connect()
+    },
+    asrFetch: (input, init) =>
+      wsStream && (source as unknown) === wsStream ? wsStream.request(input, init) : fetch(input, init),
     stampTelemetry,
     noteTurnText,
     resetTelemetry,
@@ -2561,6 +2596,8 @@ interface VoiceBootConfig {
   llmCorrect: boolean
   /** Maya patch P2-9: host answers status questions (present only when on). */
   statusSpeech?: boolean
+  /** Maya patch D1: host offers the voice WebSocket (present only when on). */
+  transport?: 'ws'
   /** 批 G 任务 3：让位窗口时长（ms，500-3000，默认 1500）。onBackchannel 命中后 TTS 丢帧持续时间。 */
   yieldMs: number
   /** 批 B：ITN（逆文本规范化：口语数字 → 书面数字；默认 true）。 */
@@ -3041,6 +3078,7 @@ export function MicButton({
         bargeInSalvage: c.bargeInSalvage !== false,
         llmCorrect: c.llmCorrect === true,
         ...(c.statusSpeech === true ? { statusSpeech: true } : {}),
+        ...(c.transport === 'ws' ? { transport: 'ws' as const } : {}),
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
         yieldMs: typeof c.yieldMs === 'number' && c.yieldMs >= 500 && c.yieldMs <= 3000 ? c.yieldMs : 1500,
         // 批 B：5 ASR 字段透传（host /config handler 在 c2120d9 已透传 4 字段，本批补 senseVoice + 客户端白名单对齐）。
@@ -3064,6 +3102,7 @@ export function MicButton({
       // Issue #15 批 6：刷新运行态 boot 镜像（设置卡片「当前生效值」的数据源——真语义是
       // 运行中会话在用的配置，不是 host vset 自比）。
       setRuntimeBoot(next as unknown as Record<string, unknown>)
+      bus.setWsTransport?.(next.transport === 'ws') // Maya patch D1 (no-op while off)
       return next
     } catch {
       return bootNow()
@@ -3744,6 +3783,7 @@ export function MicButton({
           echoGateDb: cfg.echoGateDb,
           // 批 7N（ADR-0006）：打断方式透传——manual 时 handleAudio 仅在 holdActive 期间入流。
           bargeInMode: cfg.bargeInMode,
+          ...(cfg.transport === 'ws' && bus.asrFetch ? { fetchAsr: bus.asrFetch } : {}), // Maya patch D1
           echo: bus.echoForAsr(),
           // 回声尾音宽限：playing 或尾音窗口内均视为朗读中，防句播完瞬间的残响漏入 ASR。
           isPlaying: () => bus.ui.playing || Date.now() < bus.playingTailUntil(),
