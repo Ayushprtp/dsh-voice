@@ -369,6 +369,9 @@ export const zh = {
   secRecognition: '识别与口语',
   secModel: '模型与镜像',
   telTotal: '合计',
+  // Maya patch P1-5: rolling p50/p95 labels (status bar, telemetry flag only).
+  telLatFinal: '定稿',
+  telLatFirstAudio: '首音',
   // 字段标题镜像键（*Label 后缀）：设置行标题经 settings-form 的 tr(`${name}Label`) 取值。
   // 批 C 曾与 settings-form 的 FIELD_LABELS 中文双轨并行；整合批已删 FIELD_LABELS，
   // *Label 键现在是行标题唯一真源（R1 M-2：孪生 base 键已删，防双轨漂移复发）。
@@ -839,6 +842,9 @@ export const en: Record<keyof typeof zh, string> = {
   secRecognition: 'Recognition & speech',
   secModel: 'Model & mirror',
   telTotal: 'total',
+  // Maya patch P1-5: rolling p50/p95 labels (status bar, telemetry flag only).
+  telLatFinal: 'final',
+  telLatFirstAudio: 'first audio',
   // 字段标题（Row 标题）：settings-form 经 tr(`${name}Label`) 取值，zh/en 均为正式文案。
   senseITNLabel: 'Inverse text normalization',
   captionFontSizeLabel: 'Caption size',

@@ -251,6 +251,8 @@ An empty or whitespace-only result counts as "no speech", not an error. Barge-in
 
 **LAN use and `allowLan`.** The ASR request is made by the host process, so a LAN endpoint such as `http://192.168.1.239:8201/v1` works with the default `allowLan: false`. `allowLan` only controls which machines may open the plugin's own HTTP routes (the voice UI); it does not limit where the host sends audio. Settings writes stay loopback-only even with `allowLan: true`.
 
+**Latency measurement (P1-5).** Turn on the developer telemetry flag (browser console: `localStorage.setItem('dsh-voice-mode.telemetry', '1')`, then reload). For every voice turn the plugin then measures: end of speech → final transcript (split into end of speech → final upload, and the remote ASR request time measured on the host), final transcript → first agent token, and first token → first audio actually played. Each turn is tagged `hi` (Devanagari or Hinglish) or `en`. The status bar shows the rolling p50/p95 of the last 200 turns against the targets (final transcript under 0.6 s, first audio under 1.5 s); "Copy diagnostics" adds every stage split by language. `GET /voice-mode/latency` returns the same summary as JSON (same guards as the other routes: loopback unless `allowLan`, same origin, rate limit); the host also logs one line per turn. Only durations and the language tag are stored, never the transcript. With the flag off the browser sends nothing new. Synthetic baseline against the Maya services: `docs/maya-latency-baseline.md` (script `scripts/bench-maya-latency.mjs`).
+
 #### Language of spoken lines, spoken style and team vocabulary (Maya P0-4, P1-8)
 
 | Key | Default | Meaning |

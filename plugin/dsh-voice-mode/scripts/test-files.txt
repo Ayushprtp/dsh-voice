@@ -128,3 +128,4 @@ test/remote-asr-preview.test.mjs
 test/spoken-language.test.mjs
 test/spoken-style.test.mjs
 test/remote-asr-settings.test.mjs
+test/latency-stats.test.mjs

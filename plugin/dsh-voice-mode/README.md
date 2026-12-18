@@ -250,6 +250,8 @@ Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya T
 
 **局域网与 `allowLan`。** 识别请求由宿主进程发出，所以在默认 `allowLan: false` 下也能使用 `http://192.168.1.239:8201/v1` 这样的局域网地址。`allowLan` 只控制哪些机器能访问插件自身的 HTTP 路由（语音界面），不限制宿主把音频发往哪里。即使 `allowLan: true`，写设置也只允许回环。
 
+**延迟测量（P1-5）。** 打开开发者埋点开关（浏览器控制台执行 `localStorage.setItem('dsh-voice-mode.telemetry', '1')` 后刷新）。之后每个语音回合测量三段：说完 → 定稿文本（再拆为说完 → 定稿上传，以及宿主测得的远程 ASR 请求耗时）、定稿 → 智能体首 token、首 token → 真实首音播放。每个回合按语言标记 `hi`（天城文或 Hinglish）或 `en`。状态条显示最近 200 个回合的滚动 p50/p95 与目标（定稿 < 0.6 s、首音 < 1.5 s）的对比；「复制诊断」附带按语言拆分的全部阶段。`GET /voice-mode/latency` 以 JSON 返回同一汇总（与其它路由同一守卫：除非 `allowLan` 否则仅回环、同源、限流）；宿主每个回合另记一行日志。只保存耗时与语言标记，从不保存转写文本。开关关闭时浏览器不发出任何新请求。针对 Maya 服务的合成基线见 `docs/maya-latency-baseline.md`（脚本 `scripts/bench-maya-latency.mjs`）。
+
 #### 播报语言、口语风格与团队词表（Maya P0-4、P1-8）
 
 | 配置项 | 默认 | 说明 |

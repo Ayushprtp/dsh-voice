@@ -18,6 +18,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createSenseWorkerClient, type SenseWorkerClient } from './sense-worker.ts'
 import { RemoteAsrGate, type RemoteAsrOptions } from './remote-asr.ts'
 import { RemoteAsrPreview } from './remote-asr-preview.ts'
+import { timedRemoteRun } from './latency-host.ts'
 
 // sherpa-onnx 无 TS 声明，定义我们用到的极小面。
 import sherpa_onnx from 'sherpa-onnx'
@@ -86,6 +87,8 @@ export interface AsrRuntimeOptions {
   remoteAsr?: () => RemoteAsrOptions | null
   /** Maya patch: remote ASR failed for a segment (onFailure 'drop' or 'local'); streakStart = first failure of a streak. */
   onRemoteAsrFailure?: (sessionId: string, streakStart: boolean, policy: RemoteAsrOptions['onFailure']) => void
+  /** Maya patch P1-5: passive timing of each remote ASR request (ms, status). Never changes the result. */
+  onRemoteAsrTiming?: (sessionId: string, ms: number, status: 'ok' | 'aborted' | 'failed') => void
   /** 断句静音阈值（getter 实时读设置，毫秒）：驱动端点 VAD 的 minSilenceDuration。 */
   silenceMs: () => number
   /** 批 2：SenseVoice 逆文本归一化开关（getter 实时读设置；默认 true = I10）。 */
@@ -738,7 +741,7 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
         const remote = activeRemoteAsr()
         // Maya patch: remote result is tagged — '' = no speech (never falls back), DROP = discard the segment.
         const senseP = all.length > 0 && remote
-          ? remoteGate.run(sessionId, all, remote).then((r): string | null => {
+          ? timedRemoteRun(remoteGate, sessionId, all, remote, options.onRemoteAsrTiming /* P1-5 passive timing */).then((r): string | null => {
               if (r.status === 'ok') return r.text === '' ? REMOTE_EMPTY : r.text
               if (r.status === 'aborted') return REMOTE_EMPTY
               console.warn('[dsh-voice-mode] remote ASR (Maya patch) failed (' + remote.onFailure + '): ' + redactSecrets(r.error))
