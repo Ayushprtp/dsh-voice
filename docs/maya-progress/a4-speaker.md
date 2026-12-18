@@ -7,7 +7,7 @@
 - Model: `csukuangfj/speaker-embedding-models` / `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`,
   revision `7829dca2f727a909e19d85983779c16db91a8f98`, SHA-256
   `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b` (28.3 MB, 192-dim, zh + en).
-  Fetched through the existing `models.ts` downloader (HF allow-list, pinned revision, SHA check, `.part` resume)
+  Fetched through the existing `ensureModelFile` in `models.ts` (HF allow-list, pinned revision, SHA check, resume)
   into `<cacheDir>/csukuangfj/speaker-embedding-models/`. Loaded with the native `sherpa-onnx-node` addon
   (`SpeakerEmbeddingExtractor`, available in the installed 2.0.4) in the host process.
 - Enrolment: Settings → Voice Mode → Advanced → "Speaker verification" records 3 × 5 s (same mic constraints and
