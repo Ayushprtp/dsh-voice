@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "0945050";
+globalThis.__DSHVM_BUILD_TAG__ = "24ee669";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -4670,6 +4670,20 @@ var VoiceRouter = class _VoiceRouter {
     this.routerLat.length = 0;
     this.talkerLat.length = 0;
   }
+  warmedAt = Number.NEGATIVE_INFINITY;
+  /**
+   * Prime the router prompt on the talker server (one 1-token call, at most once a minute) so the first
+   * utterance does not pay the cold prefill (measured: cold calls miss the 800 ms deadline → task).
+   * Only when the router is on, `llm` is on and `talker.baseUrl` is set. Never throws, not counted in stats.
+   */
+  warm() {
+    const c = this.cfg();
+    if (!this.enabled() || !c.llm || !this.o.talk || !(this.o.llmAvailable?.() ?? false)) return;
+    const t = this.now();
+    if (t - this.warmedAt < 6e4) return;
+    this.warmedAt = t;
+    void this.o.talk(ROUTER_SYSTEM_PROMPT, 'Utterance: "hello"', { maxTokens: 1, timeoutMs: 2500, raw: true, requireBaseUrl: true, temperature: 0 }).catch(() => null);
+  }
   // ---- routing ----
   track(sessionId) {
     const ac = new AbortController();
@@ -8820,7 +8834,13 @@ function apply(ctx, config) {
     talkTimeoutMs: () => config.talker?.timeoutMs ?? TALKER_DEFAULTS.timeoutMs,
     llmAvailable: () => Boolean((config.talker?.baseUrl ?? "").trim()),
     status: (sid, text, canSpeak) => status.handle(sid, text, canSpeak),
-    sink: queue,
+    // A reply outside an agent turn (chat / control line) closes its own "turn" so tts-idle still fires after it.
+    sink: {
+      enqueue: (sid, text) => {
+        queue.enqueue(sid, text);
+        if (!tracker.snapshot(sid)) queue.noteTurnEnd(sid);
+      }
+    },
     adjustRate,
     // an on-screen question = the question tool of the current step has not returned yet
     pending: (sid) => {
@@ -9399,6 +9419,7 @@ function apply(ctx, config) {
             tracker.onTurnEnd(sessionId);
             const previous = activeVoiceSession;
             activeVoiceSession = sessionId;
+            router.warm();
             activeVoiceLang = normalizePromptLang(langRaw);
             activeTabId = tabId ?? null;
             if (ownerYieldTimer) {

@@ -1550,7 +1550,13 @@ export function apply(ctx: Context, config: Config): void {
     talkTimeoutMs: () => config.talker?.timeoutMs ?? TALKER_DEFAULTS.timeoutMs,
     llmAvailable: () => Boolean((config.talker?.baseUrl ?? '').trim()),
     status: (sid, text, canSpeak) => status.handle(sid, text, canSpeak),
-    sink: queue,
+    // A reply outside an agent turn (chat / control line) closes its own "turn" so tts-idle still fires after it.
+    sink: {
+      enqueue: (sid: string, text: string): void => {
+        queue.enqueue(sid, text)
+        if (!tracker.snapshot(sid)) queue.noteTurnEnd(sid)
+      },
+    },
     adjustRate,
     // an on-screen question = the question tool of the current step has not returned yet
     pending: (sid) => {
@@ -2336,6 +2342,7 @@ export function apply(ctx: Context, config: Config): void {
             // 撞上 client 残留拒绝线导致新句全被拒（静音）。
             const previous = activeVoiceSession
             activeVoiceSession = sessionId
+            router.warm() // Maya patch C1: prime the talker prompt cache (only with voiceRouter.llm + talker.baseUrl)
             activeVoiceLang = normalizePromptLang(langRaw)
             // B2：记录 owner tab；新 tab 进入即接管探活归属。
             activeTabId = tabId ?? null

@@ -498,6 +498,22 @@ export class VoiceRouter {
     this.talkerLat.length = 0
   }
 
+  private warmedAt = Number.NEGATIVE_INFINITY
+
+  /**
+   * Prime the router prompt on the talker server (one 1-token call, at most once a minute) so the first
+   * utterance does not pay the cold prefill (measured: cold calls miss the 800 ms deadline → task).
+   * Only when the router is on, `llm` is on and `talker.baseUrl` is set. Never throws, not counted in stats.
+   */
+  warm(): void {
+    const c = this.cfg()
+    if (!this.enabled() || !c.llm || !this.o.talk || !(this.o.llmAvailable?.() ?? false)) return
+    const t = this.now()
+    if (t - this.warmedAt < 60000) return
+    this.warmedAt = t
+    void this.o.talk(ROUTER_SYSTEM_PROMPT, 'Utterance: "hello"', { maxTokens: 1, timeoutMs: 2500, raw: true, requireBaseUrl: true, temperature: 0 }).catch(() => null)
+  }
+
   // ---- routing ----
 
   private track(sessionId: string): AbortController {

@@ -310,6 +310,23 @@ await t('commands ("/...") are never routed; metrics snapshot counts routes and 
   assert.equal(router.snapshot().total, 0)
 })
 
+await t('warm(): one 1-token priming call per minute, only with router + llm + talker.baseUrl', async () => {
+  const a = make({ llm: async () => 'x' })
+  a.router.warm()
+  a.router.warm()
+  assert.equal(a.calls.length, 1)
+  assert.equal(a.calls[0].system, ROUTER_SYSTEM_PROMPT)
+  assert.equal(a.calls[0].opts.maxTokens, 1)
+  assert.equal(a.calls[0].opts.requireBaseUrl, true)
+  assert.equal(a.router.snapshot().llmCalls, 0, 'not counted')
+  for (const o of [{ llmAvailable: false }, { enabled: 'auto', autoOn: false }, { cfg: { llm: false } }]) {
+    const b = make({ llm: async () => 'x', ...o })
+    b.router.warm()
+    assert.equal(b.calls.length, 0)
+  }
+  assert.match(readFileSync(src('index.ts'), 'utf8'), /activeVoiceSession = sessionId\n\s*router\.warm\(\)/)
+})
+
 await t('talker options: json response_format, requireBaseUrl, external abort, maxTokens override', async () => {
   const bodies = []
   const fetchImpl = async (url, init) => {
@@ -337,6 +354,7 @@ await t('wiring: /route host endpoint gated, /config flag only when on, client a
   assert.match(host, /\.\.\.\(router\.enabled\(\) \? \{ voiceRouter: true \} : \{\}\)/)
   assert.match(host, /sid !== activeVoiceSession \|\| !router\.enabled\(\)/)
   assert.match(host, /router\.onSessionEvent\(sid, event\)/)
+  assert.match(host, /queue\.enqueue\(sid, text\)\s*if \(!tracker\.snapshot\(sid\)\) queue\.noteTurnEnd\(sid\)/, 'idle-time replies still end with tts-idle')
   assert.equal((host.match(/voiceCancel\(sessionId\)/g) || []).length, 4, 'every progress.cancel also aborts talker calls')
   assert.match(host, /llmAvailable: \(\) => Boolean\(\(config\.talker\?\.baseUrl \?\? ''\)\.trim\(\)\)/, 'router LLM only with an explicit talker.baseUrl')
   assert.match(client, /if \(bootNow\(\)\.voiceRouter === true && typeof bus\.routeQuery === 'function' && routeSid && !draftSnapshot\.startsWith\('\/'\)\)/)

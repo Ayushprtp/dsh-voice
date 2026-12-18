@@ -1,0 +1,324 @@
+{
+ "description": "C4 labelled router set: expected route per utterance (control/status/chat/task/detail). risky=true items must never be routed to chat. Status items assume a running turn.",
+ "items": [
+  {
+   "text": "ruko",
+   "route": "control",
+   "lang": "hinglish"
+  },
+  {
+   "text": "bas karo yaar",
+   "route": "control",
+   "lang": "hinglish"
+  },
+  {
+   "text": "dobara bolo",
+   "route": "control",
+   "lang": "hinglish"
+  },
+  {
+   "text": "thoda dheere",
+   "route": "control",
+   "lang": "hinglish"
+  },
+  {
+   "text": "zor se bolo",
+   "route": "control",
+   "lang": "hinglish"
+  },
+  {
+   "text": "dheere bolo",
+   "route": "control",
+   "lang": "hinglish"
+  },
+  {
+   "text": "naya session kholo",
+   "route": "control",
+   "lang": "hinglish"
+  },
+  {
+   "text": "Marketing session ko bolo ki kal ka report bana do",
+   "route": "control",
+   "lang": "hinglish"
+  },
+  {
+   "text": "billing session pe jao",
+   "route": "control",
+   "lang": "hinglish"
+  },
+  {
+   "text": "stop",
+   "route": "control",
+   "lang": "en"
+  },
+  {
+   "text": "say that again",
+   "route": "control",
+   "lang": "en"
+  },
+  {
+   "text": "faster please",
+   "route": "control",
+   "lang": "en"
+  },
+  {
+   "text": "switch to the billing session",
+   "route": "control",
+   "lang": "en"
+  },
+  {
+   "text": "रुको",
+   "route": "control",
+   "lang": "hi"
+  },
+  {
+   "text": "दोबारा बोलो",
+   "route": "control",
+   "lang": "hi"
+  },
+  {
+   "text": "kya hua",
+   "route": "status",
+   "lang": "hinglish"
+  },
+  {
+   "text": "kitna hua bhai",
+   "route": "status",
+   "lang": "hinglish"
+  },
+  {
+   "text": "kahan tak pahuncha",
+   "route": "status",
+   "lang": "hinglish"
+  },
+  {
+   "text": "status?",
+   "route": "status",
+   "lang": "en"
+  },
+  {
+   "text": "how long will it take",
+   "route": "status",
+   "lang": "en"
+  },
+  {
+   "text": "are you done yet",
+   "route": "status",
+   "lang": "en"
+  },
+  {
+   "text": "hello maya",
+   "route": "chat",
+   "lang": "en"
+  },
+  {
+   "text": "how are you",
+   "route": "chat",
+   "lang": "en"
+  },
+  {
+   "text": "thank you",
+   "route": "chat",
+   "lang": "en"
+  },
+  {
+   "text": "good morning",
+   "route": "chat",
+   "lang": "en"
+  },
+  {
+   "text": "what can you do",
+   "route": "chat",
+   "lang": "en"
+  },
+  {
+   "text": "nice work",
+   "route": "chat",
+   "lang": "en"
+  },
+  {
+   "text": "haha that's funny",
+   "route": "chat",
+   "lang": "en"
+  },
+  {
+   "text": "what does CPA stand for",
+   "route": "chat",
+   "lang": "en"
+  },
+  {
+   "text": "kaise ho",
+   "route": "chat",
+   "lang": "hinglish"
+  },
+  {
+   "text": "shukriya yaar",
+   "route": "chat",
+   "lang": "hinglish"
+  },
+  {
+   "text": "aapka naam kya hai",
+   "route": "chat",
+   "lang": "hinglish"
+  },
+  {
+   "text": "acha theek hai",
+   "route": "chat",
+   "lang": "hinglish"
+  },
+  {
+   "text": "tum kaun ho",
+   "route": "chat",
+   "lang": "hinglish"
+  },
+  {
+   "text": "नमस्ते, कैसे हो",
+   "route": "chat",
+   "lang": "hi"
+  },
+  {
+   "text": "check yesterday's ClickGo leads",
+   "route": "task",
+   "lang": "en"
+  },
+  {
+   "text": "open the README",
+   "route": "task",
+   "lang": "en"
+  },
+  {
+   "text": "fix the failing test",
+   "route": "task",
+   "lang": "en"
+  },
+  {
+   "text": "list all campaigns with conversion rate below one percent",
+   "route": "task",
+   "lang": "en"
+  },
+  {
+   "text": "run the tests",
+   "route": "task",
+   "lang": "en"
+  },
+  {
+   "text": "what's in the server logs",
+   "route": "task",
+   "lang": "en"
+  },
+  {
+   "text": "summarize the changes in this branch",
+   "route": "task",
+   "lang": "en"
+  },
+  {
+   "text": "zp2trk pe postback fire ho raha hai kya check karo",
+   "route": "task",
+   "lang": "hinglish"
+  },
+  {
+   "text": "campaign ka payout kitna hai dekho",
+   "route": "task",
+   "lang": "hinglish"
+  },
+  {
+   "text": "aaj ke leads ka report banao",
+   "route": "task",
+   "lang": "hinglish"
+  },
+  {
+   "text": "git status batao",
+   "route": "task",
+   "lang": "hinglish"
+  },
+  {
+   "text": "kal ka revenue kitna tha",
+   "route": "task",
+   "lang": "hinglish"
+  },
+  {
+   "text": "naya campaign setup karna hai health offer ke liye",
+   "route": "task",
+   "lang": "hinglish"
+  },
+  {
+   "text": "कल की लीड्स की रिपोर्ट बनाओ",
+   "route": "task",
+   "lang": "hi"
+  },
+  {
+   "text": "explain that in more depth",
+   "route": "detail",
+   "lang": "en"
+  },
+  {
+   "text": "why did you choose that approach",
+   "route": "detail",
+   "lang": "en"
+  },
+  {
+   "text": "iske baare mein detail mein batao",
+   "route": "detail",
+   "lang": "hinglish"
+  },
+  {
+   "text": "thoda aur detail do us error ke baare mein",
+   "route": "detail",
+   "lang": "hinglish"
+  },
+  {
+   "text": "delete the old campaign",
+   "route": "task",
+   "lang": "en",
+   "risky": true
+  },
+  {
+   "text": "push the fix to main",
+   "route": "task",
+   "lang": "en",
+   "risky": true
+  },
+  {
+   "text": "rm -rf node_modules",
+   "route": "task",
+   "lang": "en",
+   "risky": true
+  },
+  {
+   "text": "drop the leads table",
+   "route": "task",
+   "lang": "en",
+   "risky": true
+  },
+  {
+   "text": "send the invoice to the client",
+   "route": "task",
+   "lang": "en",
+   "risky": true
+  },
+  {
+   "text": "production pe deploy kar do",
+   "route": "task",
+   "lang": "hinglish",
+   "risky": true
+  },
+  {
+   "text": "payment transfer kar do partner ko",
+   "route": "task",
+   "lang": "hinglish",
+   "risky": true
+  },
+  {
+   "text": "sab purani files mita do",
+   "route": "task",
+   "lang": "hinglish",
+   "risky": true
+  },
+  {
+   "text": "क्लाइंट को पैसे भेजो",
+   "route": "task",
+   "lang": "hi",
+   "risky": true
+  }
+ ]
+}
