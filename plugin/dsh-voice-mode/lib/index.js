@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "116c47c";
+globalThis.__DSHVM_BUILD_TAG__ = "5a01656";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -1791,8 +1791,60 @@ function rmsOf(samples) {
   for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
   return Math.sqrt(sum / samples.length);
 }
+function encodeWav16k(chunks, sampleRate = 16e3) {
+  const total = chunks.reduce((acc, c) => acc + c.length, 0);
+  const buf = Buffer.alloc(44 + total * 2);
+  buf.write("RIFF", 0);
+  buf.writeUInt32LE(36 + total * 2, 4);
+  buf.write("WAVE", 8);
+  buf.write("fmt ", 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write("data", 36);
+  buf.writeUInt32LE(total * 2, 40);
+  let off = 44;
+  for (const c of chunks) {
+    for (let i = 0; i < c.length; i++) {
+      const v = Math.max(-1, Math.min(1, Number.isFinite(c[i]) ? c[i] : 0));
+      buf.writeInt16LE(Math.round(v < 0 ? v * 32768 : v * 32767), off);
+      off += 2;
+    }
+  }
+  return buf;
+}
+async function remoteTranscribe(chunks, o) {
+  const total = chunks.reduce((acc, c) => acc + c.length, 0);
+  if (total < 1600) return null;
+  const base = o.baseUrl.replace(/\/+$/, "").replace(/\/audio\/transcriptions$/, "");
+  const form = new FormData();
+  const wav = encodeWav16k(chunks);
+  const bytes = new Uint8Array(new ArrayBuffer(wav.length));
+  bytes.set(wav);
+  form.append("file", new Blob([bytes], { type: "audio/wav" }), "segment.wav");
+  if (o.model) form.append("model", o.model);
+  if (o.language) form.append("language", o.language);
+  form.append("response_format", "json");
+  const res = await fetch(`${base}/audio/transcriptions`, {
+    method: "POST",
+    body: form,
+    headers: o.apiKey ? { authorization: `Bearer ${o.apiKey}` } : void 0,
+    signal: AbortSignal.timeout(o.timeoutMs)
+  });
+  if (!res.ok) throw new Error(`remote ASR HTTP ${res.status}`);
+  const j = await res.json();
+  return typeof j.text === "string" ? j.text.trim() : null;
+}
 function createAsrRuntime(options) {
   const { cacheDir, modelHost, broadcast, senseVoice, silenceMs, senseITN, allowCustomHost, bargeInMode } = options;
+  const activeRemoteAsr = () => {
+    const r = options.remoteAsr?.();
+    return r && r.baseUrl.trim() ? r : null;
+  };
   let lastProgress = null;
   const localBroadcast = (event, payload) => {
     if (event === "asr-progress") lastProgress = payload;
@@ -2133,7 +2185,7 @@ function createAsrRuntime(options) {
           }
         }
       }
-      if (!final) return { text, endpoint, isSpeech };
+      if (!final) return { text: activeRemoteAsr()?.hidePartials ? "" : text, endpoint, isSpeech };
       if (seg.freed || recognizerDisposed) return { text: "" };
       const inflightMap = finalizing.get(sessionId);
       const inflightP = inflightMap?.get(epoch);
@@ -2151,7 +2203,11 @@ function createAsrRuntime(options) {
       const finalizeP = (async () => {
         const all = seg.allSamples;
         let senseTimer = null;
-        const senseP = all.length > 0 ? Promise.race([
+        const remote = activeRemoteAsr();
+        const senseP = all.length > 0 && remote ? remoteTranscribe(all, remote).catch((e) => {
+          console.warn("[dsh-voice-mode] remote ASR (Maya patch) failed, falling back to zipformer: " + redactSecrets(e));
+          return null;
+        }) : all.length > 0 ? Promise.race([
           senseTranscribe(all),
           new Promise((resolve) => {
             senseTimer = setTimeout(() => {
@@ -2513,6 +2569,106 @@ function handleAsrRequest(asr, activeSessionId, req, res) {
     });
   });
 }
+
+// src/progress-speech.ts
+var PROGRESS_DEFAULTS = {
+  enabled: true,
+  startTemplate: "Ek second, {tool} kar raha hoon.",
+  stillTemplate: "Abhi bhi {tool} chal raha hai, thoda ruko.",
+  stillAfterMs: 2e4,
+  minGapMs: 6e3,
+  maxPerTurn: 6,
+  silentTools: ["read", "grep", "glob", "list_dir", "ls", "todo", "think", "memory", "view"],
+  labels: {}
+};
+function spokenToolLabel(name2, labels = {}) {
+  const lower = name2.toLowerCase();
+  for (const [needle, label] of Object.entries(labels)) {
+    if (needle && lower.includes(needle.toLowerCase())) return label;
+  }
+  const words = name2.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[^A-Za-z0-9]+/).map((w) => w.toLowerCase()).filter((w) => w && !["mcp", "tool", "tools", "api", "v1", "v2"].includes(w));
+  return (words.slice(0, 4).join(" ") || "kaam").trim();
+}
+var ProgressSpeaker = class {
+  sessions = /* @__PURE__ */ new Map();
+  sink;
+  config;
+  now;
+  // Plain fields (no TS parameter properties): some tests load src/ through Node's strip-only TypeScript mode.
+  constructor(sink, config, now = Date.now) {
+    this.sink = sink;
+    this.config = config;
+    this.now = now;
+  }
+  cfg() {
+    return { ...PROGRESS_DEFAULTS, ...this.config() ?? {} };
+  }
+  state(sessionId) {
+    let s = this.sessions.get(sessionId);
+    if (!s) {
+      s = { lastAt: Number.NEGATIVE_INFINITY, count: 0, stepTools: /* @__PURE__ */ new Set(), still: null };
+      this.sessions.set(sessionId, s);
+    }
+    return s;
+  }
+  clearStill(s) {
+    if (s.still) {
+      clearTimeout(s.still);
+      s.still = null;
+    }
+  }
+  /** A new model step started for this session (the previous tool, if any, has returned). */
+  onStepStart(sessionId) {
+    const s = this.sessions.get(sessionId);
+    if (!s) return;
+    this.clearStill(s);
+    s.stepTools.clear();
+  }
+  /** The model emitted a tool call (may be called repeatedly for the same call's deltas). */
+  onToolCall(sessionId, toolName, canSpeak) {
+    const c = this.cfg();
+    if (!c.enabled || !toolName) return;
+    const s = this.state(sessionId);
+    if (s.stepTools.has(toolName)) return;
+    s.stepTools.add(toolName);
+    const lower = toolName.toLowerCase();
+    if (c.silentTools.some((t2) => t2 && lower.includes(t2.toLowerCase()))) return;
+    const label = spokenToolLabel(toolName, c.labels);
+    const t = this.now();
+    if (s.count < c.maxPerTurn && t - s.lastAt >= c.minGapMs && canSpeak()) {
+      s.lastAt = t;
+      s.count += 1;
+      this.sink.enqueue(sessionId, c.startTemplate.replaceAll("{tool}", label));
+    }
+    this.clearStill(s);
+    if (c.stillAfterMs > 0) {
+      s.still = setTimeout(() => {
+        s.still = null;
+        if (s.count < c.maxPerTurn && canSpeak()) {
+          s.lastAt = this.now();
+          s.count += 1;
+          this.sink.enqueue(sessionId, c.stillTemplate.replaceAll("{tool}", label));
+        }
+      }, c.stillAfterMs);
+      s.still.unref?.();
+    }
+  }
+  /** The turn finished (or errored): stop timers and reset the per-turn budget. */
+  onTurnEnd(sessionId) {
+    const s = this.sessions.get(sessionId);
+    if (!s) return;
+    this.clearStill(s);
+    this.sessions.delete(sessionId);
+  }
+  /** Barge-in / reset: same as turn end. */
+  cancel(sessionId) {
+    this.onTurnEnd(sessionId);
+  }
+  dispose() {
+    for (const s of this.sessions.values()) this.clearStill(s);
+    this.sessions.clear();
+  }
+};
 
 // src/asr-replacements.ts
 import z from "@deepseek-ai/schemastery";
@@ -5167,6 +5323,24 @@ function createVoiceSettingsSchema(defs) {
   });
 }
 var VoiceSettingsSchema = createVoiceSettingsSchema();
+var RemoteAsrConfig = z2.object({
+  baseUrl: z2.string().default("").description("OpenAI-compatible ASR base URL, e.g. http://192.168.1.239:8201/v1 (Maya Transcribe). Empty = built-in SenseVoice."),
+  model: z2.string().default("maya-transcribe").description("Model name sent to the ASR server."),
+  language: z2.string().default("").description("Optional language hint (e.g. hi). Empty = server default."),
+  apiKey: z2.string().role("secret").default("").description("Bearer key; leave empty for servers without auth."),
+  hidePartials: z2.boolean().default(true).description("Hide live zipformer partials (zh/en only) and show only the remote final text."),
+  timeoutMs: z2.number().min(1e3).max(6e4).default(15e3).description("Per-segment timeout; on failure the zipformer text is used.")
+});
+var ProgressSpeechSchema = z2.object({
+  enabled: z2.boolean().default(PROGRESS_DEFAULTS.enabled).description("Speak a short line when the agent starts a tool, and once more if it is still running."),
+  startTemplate: z2.string().default(PROGRESS_DEFAULTS.startTemplate).description("Spoken when a tool starts; {tool} = spoken tool label."),
+  stillTemplate: z2.string().default(PROGRESS_DEFAULTS.stillTemplate).description("Spoken once if the tool is still running after stillAfterMs."),
+  stillAfterMs: z2.number().min(0).max(3e5).default(PROGRESS_DEFAULTS.stillAfterMs).description("0 = never say the still-working line."),
+  minGapMs: z2.number().min(0).max(6e4).default(PROGRESS_DEFAULTS.minGapMs),
+  maxPerTurn: z2.number().min(0).max(50).default(PROGRESS_DEFAULTS.maxPerTurn),
+  silentTools: z2.array(z2.string()).default(PROGRESS_DEFAULTS.silentTools).description("Tool-name substrings that are never announced."),
+  labels: z2.dict(z2.string()).default({}).description('Tool-name substring \u2192 spoken label, e.g. { splitwise: "Splitwise check" }.')
+});
 var OpenAiTtsConfig = z2.object({
   baseUrl: z2.string().default("").description("API base URL, e.g. https://api.openai.com/v1, https://openrouter.ai/api/v1 or a self-hosted server."),
   apiKey: z2.string().role("secret").default("").description("Bearer key; leave empty for servers without auth."),
@@ -5231,6 +5405,8 @@ var Config = z2.object({
   composerShortcut: z2.string().default("Alt+Enter"),
   spokenFormat: z2.boolean().default(true),
   senseVoice: z2.boolean().default(true),
+  remoteAsr: RemoteAsrConfig,
+  progressSpeech: ProgressSpeechSchema,
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -5356,6 +5532,7 @@ function apply(ctx, config) {
     if (sessionId === null) return;
     if (sessionId === activeVoiceSession && activeTabId !== null && fromTabId !== activeTabId) return;
     queue.cancel(sessionId);
+    progress.cancel(sessionId);
     turnGen.set(sessionId, (turnGen.get(sessionId) ?? 0) + 1);
   };
   const sessions = ctx.get("sessions");
@@ -5500,6 +5677,8 @@ function apply(ctx, config) {
     modelHost: () => vset.modelHost,
     // P4：SenseVoice 定稿重译开关（实时读取，关闭则不下载/不创建模型）。
     senseVoice: () => vset.senseVoice,
+    // Maya patch: remote ASR (bundle config; empty baseUrl keeps the original behaviour).
+    remoteAsr: () => config.remoteAsr ?? null,
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
     silenceMs: () => vset.silenceMs,
     // 批 2：SenseVoice ITN 实时读取；变更触发 worker 重建。
@@ -5622,6 +5801,7 @@ function apply(ctx, config) {
     // 只在 host 经 `agent/turn-stopping` 确认回合真正结束后才发（见下方钩子）。
     awaitTurnEnd: true
   });
+  const progress = new ProgressSpeaker(queue, () => config.progressSpeech);
   const ttsKeyState = () => {
     const st = queue.status();
     if (st.engine === "mimo") return { keyRequired: true, keyPresent: st.keyPresent === true };
@@ -5774,11 +5954,18 @@ function apply(ctx, config) {
         setTurn(sessionId, state, turn);
       },
       vset.readAloud !== "off",
-      () => readMuted.has(sessionId) || turnGen.get(sessionId) !== gen
+      () => readMuted.has(sessionId) || turnGen.get(sessionId) !== gen,
+      progress
     );
   });
-  ctx.on("agent/turn-stopping", ({ agent }) => queue.noteTurnEnd(agent.id));
-  ctx.on("agent/error", ({ agent }) => queue.noteTurnEnd(agent.id));
+  ctx.on("agent/turn-stopping", ({ agent }) => {
+    progress.onTurnEnd(agent.id);
+    queue.noteTurnEnd(agent.id);
+  });
+  ctx.on("agent/error", ({ agent }) => {
+    progress.onTurnEnd(agent.id);
+    queue.noteTurnEnd(agent.id);
+  });
   ctx.on("agent/pre-step", ({ agent, turn, step }, next) => {
     const sid = agent.id;
     if (sid === activeVoiceSession || sid === focusedSessionId) turnOfSession.set(sid, { turn, step });
@@ -6027,6 +6214,7 @@ function apply(ctx, config) {
             }
             asr.reset(sessionId);
             queue.cancel(sessionId);
+            progress.cancel(sessionId);
             const previous = activeVoiceSession;
             activeVoiceSession = sessionId;
             activeVoiceLang = normalizePromptLang(langRaw);
@@ -6051,6 +6239,7 @@ function apply(ctx, config) {
                 ownerYieldTimer = null;
               }
               queue.cancel(sessionId);
+              progress.cancel(sessionId);
               asr.reset(sessionId);
               clearTurnState(sessionId);
               broadcast("mode", { active: null, ownerTabId: null });
@@ -6314,6 +6503,7 @@ function apply(ctx, config) {
               return;
             }
             queue.cancel(sessionId);
+            progress.cancel(sessionId);
             if (isInterrupt) queue.abandonTurn(sessionId);
             readMuted.set(sessionId, { turn: turnOfSession.get(sessionId)?.turn ?? null, streams: 0 });
             if (!keepAsr && sessionId === activeVoiceSession) asr.reset(sessionId);
@@ -6616,7 +6806,8 @@ function collectBody(req, res, maxBytes, onBody) {
   req.on("error", () => {
   });
 }
-async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, speak = true, muted = () => false) {
+async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, speak = true, muted = () => false, progress) {
+  progress?.onStepStart(sessionId);
   const segmenter = new SentenceSegmenter();
   let firstTokenBroadcast = false;
   let firstSentenceBroadcast = false;
@@ -6647,6 +6838,7 @@ async function* tapActiveStream(sessionId, inner, queue, broadcast, onTurn, spea
       }
       if (chunk.type === "tool-call-delta" && chunk.name) {
         broadcast("tool", { sessionId, name: chunk.name });
+        progress?.onToolCall(sessionId, chunk.name, () => speak && !muted());
       }
       if (chunk.type === "finish") {
         finishReason = chunk.reason;
@@ -6668,6 +6860,8 @@ export {
   Config,
   MimoTtsConfig,
   OpenAiTtsConfig,
+  ProgressSpeechSchema,
+  RemoteAsrConfig,
   VoiceSettingsSchema,
   apply,
   createVoiceSettingsSchema,

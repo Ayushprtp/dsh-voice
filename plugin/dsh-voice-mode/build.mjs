@@ -243,6 +243,32 @@ export interface AsrReplacement {
   to: string
 }
 
+/** Maya patch: remote OpenAI-compatible ASR for segment finalization (empty baseUrl = built-in SenseVoice). */
+export interface RemoteAsrConfig {
+  baseUrl: string
+  model: string
+  language: string
+  apiKey: string
+  hidePartials: boolean
+  timeoutMs: number
+}
+
+export declare const RemoteAsrConfig: z<RemoteAsrConfig>
+
+/** Maya patch: spoken progress while tools run. */
+export interface ProgressSpeechConfig {
+  enabled: boolean
+  startTemplate: string
+  stillTemplate: string
+  stillAfterMs: number
+  minGapMs: number
+  maxPerTurn: number
+  silentTools: string[]
+  labels: Record<string, string>
+}
+
+export declare const ProgressSpeechSchema: z<ProgressSpeechConfig>
+
 export interface OpenAiTtsConfig {
   baseUrl: string
   apiKey: string
@@ -322,6 +348,8 @@ export interface Config {
   kokoroModel: KokoroModel
   openaiTts: OpenAiTtsConfig
   mimoTts: MimoTtsConfig
+  remoteAsr: RemoteAsrConfig
+  progressSpeech: ProgressSpeechConfig
   allowLan: boolean
   asrReplacements: AsrReplacement[]
   allowCustomModelHost: boolean

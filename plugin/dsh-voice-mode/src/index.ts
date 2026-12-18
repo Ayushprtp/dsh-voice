@@ -47,6 +47,7 @@ import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 import { rm } from 'node:fs/promises'
 import { createAsrRuntime, handleAsrRequest } from './asr-host.ts'
+import { ProgressSpeaker, PROGRESS_DEFAULTS, type ProgressSpeechConfig } from './progress-speech.ts'
 import { AsrReplacementSchema, createAsrReplacer, type AsrReplacement } from './asr-replacements.ts'
 import { SentenceSegmenter } from './segmenter.ts'
 import { EdgeTtsEngine, TtsQueue, listEdgeVoices, type TtsEngine } from './tts-queue.ts'
@@ -596,6 +597,10 @@ export interface Config {
   spokenFormat: boolean
   /** P4：SenseVoice 定稿重译（带标点 + ITN；默认开）。 */
   senseVoice: boolean
+  /** Maya patch: remote OpenAI-compatible ASR for finalization (empty baseUrl = off). */
+  remoteAsr: RemoteAsrConfig
+  /** Maya patch: spoken progress lines while the agent runs tools. */
+  progressSpeech: ProgressSpeechConfig
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -617,6 +622,37 @@ export interface Config {
 }
 
 /** OpenAI 兼容远程 TTS（ttsEngine=openai）：任何实现 POST {baseUrl}/audio/speech 的服务。 */
+/** Maya patch: remote ASR (OpenAI `/audio/transcriptions` shape), e.g. Maya Transcribe for Hindi/Hinglish. */
+export interface RemoteAsrConfig {
+  baseUrl: string
+  model: string
+  language: string
+  apiKey: string
+  hidePartials: boolean
+  timeoutMs: number
+}
+
+export const RemoteAsrConfig: z<RemoteAsrConfig> = z.object({
+  baseUrl: z.string().default('').description('OpenAI-compatible ASR base URL, e.g. http://192.168.1.239:8201/v1 (Maya Transcribe). Empty = built-in SenseVoice.'),
+  model: z.string().default('maya-transcribe').description('Model name sent to the ASR server.'),
+  language: z.string().default('').description('Optional language hint (e.g. hi). Empty = server default.'),
+  apiKey: z.string().role('secret').default('').description('Bearer key; leave empty for servers without auth.'),
+  hidePartials: z.boolean().default(true).description('Hide live zipformer partials (zh/en only) and show only the remote final text.'),
+  timeoutMs: z.number().min(1000).max(60000).default(15000).description('Per-segment timeout; on failure the zipformer text is used.'),
+})
+
+/** Maya patch: spoken tool-progress lines ("Ek second, … kar raha hoon"). */
+export const ProgressSpeechSchema: z<ProgressSpeechConfig> = z.object({
+  enabled: z.boolean().default(PROGRESS_DEFAULTS.enabled).description('Speak a short line when the agent starts a tool, and once more if it is still running.'),
+  startTemplate: z.string().default(PROGRESS_DEFAULTS.startTemplate).description('Spoken when a tool starts; {tool} = spoken tool label.'),
+  stillTemplate: z.string().default(PROGRESS_DEFAULTS.stillTemplate).description('Spoken once if the tool is still running after stillAfterMs.'),
+  stillAfterMs: z.number().min(0).max(300000).default(PROGRESS_DEFAULTS.stillAfterMs).description('0 = never say the still-working line.'),
+  minGapMs: z.number().min(0).max(60000).default(PROGRESS_DEFAULTS.minGapMs),
+  maxPerTurn: z.number().min(0).max(50).default(PROGRESS_DEFAULTS.maxPerTurn),
+  silentTools: z.array(z.string()).default(PROGRESS_DEFAULTS.silentTools).description('Tool-name substrings that are never announced.'),
+  labels: z.dict(z.string()).default({}).description('Tool-name substring → spoken label, e.g. { splitwise: "Splitwise check" }.'),
+})
+
 export interface OpenAiTtsConfig {
   baseUrl: string
   apiKey: string
@@ -720,6 +756,8 @@ export const Config: z<Config> = z.object({
   composerShortcut: z.string().default('Alt+Enter'),
   spokenFormat: z.boolean().default(true),
   senseVoice: z.boolean().default(true),
+  remoteAsr: RemoteAsrConfig,
+  progressSpeech: ProgressSpeechSchema,
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -900,6 +938,7 @@ export function apply(ctx: Context, config: Config): void {
     if (sessionId === null) return
     if (sessionId === activeVoiceSession && activeTabId !== null && fromTabId !== activeTabId) return
     queue.cancel(sessionId)
+    progress.cancel(sessionId)
     // 失效旧 tap：即使切回同一会话，旧流的尾句也不得重新入队。
     turnGen.set(sessionId, (turnGen.get(sessionId) ?? 0) + 1)
   }
@@ -1124,6 +1163,8 @@ export function apply(ctx: Context, config: Config): void {
     modelHost: () => vset.modelHost,
     // P4：SenseVoice 定稿重译开关（实时读取，关闭则不下载/不创建模型）。
     senseVoice: () => vset.senseVoice,
+    // Maya patch: remote ASR (bundle config; empty baseUrl keeps the original behaviour).
+    remoteAsr: () => config.remoteAsr ?? null,
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
     silenceMs: () => vset.silenceMs,
     // 批 2：SenseVoice ITN 实时读取；变更触发 worker 重建。
@@ -1266,6 +1307,8 @@ export function apply(ctx: Context, config: Config): void {
     // 只在 host 经 `agent/turn-stopping` 确认回合真正结束后才发（见下方钩子）。
     awaitTurnEnd: true,
   })
+  // Maya patch: spoken tool progress through the same TTS queue (barge-in / epochs apply).
+  const progress = new ProgressSpeaker(queue, () => config.progressSpeech)
   // fork 修复：启动时把当前设置的音色/语速应用到引擎——
   // 此前引擎默认硬编码为素映雪，朗读直到"设置变化"才更新（重启后朗读一直女声的根因）。
   /** 云朗读鉴权状态（仅供 UI 提示，不改变引擎行为）：是否需要 key、当前是否已有 key。 */
@@ -1502,6 +1545,7 @@ export function apply(ctx: Context, config: Config): void {
       },
       vset.readAloud !== 'off',
       () => readMuted.has(sessionId) || turnGen.get(sessionId) !== gen,
+      progress,
     )
   })
 
@@ -1521,7 +1565,10 @@ export function apply(ctx: Context, config: Config): void {
   // openTurns、isIdle 恒真，多发的那条客户端按 sessionId 过滤，client.tsx:1189）；
   // 反过来在 host 侧按「当前是否被 tap」过滤，一旦焦点/语音归属中途变化就会把闸门
   // 留在关闭态（tts-idle 永不到，once 模式退 10s 兜底），比多发一条坏得多。
-  ctx.on('agent/turn-stopping', ({ agent }) => queue.noteTurnEnd(agent.id))
+  ctx.on('agent/turn-stopping', ({ agent }) => {
+    progress.onTurnEnd(agent.id)
+    queue.noteTurnEnd(agent.id)
+  })
 
   // R15（Issue #15 Important-7）：回合以 **error** 收场时同样不派发 turn-stopping
   // （实测 dsh-agent-loop：turn-stopping 只在 `if (turnEnds && inbox.nextStep.length === 0)`
@@ -1533,7 +1580,10 @@ export function apply(ctx: Context, config: Config): void {
   // 未覆盖：**abort**（用户打断）在 catch 里直接重抛、不经 throwError，宿主侧无可用信号
   // ——其影响也最轻（打断后用户正在说话，新回合一起来 running 变真，once 计时器被撤销；
   // 且下一个正常回合的 noteTurnEnd 会自愈）。详见回报给主会话的跨域建议。
-  ctx.on('agent/error', ({ agent }) => queue.noteTurnEnd(agent.id))
+  ctx.on('agent/error', ({ agent }) => {
+    progress.onTurnEnd(agent.id)
+    queue.noteTurnEnd(agent.id)
+  })
 
   // R15（Issue #15 Important-6 / Important-11）：回合位置真源。`agent/pre-step` 每个 step 派发
   // 一次，payload 带 {turn, step}（turn 跨回合递增、step 回合内递增且跨回合从 1 重来，见 TurnPos
@@ -1864,6 +1914,7 @@ export function apply(ctx: Context, config: Config): void {
             // 双重奏根治：进入即 cancel 本会话旧 TTS 回合（epoch++ 杀孤儿泵 + 清积压；
             // seq 保留递增 → client 拒绝线在重入/403 恢复后仍有效，旧帧 ≤ 线被拒）。
             queue.cancel(sessionId)
+            progress.cancel(sessionId)
             // 全局单活：新会话进入即覆盖让出旧会话（Q11 切换会话自动让出）。
             // 让出用 cancel 而非 prune：保留 seq 递增，避免让出会话重入后 seq 归零
             // 撞上 client 残留拒绝线导致新句全被拒（静音）。
@@ -1900,6 +1951,7 @@ export function apply(ctx: Context, config: Config): void {
               // queue 保留使重入后 seq 连续递增 > client 拒绝线；prune 让 seq 归零
               // 会撞上残留拒绝线导致新句全被拒（静音）。
               queue.cancel(sessionId)
+              progress.cancel(sessionId)
               // B1：退出即清 host ASR 段（释放 WASM stream，防残留文本/段泄漏）。
               asr.reset(sessionId)
               // Fix：清理回合状态，防 turnStates/turnGen Map 随会话数量无限增长（M15）。
@@ -2238,6 +2290,7 @@ export function apply(ctx: Context, config: Config): void {
             // ASR 段（按住说的前半句已上行，松手定稿以同一 epoch 增量续传，
             // 若 reset 会把 host 流清空导致定稿缺前半句——对抗审查第三轮 Blocker）。
             queue.cancel(sessionId)
+            progress.cancel(sessionId)
             // R15（Issue #15 Important-9）：回合以 abort / blocked / 空首步收场时，宿主**不**派发
             // agent/turn-stopping（abort 走 catch 直接重抛、blocked 走 return false），openTurns
             // 残留 → 回合闸门永不闭合 → 即便此后读尽也补不出 tts-idle，mode:once 只能等
@@ -2642,7 +2695,10 @@ async function* tapActiveStream(
   onTurn: (state: 'listening' | 'agent-speaking') => void,
   speak = true,
   muted: () => boolean = () => false,
+  progress?: ProgressSpeaker,
 ): AsyncIterable<StreamChunk> {
+  // Maya patch: a new model step = the previous tool returned → drop its still-working timer.
+  progress?.onStepStart(sessionId)
   const segmenter = new SentenceSegmenter()
   // P1-5 延迟埋点链：每回合至多广播一次 host 侧里程碑（首 token / 首句成型）。
   let firstTokenBroadcast = false
@@ -2678,6 +2734,8 @@ async function* tapActiveStream(
       // 工具调用事件：提示音（toolBeep 设置项控制播放；默认关）。
       if (chunk.type === 'tool-call-delta' && chunk.name) {
         broadcast('tool', { sessionId, name: chunk.name })
+        // Maya patch: spoken progress ("Ek second, … kar raha hoon").
+        progress?.onToolCall(sessionId, chunk.name, () => speak && !muted())
       }
       if (chunk.type === 'finish') {
         finishReason = chunk.reason
