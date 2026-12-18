@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "5a01656";
+globalThis.__DSHVM_BUILD_TAG__ = "29c8ed4";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -2257,6 +2257,7 @@ var ERROR_I18N_KEY = {
   preview_auth: "previewAuth",
   preview_unknown: "previewCheck",
   sense_degraded: "senseDegradedNotice",
+  remote_asr_unavailable: "remoteAsrUnavailableNotice",
   internal: "errInternal"
 };
 var isHostErrorCode = (v) => typeof v === "string" && Object.prototype.hasOwnProperty.call(ERROR_I18N_KEY, v);
@@ -2321,6 +2322,7 @@ var zh = {
   utteranceTooLong: "\u8FD9\u6B21\u8BF4\u8BDD\u592A\u957F\uFF08\u8D85\u8FC7\u5355\u6B21\u4E0A\u9650\uFF0C\u7EA6 1 \u5206\u949F\uFF09\uFF1A\u5DF2\u8DF3\u8FC7\uFF0C\u8BF7\u5206\u6BB5\u518D\u8BF4\u4E00\u6B21",
   interruptedNotice: "\u5DF2\u6253\u65AD\u6717\u8BFB\uFF0C\u7B49\u4F60\u7EE7\u7EED\u8BF4",
   senseDegradedNotice: "\u5B9A\u7A3F\u6A21\u578B\u52A0\u8F7D\u5931\u8D25\uFF0C\u5DF2\u4E34\u65F6\u964D\u7EA7\u4E3A\u5907\u7528\u8BC6\u522B\uFF08\u51C6\u786E\u7387\u53EF\u80FD\u7565\u964D\uFF09",
+  remoteAsrUnavailableNotice: "\u8FDC\u7A0B\u8BED\u97F3\u8BC6\u522B\uFF08Maya\uFF09\u4E0D\u53EF\u7528\uFF1A\u8FD9\u53E5\u8BDD\u5DF2\u4E22\u5F03\uFF0C\u672A\u53D1\u9001",
   partialFail: "\u5B9E\u65F6\u5B57\u5E55\u6682\u65F6\u4E0D\u53EF\u7528\uFF08\u8BC6\u522B\u901A\u9053\u5F02\u5E38\uFF0C\u91CD\u8BD5\u4E2D\uFF09",
   detectFail: "\u6253\u65AD\u68C0\u6D4B\u6682\u65F6\u4E0D\u53EF\u7528\uFF08\u68C0\u6D4B\u901A\u9053\u5F02\u5E38\uFF0C\u91CD\u8BD5\u4E2D\uFF09",
   sseReconnect: "\u72B6\u6001\u540C\u6B65\u65AD\u8FDE\uFF0C\u91CD\u8FDE\u4E2D\u2026",
@@ -2762,6 +2764,7 @@ var en = {
   utteranceTooLong: "That utterance was too long (over the per-utterance limit, about a minute): skipped \u2014 please speak it again in shorter parts",
   interruptedNotice: "Playback interrupted \u2014 go ahead",
   senseDegradedNotice: "Final-pass model failed to load; temporarily using the backup recogniser (accuracy may drop slightly)",
+  remoteAsrUnavailableNotice: "Maya ASR unavailable: that sentence was dropped and not sent",
   partialFail: "Live captions temporarily unavailable (recognition channel error, retrying)",
   detectFail: "Break-in detection temporarily unavailable (detect channel error, retrying)",
   sseReconnect: "State sync disconnected, reconnecting\u2026",
@@ -8337,6 +8340,9 @@ function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
         if (!activeSessionId) return;
         if (p.code === "sense_degraded") {
           busApi.setNotice(t("senseDegradedNotice"));
+        }
+        if (p.code === "remote_asr_unavailable") {
+          busApi.setNotice(t("remoteAsrUnavailableNotice"));
         }
       } catch {
       }

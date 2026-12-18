@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createSenseWorkerClient, type SenseWorkerClient } from './sense-worker.ts'
+import { RemoteAsrGate, type RemoteAsrOptions } from './remote-asr.ts'
 
 // sherpa-onnx 无 TS 声明，定义我们用到的极小面。
 import sherpa_onnx from 'sherpa-onnx'
@@ -82,6 +83,8 @@ export interface AsrRuntimeOptions {
    *  When set (baseUrl non-empty), finalized segments are POSTed as WAV to `{baseUrl}/audio/transcriptions`
    *  instead of SenseVoice; zipformer2 + Silero VAD still drive segmentation and endpointing. */
   remoteAsr?: () => RemoteAsrOptions | null
+  /** Maya patch: remote ASR failed for a segment (onFailure 'drop' or 'local'); streakStart = first failure of a streak. */
+  onRemoteAsrFailure?: (sessionId: string, streakStart: boolean, policy: RemoteAsrOptions['onFailure']) => void
   /** 断句静音阈值（getter 实时读设置，毫秒）：驱动端点 VAD 的 minSilenceDuration。 */
   silenceMs: () => number
   /** 批 2：SenseVoice 逆文本归一化开关（getter 实时读设置；默认 true = I10）。 */
@@ -227,59 +230,11 @@ export function rmsOf(samples: Float32Array): number {
   return Math.sqrt(sum / samples.length)
 }
 
-/** Maya patch: remote ASR settings (bundle config `remoteAsr`). */
-export interface RemoteAsrOptions {
-  baseUrl: string
-  model: string
-  language: string
-  apiKey: string
-  /** Hide zipformer2 partial text (it only knows zh/en; Hindi partials are noise). Finals come from the remote ASR. */
-  hidePartials: boolean
-  timeoutMs: number
-}
+/** Maya patch: sentinel for 'remote ASR says no text' (empty result, dropped failure or barge-in abort). */
+const REMOTE_EMPTY = '\u0000remote-empty'
 
-/** Maya patch: 16 kHz mono float32 chunks → 16-bit PCM WAV bytes. */
-export function encodeWav16k(chunks: Float32Array[], sampleRate = 16000): Buffer {
-  const total = chunks.reduce((acc, c) => acc + c.length, 0)
-  const buf = Buffer.alloc(44 + total * 2)
-  buf.write('RIFF', 0); buf.writeUInt32LE(36 + total * 2, 4); buf.write('WAVE', 8)
-  buf.write('fmt ', 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22)
-  buf.writeUInt32LE(sampleRate, 24); buf.writeUInt32LE(sampleRate * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34)
-  buf.write('data', 36); buf.writeUInt32LE(total * 2, 40)
-  let off = 44
-  for (const c of chunks) {
-    for (let i = 0; i < c.length; i++) {
-      const v = Math.max(-1, Math.min(1, Number.isFinite(c[i]) ? c[i] : 0))
-      buf.writeInt16LE(Math.round(v < 0 ? v * 0x8000 : v * 0x7fff), off)
-      off += 2
-    }
-  }
-  return buf
-}
-
-/** Maya patch: POST a finalized segment to an OpenAI-compatible `/audio/transcriptions` endpoint. */
-export async function remoteTranscribe(chunks: Float32Array[], o: RemoteAsrOptions): Promise<string | null> {
-  const total = chunks.reduce((acc, c) => acc + c.length, 0)
-  if (total < 1600) return null // <100 ms: nothing to send
-  const base = o.baseUrl.replace(/\/+$/, '').replace(/\/audio\/transcriptions$/, '')
-  const form = new FormData()
-  const wav = encodeWav16k(chunks)
-  const bytes = new Uint8Array(new ArrayBuffer(wav.length))
-  bytes.set(wav)
-  form.append('file', new Blob([bytes], { type: 'audio/wav' }), 'segment.wav')
-  if (o.model) form.append('model', o.model)
-  if (o.language) form.append('language', o.language)
-  form.append('response_format', 'json')
-  const res = await fetch(`${base}/audio/transcriptions`, {
-    method: 'POST',
-    body: form,
-    headers: o.apiKey ? { authorization: `Bearer ${o.apiKey}` } : undefined,
-    signal: AbortSignal.timeout(o.timeoutMs),
-  })
-  if (!res.ok) throw new Error(`remote ASR HTTP ${res.status}`)
-  const j = (await res.json()) as { text?: unknown }
-  return typeof j.text === 'string' ? j.text.trim() : null
-}
+// Maya patch: remote ASR lives in remote-asr.ts (re-exported for existing importers/tests).
+export { encodeWav16k, remoteTranscribe, type RemoteAsrOptions } from './remote-asr.ts'
 
 export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
   const { cacheDir, modelHost, broadcast, senseVoice, silenceMs, senseITN, allowCustomHost, bargeInMode } = options
@@ -288,6 +243,7 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
     const r = options.remoteAsr?.()
     return r && r.baseUrl.trim() ? r : null
   }
+  const remoteGate = new RemoteAsrGate()
   /** 设置面板实时进度：记录最近一次 asr-progress（含 VAD/SenseVoice 下载）。 */
   let lastProgress: { file: string; percent: number } | null = null
   const localBroadcast = (event: string, payload: unknown): void => {
@@ -772,10 +728,15 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
         const all = seg.allSamples
         let senseTimer: ReturnType<typeof setTimeout> | null = null
         const remote = activeRemoteAsr()
+        // Maya patch: remote result is tagged — '' = no speech (never falls back), DROP = discard the segment.
         const senseP = all.length > 0 && remote
-          ? remoteTranscribe(all, remote).catch((e) => {
-              console.warn('[dsh-voice-mode] remote ASR (Maya patch) failed, falling back to zipformer: ' + redactSecrets(e))
-              return null
+          ? remoteGate.run(sessionId, all, remote).then((r): string | null => {
+              if (r.status === 'ok') return r.text === '' ? REMOTE_EMPTY : r.text
+              if (r.status === 'aborted') return REMOTE_EMPTY
+              console.warn('[dsh-voice-mode] remote ASR (Maya patch) failed (' + remote.onFailure + '): ' + redactSecrets(r.error))
+              broadcast?.('asr-notice', { code: 'remote_asr_unavailable', sessionId })
+              options.onRemoteAsrFailure?.(sessionId, r.streakStart, remote.onFailure)
+              return remote.onFailure === 'local' ? null : REMOTE_EMPTY
             })
           : all.length > 0
           ? Promise.race([
@@ -807,6 +768,7 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
         }
         const sense = await senseP
         // 空串掩蔽修复：SenseVoice 返回空/空白视同未产出，回退 zipformer 定稿。
+        if (sense === REMOTE_EMPTY) return '' // Maya patch: no speech / dropped / aborted — never zipformer text
         return (sense && sense.trim() ? sense : settled) || ''
       })().then((finalText) => {
         if ((resetGen.get(sessionId) ?? 0) !== myGen) return finalText
@@ -926,6 +888,7 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
       return { isSpeech: speech }
     },
     reset: (sessionId) => {
+      remoteGate.abort(sessionId) // Maya patch: barge-in/reset cancels in-flight remote ASR
       // 清该会话全部世代的段（嵌套 Map 按 sessionId 整组回收）。
       const sessSegs = segments.get(sessionId)
       if (sessSegs) {
@@ -951,6 +914,7 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
     },
     dispose: () => {
       clearInterval(sweepTimer)
+      remoteGate.dispose() // Maya patch
       dlAbort.abort(new Error('asr runtime disposed'))
       // M7①：先置位再清理——令在途的 getSenseWorker 初始化在完成前判序退出
       // （否则它会把一个 dispose 不知道的 Worker 赋值回 senseWorker，线程泄漏）。

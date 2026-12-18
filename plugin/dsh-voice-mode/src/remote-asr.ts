@@ -1,0 +1,154 @@
+/**
+ * Maya patch: remote OpenAI-compatible ASR for segment finalization (e.g. Maya Transcribe for Hindi/Hinglish).
+ *
+ * zipformer2 + Silero VAD (asr-host.ts) still segment and endpoint speech; each finalized segment is POSTed as a
+ * 16 kHz mono WAV to `{baseUrl}/audio/transcriptions`. Only used when `remoteAsr.baseUrl` is non-empty, so with an
+ * empty baseUrl the plugin behaves exactly like upstream (no new network calls).
+ *
+ * Failure policy (P0-1): zipformer only knows zh/en, so falling back to it turns a Hindi sentence into a nonsense
+ * prompt when auto-send is on. Default `onFailure: 'drop'` discards the segment and lets the host show/speak a
+ * notice once per failure streak; `'local'` keeps the old zipformer fallback. An empty/whitespace result is
+ * "no speech", never an error. Barge-in/reset aborts in-flight requests (no failure counted).
+ */
+
+export type RemoteAsrFailurePolicy = 'drop' | 'local'
+
+export interface RemoteAsrOptions {
+  baseUrl: string
+  model: string
+  language: string
+  apiKey: string
+  /** Hide zipformer2 partial text (zh/en only; Hindi partials are noise). Finals come from the remote ASR. */
+  hidePartials: boolean
+  timeoutMs: number
+  /** What to do when the remote ASR fails or times out (default 'drop'). */
+  onFailure: RemoteAsrFailurePolicy
+}
+
+/** 16 kHz mono float32 chunks → 16-bit PCM WAV bytes. */
+export function encodeWav16k(chunks: Float32Array[], sampleRate = 16000): Buffer {
+  const total = chunks.reduce((acc, c) => acc + c.length, 0)
+  const buf = Buffer.alloc(44 + total * 2)
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + total * 2, 4); buf.write('WAVE', 8)
+  buf.write('fmt ', 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22)
+  buf.writeUInt32LE(sampleRate, 24); buf.writeUInt32LE(sampleRate * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34)
+  buf.write('data', 36); buf.writeUInt32LE(total * 2, 40)
+  let off = 44
+  for (const c of chunks) {
+    for (let i = 0; i < c.length; i++) {
+      const v = Math.max(-1, Math.min(1, Number.isFinite(c[i]) ? c[i] : 0))
+      buf.writeInt16LE(Math.round(v < 0 ? v * 0x8000 : v * 0x7fff), off)
+      off += 2
+    }
+  }
+  return buf
+}
+
+/** AbortSignal.any with a fallback for Node < 20.3 (package engines allow Node >= 18). */
+export function anySignal(signals: AbortSignal[]): AbortSignal {
+  const native = (AbortSignal as unknown as { any?: (s: AbortSignal[]) => AbortSignal }).any
+  if (typeof native === 'function') return native.call(AbortSignal, signals)
+  const ac = new AbortController()
+  for (const s of signals) {
+    if (s.aborted) {
+      ac.abort(s.reason)
+      break
+    }
+    s.addEventListener('abort', () => ac.abort(s.reason), { once: true })
+  }
+  return ac.signal
+}
+
+/** `{base}/audio/transcriptions`: http(s) only, no credentials in the URL, idempotent suffix. */
+export function transcriptionsUrl(baseUrl: string): URL {
+  const url = new URL(baseUrl.trim())
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('remote ASR baseUrl must be http(s)')
+  if (url.username || url.password) throw new Error('remote ASR baseUrl must not contain credentials')
+  const noSlash = url.pathname.replace(/\/+$/, '')
+  const base = noSlash.endsWith('/audio/transcriptions') ? noSlash.slice(0, -'/audio/transcriptions'.length) : noSlash
+  url.pathname = `${base}/audio/transcriptions`
+  url.search = ''
+  url.hash = ''
+  return url
+}
+
+/**
+ * POST one finalized segment. Returns the trimmed text ('' = no speech). Throws on HTTP/network/timeout errors.
+ * Redirects are refused (`redirect: 'error'`) so a LAN endpoint cannot bounce audio elsewhere.
+ */
+export async function remoteTranscribe(chunks: Float32Array[], o: RemoteAsrOptions, signal?: AbortSignal): Promise<string> {
+  const total = chunks.reduce((acc, c) => acc + c.length, 0)
+  if (total < 1600) return '' // <100 ms: nothing worth sending
+  const wav = encodeWav16k(chunks)
+  const bytes = new Uint8Array(new ArrayBuffer(wav.length))
+  bytes.set(wav)
+  const form = new FormData()
+  form.append('file', new Blob([bytes], { type: 'audio/wav' }), 'segment.wav')
+  if (o.model) form.append('model', o.model)
+  if (o.language) form.append('language', o.language)
+  form.append('response_format', 'json')
+  const timeout = AbortSignal.timeout(o.timeoutMs)
+  const res = await fetch(transcriptionsUrl(o.baseUrl), {
+    method: 'POST',
+    body: form,
+    redirect: 'error',
+    headers: o.apiKey ? { authorization: `Bearer ${o.apiKey}` } : undefined,
+    signal: signal ? anySignal([signal, timeout]) : timeout,
+  })
+  if (!res.ok) throw new Error(`remote ASR HTTP ${res.status}`)
+  const j = (await res.json()) as { text?: unknown }
+  return typeof j.text === 'string' ? j.text.trim() : ''
+}
+
+export type RemoteAsrResult =
+  | { status: 'ok'; text: string }
+  | { status: 'aborted' }
+  | { status: 'failed'; error: unknown; streakStart: boolean }
+
+/**
+ * Per-session in-flight tracking (abort on barge-in/reset) and failure streaks (notice once per streak).
+ */
+export class RemoteAsrGate {
+  private readonly inflight = new Map<string, Set<AbortController>>()
+  private readonly failing = new Set<string>()
+  private readonly transcribe: typeof remoteTranscribe
+
+  constructor(transcribe: typeof remoteTranscribe = remoteTranscribe) {
+    this.transcribe = transcribe
+  }
+
+  async run(sessionId: string, chunks: Float32Array[], o: RemoteAsrOptions): Promise<RemoteAsrResult> {
+    const ac = new AbortController()
+    let set = this.inflight.get(sessionId)
+    if (!set) {
+      set = new Set()
+      this.inflight.set(sessionId, set)
+    }
+    set.add(ac)
+    try {
+      const text = await this.transcribe(chunks, o, ac.signal)
+      this.failing.delete(sessionId) // a success (even "no speech") ends the failure streak
+      return { status: 'ok', text }
+    } catch (error) {
+      if (ac.signal.aborted) return { status: 'aborted' } // barge-in/reset: not a failure
+      const streakStart = !this.failing.has(sessionId)
+      this.failing.add(sessionId)
+      return { status: 'failed', error, streakStart }
+    } finally {
+      set.delete(ac)
+      if (set.size === 0) this.inflight.delete(sessionId)
+    }
+  }
+
+  /** Barge-in / session reset: abort every in-flight request of the session. */
+  abort(sessionId: string): void {
+    const set = this.inflight.get(sessionId)
+    if (!set) return
+    for (const ac of set) ac.abort(new Error('remote ASR aborted (session reset)'))
+  }
+
+  dispose(): void {
+    for (const sessionId of [...this.inflight.keys()]) this.abort(sessionId)
+    this.failing.clear()
+  }
+}

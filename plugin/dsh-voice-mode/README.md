@@ -194,6 +194,40 @@ dsh plugin --profile web add .
       fallbackVoice: zf_xiaobei
 ```
 
+### 远程语音识别（Maya）与工具进度朗读（`remoteAsr`、`progressSpeech`）
+
+Maya 补丁。最终转写改用 OpenAI 兼容的语音识别服务（如 Maya Transcribe，支持印地语、Hinglish 与英语），并在智能体调用工具时朗读简短进度。`remoteAsr.baseUrl` 为空时，行为与上游完全一致。
+
+```yaml
+- id: voice-mode
+  name: dsh-voice-mode
+  config:
+    senseVoice: false            # 最终转写由远程服务完成
+    remoteAsr:
+      baseUrl: http://<你的ASR主机>:8201/v1
+      model: maya-transcribe
+      language: ''               # 可选语言提示，如 hi
+      hidePartials: true         # 内置实时预览只懂中/英
+      timeoutMs: 15000
+      onFailure: drop            # drop | local
+      failureNotice: '语音识别暂时不可用。'
+    progressSpeech:
+      enabled: true
+      startTemplate: '稍等，正在执行 {tool}。'
+      stillTemplate: '{tool} 仍在进行中。'
+      stillAfterMs: 20000
+      labels: { splitwise: Splitwise 查询 }
+```
+
+| 配置项 | 默认 | 说明 |
+|---|---|---|
+| `remoteAsr.baseUrl` | `''` | 服务地址。每句定稿以 16 kHz WAV POST 到 `{baseUrl}/audio/transcriptions`。为空 = 内置 SenseVoice（无变化）。仅 http(s)，拒绝重定向。 |
+| `remoteAsr.onFailure` | `drop` | 服务失败或超时时：`drop` 丢弃该句（不发送给智能体），状态条显示「Maya ASR 不可用」，每个失败连段只朗读一次 `failureNotice`；`local` 使用内置识别文本（只懂中/英）。 |
+| `remoteAsr.hidePartials` | `true` | 隐藏内置中/英实时预览，只显示并发送远程定稿文本。 |
+| `progressSpeech.*` | 开启 | 工具开始时朗读一句，超过 `stillAfterMs` 仍在运行再提示一次；`silentTools` 中的工具不播报；下一步/回合结束/出错/打断即清除。 |
+
+空/空白结果视为「无语音」而非错误；打断会取消在途请求且不计失败。**隐私：** 配置 `remoteAsr` 后音频会离开本机发往 `baseUrl`，请使用自己控制的局域网服务，并留意插件自身路由的 `allowLan`。
+
 ### 识别纠错词表（`asrReplacements`）
 
 可直接在「设置 → 语音模式 → 高级 → 识别纠错词表」中添加、删除并即时生效，也可在宿主配置中预置：

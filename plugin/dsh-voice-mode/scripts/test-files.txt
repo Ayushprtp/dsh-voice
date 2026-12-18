@@ -122,3 +122,4 @@ test/version-guard.test.mjs
 test/replay.test.mjs
 test/slot-resilience.test.mjs
 test/progress-speech.test.mjs
+test/remote-asr.test.mjs

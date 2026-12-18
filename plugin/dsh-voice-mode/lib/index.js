@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "5a01656";
+globalThis.__DSHVM_BUILD_TAG__ = "29c8ed4";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -1320,6 +1320,121 @@ if (parentPort) {
   startSenseWorker(workerData);
 }
 
+// src/remote-asr.ts
+function encodeWav16k(chunks, sampleRate = 16e3) {
+  const total = chunks.reduce((acc, c) => acc + c.length, 0);
+  const buf = Buffer.alloc(44 + total * 2);
+  buf.write("RIFF", 0);
+  buf.writeUInt32LE(36 + total * 2, 4);
+  buf.write("WAVE", 8);
+  buf.write("fmt ", 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write("data", 36);
+  buf.writeUInt32LE(total * 2, 40);
+  let off = 44;
+  for (const c of chunks) {
+    for (let i = 0; i < c.length; i++) {
+      const v = Math.max(-1, Math.min(1, Number.isFinite(c[i]) ? c[i] : 0));
+      buf.writeInt16LE(Math.round(v < 0 ? v * 32768 : v * 32767), off);
+      off += 2;
+    }
+  }
+  return buf;
+}
+function anySignal(signals) {
+  const native = AbortSignal.any;
+  if (typeof native === "function") return native.call(AbortSignal, signals);
+  const ac = new AbortController();
+  for (const s of signals) {
+    if (s.aborted) {
+      ac.abort(s.reason);
+      break;
+    }
+    s.addEventListener("abort", () => ac.abort(s.reason), { once: true });
+  }
+  return ac.signal;
+}
+function transcriptionsUrl(baseUrl) {
+  const url = new URL(baseUrl.trim());
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("remote ASR baseUrl must be http(s)");
+  if (url.username || url.password) throw new Error("remote ASR baseUrl must not contain credentials");
+  const noSlash = url.pathname.replace(/\/+$/, "");
+  const base = noSlash.endsWith("/audio/transcriptions") ? noSlash.slice(0, -"/audio/transcriptions".length) : noSlash;
+  url.pathname = `${base}/audio/transcriptions`;
+  url.search = "";
+  url.hash = "";
+  return url;
+}
+async function remoteTranscribe(chunks, o, signal) {
+  const total = chunks.reduce((acc, c) => acc + c.length, 0);
+  if (total < 1600) return "";
+  const wav = encodeWav16k(chunks);
+  const bytes = new Uint8Array(new ArrayBuffer(wav.length));
+  bytes.set(wav);
+  const form = new FormData();
+  form.append("file", new Blob([bytes], { type: "audio/wav" }), "segment.wav");
+  if (o.model) form.append("model", o.model);
+  if (o.language) form.append("language", o.language);
+  form.append("response_format", "json");
+  const timeout = AbortSignal.timeout(o.timeoutMs);
+  const res = await fetch(transcriptionsUrl(o.baseUrl), {
+    method: "POST",
+    body: form,
+    redirect: "error",
+    headers: o.apiKey ? { authorization: `Bearer ${o.apiKey}` } : void 0,
+    signal: signal ? anySignal([signal, timeout]) : timeout
+  });
+  if (!res.ok) throw new Error(`remote ASR HTTP ${res.status}`);
+  const j = await res.json();
+  return typeof j.text === "string" ? j.text.trim() : "";
+}
+var RemoteAsrGate = class {
+  inflight = /* @__PURE__ */ new Map();
+  failing = /* @__PURE__ */ new Set();
+  transcribe;
+  constructor(transcribe = remoteTranscribe) {
+    this.transcribe = transcribe;
+  }
+  async run(sessionId, chunks, o) {
+    const ac = new AbortController();
+    let set = this.inflight.get(sessionId);
+    if (!set) {
+      set = /* @__PURE__ */ new Set();
+      this.inflight.set(sessionId, set);
+    }
+    set.add(ac);
+    try {
+      const text = await this.transcribe(chunks, o, ac.signal);
+      this.failing.delete(sessionId);
+      return { status: "ok", text };
+    } catch (error) {
+      if (ac.signal.aborted) return { status: "aborted" };
+      const streakStart = !this.failing.has(sessionId);
+      this.failing.add(sessionId);
+      return { status: "failed", error, streakStart };
+    } finally {
+      set.delete(ac);
+      if (set.size === 0) this.inflight.delete(sessionId);
+    }
+  }
+  /** Barge-in / session reset: abort every in-flight request of the session. */
+  abort(sessionId) {
+    const set = this.inflight.get(sessionId);
+    if (!set) return;
+    for (const ac of set) ac.abort(new Error("remote ASR aborted (session reset)"));
+  }
+  dispose() {
+    for (const sessionId of [...this.inflight.keys()]) this.abort(sessionId);
+    this.failing.clear();
+  }
+};
+
 // src/asr-host.ts
 import sherpa_onnx from "sherpa-onnx";
 
@@ -1791,60 +1906,14 @@ function rmsOf(samples) {
   for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
   return Math.sqrt(sum / samples.length);
 }
-function encodeWav16k(chunks, sampleRate = 16e3) {
-  const total = chunks.reduce((acc, c) => acc + c.length, 0);
-  const buf = Buffer.alloc(44 + total * 2);
-  buf.write("RIFF", 0);
-  buf.writeUInt32LE(36 + total * 2, 4);
-  buf.write("WAVE", 8);
-  buf.write("fmt ", 12);
-  buf.writeUInt32LE(16, 16);
-  buf.writeUInt16LE(1, 20);
-  buf.writeUInt16LE(1, 22);
-  buf.writeUInt32LE(sampleRate, 24);
-  buf.writeUInt32LE(sampleRate * 2, 28);
-  buf.writeUInt16LE(2, 32);
-  buf.writeUInt16LE(16, 34);
-  buf.write("data", 36);
-  buf.writeUInt32LE(total * 2, 40);
-  let off = 44;
-  for (const c of chunks) {
-    for (let i = 0; i < c.length; i++) {
-      const v = Math.max(-1, Math.min(1, Number.isFinite(c[i]) ? c[i] : 0));
-      buf.writeInt16LE(Math.round(v < 0 ? v * 32768 : v * 32767), off);
-      off += 2;
-    }
-  }
-  return buf;
-}
-async function remoteTranscribe(chunks, o) {
-  const total = chunks.reduce((acc, c) => acc + c.length, 0);
-  if (total < 1600) return null;
-  const base = o.baseUrl.replace(/\/+$/, "").replace(/\/audio\/transcriptions$/, "");
-  const form = new FormData();
-  const wav = encodeWav16k(chunks);
-  const bytes = new Uint8Array(new ArrayBuffer(wav.length));
-  bytes.set(wav);
-  form.append("file", new Blob([bytes], { type: "audio/wav" }), "segment.wav");
-  if (o.model) form.append("model", o.model);
-  if (o.language) form.append("language", o.language);
-  form.append("response_format", "json");
-  const res = await fetch(`${base}/audio/transcriptions`, {
-    method: "POST",
-    body: form,
-    headers: o.apiKey ? { authorization: `Bearer ${o.apiKey}` } : void 0,
-    signal: AbortSignal.timeout(o.timeoutMs)
-  });
-  if (!res.ok) throw new Error(`remote ASR HTTP ${res.status}`);
-  const j = await res.json();
-  return typeof j.text === "string" ? j.text.trim() : null;
-}
+var REMOTE_EMPTY = "\0remote-empty";
 function createAsrRuntime(options) {
   const { cacheDir, modelHost, broadcast, senseVoice, silenceMs, senseITN, allowCustomHost, bargeInMode } = options;
   const activeRemoteAsr = () => {
     const r = options.remoteAsr?.();
     return r && r.baseUrl.trim() ? r : null;
   };
+  const remoteGate = new RemoteAsrGate();
   let lastProgress = null;
   const localBroadcast = (event, payload) => {
     if (event === "asr-progress") lastProgress = payload;
@@ -2204,9 +2273,13 @@ function createAsrRuntime(options) {
         const all = seg.allSamples;
         let senseTimer = null;
         const remote = activeRemoteAsr();
-        const senseP = all.length > 0 && remote ? remoteTranscribe(all, remote).catch((e) => {
-          console.warn("[dsh-voice-mode] remote ASR (Maya patch) failed, falling back to zipformer: " + redactSecrets(e));
-          return null;
+        const senseP = all.length > 0 && remote ? remoteGate.run(sessionId, all, remote).then((r) => {
+          if (r.status === "ok") return r.text === "" ? REMOTE_EMPTY : r.text;
+          if (r.status === "aborted") return REMOTE_EMPTY;
+          console.warn("[dsh-voice-mode] remote ASR (Maya patch) failed (" + remote.onFailure + "): " + redactSecrets(r.error));
+          broadcast?.("asr-notice", { code: "remote_asr_unavailable", sessionId });
+          options.onRemoteAsrFailure?.(sessionId, r.streakStart, remote.onFailure);
+          return remote.onFailure === "local" ? null : REMOTE_EMPTY;
         }) : all.length > 0 ? Promise.race([
           senseTranscribe(all),
           new Promise((resolve) => {
@@ -2236,6 +2309,7 @@ function createAsrRuntime(options) {
           freeSegment(seg);
         }
         const sense = await senseP;
+        if (sense === REMOTE_EMPTY) return "";
         return (sense && sense.trim() ? sense : settled) || "";
       })().then((finalText) => {
         if ((resetGen.get(sessionId) ?? 0) !== myGen) return finalText;
@@ -2319,6 +2393,7 @@ function createAsrRuntime(options) {
       return { isSpeech: speech };
     },
     reset: (sessionId) => {
+      remoteGate.abort(sessionId);
       const sessSegs = segments.get(sessionId);
       if (sessSegs) {
         for (const [, s] of sessSegs) {
@@ -2341,6 +2416,7 @@ function createAsrRuntime(options) {
     },
     dispose: () => {
       clearInterval(sweepTimer);
+      remoteGate.dispose();
       dlAbort.abort(new Error("asr runtime disposed"));
       senseDisposed = true;
       recognizerDisposed = true;
@@ -3816,6 +3892,7 @@ var en = {
   utteranceTooLong: "That utterance was too long (over the per-utterance limit, about a minute): skipped \u2014 please speak it again in shorter parts",
   interruptedNotice: "Playback interrupted \u2014 go ahead",
   senseDegradedNotice: "Final-pass model failed to load; temporarily using the backup recogniser (accuracy may drop slightly)",
+  remoteAsrUnavailableNotice: "Maya ASR unavailable: that sentence was dropped and not sent",
   partialFail: "Live captions temporarily unavailable (recognition channel error, retrying)",
   detectFail: "Break-in detection temporarily unavailable (detect channel error, retrying)",
   sseReconnect: "State sync disconnected, reconnecting\u2026",
@@ -5329,7 +5406,9 @@ var RemoteAsrConfig = z2.object({
   language: z2.string().default("").description("Optional language hint (e.g. hi). Empty = server default."),
   apiKey: z2.string().role("secret").default("").description("Bearer key; leave empty for servers without auth."),
   hidePartials: z2.boolean().default(true).description("Hide live zipformer partials (zh/en only) and show only the remote final text."),
-  timeoutMs: z2.number().min(1e3).max(6e4).default(15e3).description("Per-segment timeout; on failure the zipformer text is used.")
+  timeoutMs: z2.number().min(1e3).max(6e4).default(15e3).description("Per-segment timeout."),
+  onFailure: z2.union([z2.const("drop"), z2.const("local")]).default("drop").description("On remote failure: drop the segment (nothing is sent) or use the built-in zh/en recogniser text."),
+  failureNotice: z2.string().default("Speech recognition is unavailable right now.").description("Spoken once per failure streak (empty = status bar only).")
 });
 var ProgressSpeechSchema = z2.object({
   enabled: z2.boolean().default(PROGRESS_DEFAULTS.enabled).description("Speak a short line when the agent starts a tool, and once more if it is still running."),
@@ -5679,6 +5758,11 @@ function apply(ctx, config) {
     senseVoice: () => vset.senseVoice,
     // Maya patch: remote ASR (bundle config; empty baseUrl keeps the original behaviour).
     remoteAsr: () => config.remoteAsr ?? null,
+    // P0-1: tell the voice user once per failure streak (never auto-send a dropped segment).
+    onRemoteAsrFailure: (sid, streakStart) => {
+      const notice = config.remoteAsr?.failureNotice?.trim();
+      if (streakStart && notice && sid === activeVoiceSession && vset.readAloud !== "off") queue.enqueue(sid, notice);
+    },
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
     silenceMs: () => vset.silenceMs,
     // 批 2：SenseVoice ITN 实时读取；变更触发 worker 重建。

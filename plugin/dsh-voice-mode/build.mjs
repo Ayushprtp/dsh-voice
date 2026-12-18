@@ -243,32 +243,6 @@ export interface AsrReplacement {
   to: string
 }
 
-/** Maya patch: remote OpenAI-compatible ASR for segment finalization (empty baseUrl = built-in SenseVoice). */
-export interface RemoteAsrConfig {
-  baseUrl: string
-  model: string
-  language: string
-  apiKey: string
-  hidePartials: boolean
-  timeoutMs: number
-}
-
-export declare const RemoteAsrConfig: z<RemoteAsrConfig>
-
-/** Maya patch: spoken progress while tools run. */
-export interface ProgressSpeechConfig {
-  enabled: boolean
-  startTemplate: string
-  stillTemplate: string
-  stillAfterMs: number
-  minGapMs: number
-  maxPerTurn: number
-  silentTools: string[]
-  labels: Record<string, string>
-}
-
-export declare const ProgressSpeechSchema: z<ProgressSpeechConfig>
-
 export interface OpenAiTtsConfig {
   baseUrl: string
   apiKey: string
@@ -384,6 +358,35 @@ export interface Config {
 export declare const Config: z<Config>
 
 export declare function apply(ctx: Context, config: Config): void
+
+// --- Maya patch types (appended at the end so upstream line positions stay stable) ---
+/** Maya patch: remote OpenAI-compatible ASR for segment finalization (empty baseUrl = built-in SenseVoice). */
+export interface RemoteAsrConfig {
+  baseUrl: string
+  model: string
+  language: string
+  apiKey: string
+  hidePartials: boolean
+  timeoutMs: number
+  onFailure: 'drop' | 'local'
+  failureNotice: string
+}
+
+export declare const RemoteAsrConfig: z<RemoteAsrConfig>
+
+/** Maya patch: spoken progress while tools run. */
+export interface ProgressSpeechConfig {
+  enabled: boolean
+  startTemplate: string
+  stillTemplate: string
+  stillAfterMs: number
+  minGapMs: number
+  maxPerTurn: number
+  silentTools: string[]
+  labels: Record<string, string>
+}
+
+export declare const ProgressSpeechSchema: z<ProgressSpeechConfig>
 `
 {
   const dtsOut = join(outdir, 'index.d.ts')

@@ -1708,6 +1708,10 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
         if (p.code === 'sense_degraded') {
           busApi.setNotice(t('senseDegradedNotice'))
         }
+        // Maya patch P0-1: remote ASR failed and the segment was dropped (or fell back) — make it visible.
+        if (p.code === 'remote_asr_unavailable') {
+          busApi.setNotice(t('remoteAsrUnavailableNotice'))
+        }
       } catch {
         // ignore malformed frame
       }

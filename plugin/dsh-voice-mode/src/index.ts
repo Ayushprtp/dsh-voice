@@ -630,6 +630,10 @@ export interface RemoteAsrConfig {
   apiKey: string
   hidePartials: boolean
   timeoutMs: number
+  /** P0-1: on remote failure, 'drop' the segment (default) or fall back to 'local' zipformer text (zh/en only). */
+  onFailure: 'drop' | 'local'
+  /** P0-1: spoken once per failure streak in the active voice session (empty = status bar only). */
+  failureNotice: string
 }
 
 export const RemoteAsrConfig: z<RemoteAsrConfig> = z.object({
@@ -638,7 +642,9 @@ export const RemoteAsrConfig: z<RemoteAsrConfig> = z.object({
   language: z.string().default('').description('Optional language hint (e.g. hi). Empty = server default.'),
   apiKey: z.string().role('secret').default('').description('Bearer key; leave empty for servers without auth.'),
   hidePartials: z.boolean().default(true).description('Hide live zipformer partials (zh/en only) and show only the remote final text.'),
-  timeoutMs: z.number().min(1000).max(60000).default(15000).description('Per-segment timeout; on failure the zipformer text is used.'),
+  timeoutMs: z.number().min(1000).max(60000).default(15000).description('Per-segment timeout.'),
+  onFailure: z.union([z.const('drop'), z.const('local')]).default('drop').description('On remote failure: drop the segment (nothing is sent) or use the built-in zh/en recogniser text.'),
+  failureNotice: z.string().default('Speech recognition is unavailable right now.').description('Spoken once per failure streak (empty = status bar only).'),
 })
 
 /** Maya patch: spoken tool-progress lines ("Ek second, … kar raha hoon"). */
@@ -1165,6 +1171,11 @@ export function apply(ctx: Context, config: Config): void {
     senseVoice: () => vset.senseVoice,
     // Maya patch: remote ASR (bundle config; empty baseUrl keeps the original behaviour).
     remoteAsr: () => config.remoteAsr ?? null,
+    // P0-1: tell the voice user once per failure streak (never auto-send a dropped segment).
+    onRemoteAsrFailure: (sid, streakStart) => {
+      const notice = config.remoteAsr?.failureNotice?.trim()
+      if (streakStart && notice && sid === activeVoiceSession && vset.readAloud !== 'off') queue.enqueue(sid, notice)
+    },
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
     silenceMs: () => vset.silenceMs,
     // 批 2：SenseVoice ITN 实时读取；变更触发 worker 重建。

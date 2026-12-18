@@ -7,6 +7,12 @@
 
 ## [Unreleased]
 
+### Maya patch（远程 ASR / 语音进度 · remote ASR / spoken progress）
+
+- **远程 ASR 定稿（`remoteAsr`）/ Remote ASR finalization**：VAD 定稿段以 16 kHz WAV POST 到 OpenAI 兼容 `/audio/transcriptions`（如 Maya Transcribe，支持印地语/Hinglish）；`baseUrl` 为空时行为与上游逐字节一致、无新增网络请求。Finalized VAD segments go to an OpenAI-compatible `/audio/transcriptions` endpoint (e.g. Maya Transcribe for Hindi/Hinglish); with an empty `baseUrl` nothing changes.
+- **P0-1 远程失败不再发送乱码 / Remote ASR failure never sends gibberish**：新增 `remoteAsr.onFailure: 'drop' | 'local'`（默认 `drop`）。失败/超时时丢弃该句、不自动发送，状态条提示「Maya ASR 不可用」，并在每个失败连段只朗读一次 `failureNotice`；空/空白结果视为无语音而非错误；打断/重置会中止在途请求且不计失败；拒绝重定向，仅允许 http(s)。New `remoteAsr.onFailure` (default `drop`): on failure/timeout the segment is dropped (no auto-send), the status bar shows "Maya ASR unavailable" and `failureNotice` is spoken once per failure streak; empty text = no speech; barge-in aborts in-flight requests; redirects refused. 逻辑独立于 `src/remote-asr.ts`；测试 `test/remote-asr.test.mjs`（本地 HTTP 桩：成功/500/超时/拒连/空文本/打断取消/连段/重定向）。
+- **工具进度朗读（`progressSpeech`）/ Spoken tool progress**：智能体调用工具时朗读一句短提示，工具仍在运行时再提示一次；静默工具表、最小间隔、每回合上限、标签映射；下一步/回合结束/出错/打断即清除。Speaks a short line when a tool starts and once more if it is still running. `src/progress-speech.ts`，测试 `test/progress-speech.test.mjs`。
+
 ### 兼容
 
 - **覆盖 dsh `0.3.0-rc.4`**（2026-12-17 上游 next 通道；`latest` 仍为 `0.3.0-rc.3`）：Node 要求与 cordis 档位不变（`^24.22.3 || >=26.13.1`；四个宿主类型包 peer 仍 `~4.2.1`、schemastery `~3.20.1`）→ 类型映射新增 `0.3.0-rc.4 → 4.2.1`（保留旧映射）；锚点 8 项存在 + 1 项已登记例外、双 typecheck、隔离核心 runtime 冒烟（Node 24.24.0，端口 3186）全绿。现行集扩为 **12 版**（0.3 线 latest=`0.3.0-rc.3` 与 next=`0.3.0-rc.4` 同钉，按契约「+ 上游当前 latest/next」；默认核心 10→**11**）、历史全集 34→**35 版**、核心冒烟 31→**32**；CI typecheck 矩阵与 `check-anchors` 默认集同步（12 项）。Issue #87（2026-12-18 上游巡检因 latest 未入 11 版现行集告警）随此修复关闭。实证见 `docs/compat-contract.md` §40。

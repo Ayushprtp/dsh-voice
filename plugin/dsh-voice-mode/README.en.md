@@ -193,6 +193,42 @@ Xiaomi MiMo uses `POST /v1/chat/completions` audio output with an `api-key` head
       fallbackVoice: zf_xiaobei
 ```
 
+### Remote ASR (Maya) & Spoken Progress (`remoteAsr`, `progressSpeech`)
+
+Maya patch. Use an OpenAI-compatible speech-to-text server (e.g. Maya Transcribe, which handles Hindi, Hinglish and English) for the final transcript, and hear short progress lines while the agent runs tools. With `remoteAsr.baseUrl` empty, the plugin behaves exactly like upstream.
+
+```yaml
+- id: voice-mode
+  name: dsh-voice-mode
+  config:
+    senseVoice: false            # the remote ASR does the final transcript
+    remoteAsr:
+      baseUrl: http://<your-asr-host>:8201/v1
+      model: maya-transcribe
+      language: ''               # optional hint, e.g. hi
+      hidePartials: true         # the built-in live preview only knows zh/en
+      timeoutMs: 15000
+      onFailure: drop            # drop | local
+      failureNotice: 'Speech recognition is unavailable right now.'
+    progressSpeech:
+      enabled: true
+      startTemplate: 'One moment, running {tool}.'
+      stillTemplate: 'Still working on {tool}.'
+      stillAfterMs: 20000
+      minGapMs: 6000
+      maxPerTurn: 6
+      labels: { splitwise: Splitwise check }
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `remoteAsr.baseUrl` | `''` | Server base URL. Each finished sentence is POSTed as 16 kHz WAV to `{baseUrl}/audio/transcriptions`. Empty = built-in SenseVoice (no change). http(s) only; redirects are refused. |
+| `remoteAsr.onFailure` | `drop` | When the server fails or times out: `drop` discards the sentence (nothing is sent to the agent), shows "Maya ASR unavailable" in the status bar and speaks `failureNotice` once per failure streak. `local` uses the built-in recogniser text, which only knows Chinese/English. |
+| `remoteAsr.hidePartials` | `true` | Hide the built-in zh/en live preview; only the remote final text is shown and sent. |
+| `progressSpeech.*` | enabled | Speak a short line when a tool starts and once more after `stillAfterMs` if it is still running. Trivial tools (`silentTools`) stay quiet. Cleared on the next step, turn end, error and barge-in. |
+
+An empty or whitespace-only result counts as "no speech", not an error. Barge-in cancels an in-flight request without counting a failure. **Privacy:** with `remoteAsr` set, your audio leaves the machine and goes to `baseUrl`. Use a server you control (LAN), and keep `allowLan` in mind for the plugin's own HTTP routes.
+
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
 Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:
